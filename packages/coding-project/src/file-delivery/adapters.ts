@@ -1,0 +1,134 @@
+import { Injectable } from '@nestjs/common'
+import { z } from 'zod/v3'
+import { projectPipelineSubjectVersionSchema, type ProjectPipelineJsonValue, type ProjectPipelineEvidenceRef,
+  type ProjectPipelineSubjectVersion, type ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
+import { ProjectPipelineRuntimeAdapterProvider as Adapter, type ProjectPipelineContext,
+  type ProjectPipelineOperationContext, type ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
+import { FileDeliveryStore } from './store'
+import { FileDeliveryStages } from './stages'
+import { FileImplementation } from './implementation'
+import { refs, dispatchSchema, candidateSchema, verificationSchema, deliverySchema, FileDeliveryError } from './contracts'
+
+@Injectable() @Adapter('subject', refs.subject)
+export class FileSubject {
+  readonly kind = 'subject'; readonly ref = refs.subject
+  constructor(private readonly store: FileDeliveryStore) {}
+  async resolve(c: ProjectPipelineContext, key: ProjectPipelineJsonValue) {
+    const row = await this.store.get(c, z.string().uuid().parse(key))
+    await this.store.files.verified(c, row.specification)
+    return this.store.version(row)
+  }
+  async checkCurrent(c: ProjectPipelineContext, value: ProjectPipelineSubjectVersion) {
+    try { await this.store.current(c, value); return true }
+    catch (error) {
+      if (error instanceof FileDeliveryError && error.code === 'file_requirement_superseded') return false
+      throw error
+    }
+  }
+}
+@Injectable() @Adapter('schema', refs.subjectSchema)
+export class FileSubjectSchema {
+  readonly kind = 'schema'; readonly ref = refs.subjectSchema
+  parse(value: unknown) { return projectPipelineSubjectVersionSchema.parse(value) }
+}
+@Injectable() @Adapter('schema', refs.dispatchSchema)
+export class FileDispatchSchema {
+  readonly kind = 'schema'; readonly ref = refs.dispatchSchema
+  parse(value: unknown) { return dispatchSchema.parse(value) }
+}
+@Injectable() @Adapter('schema', refs.candidateSchema)
+export class FileCandidateSchema {
+  readonly kind = 'schema'; readonly ref = refs.candidateSchema
+  parse(value: unknown) { return candidateSchema.parse(value) }
+}
+@Injectable() @Adapter('schema', refs.verificationSchema)
+export class FileVerificationSchema {
+  readonly kind = 'schema'; readonly ref = refs.verificationSchema
+  parse(value: unknown) { return verificationSchema.parse(value) }
+}
+@Injectable() @Adapter('schema', refs.deliverySchema)
+export class FileExportSchema {
+  readonly kind = 'schema'; readonly ref = refs.deliverySchema
+  parse(value: unknown) { return deliverySchema.parse(value) }
+}
+@Injectable() @Adapter('evidence', refs.evidence)
+export class FileEvidence {
+  readonly kind = 'evidence'; readonly ref = refs.evidence
+  constructor(private readonly store: FileDeliveryStore) {}
+  read(c: ProjectPipelineContext, ref: ProjectPipelineEvidenceRef) { return this.store.read(c, ref) }
+}
+@Injectable() @Adapter('assistant_operation', refs.dispatch)
+export class FileDispatch {
+  readonly kind = 'assistant_operation'; readonly ref = refs.dispatch
+  constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
+  prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'dispatch') }
+  collect(c: ProjectPipelineAssistantContext) { return this.store.collect(c) }
+}
+@Injectable() @Adapter('assistant_operation', refs.verify)
+export class FileVerify {
+  readonly kind = 'assistant_operation'; readonly ref = refs.verify
+  constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
+  prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'verify') }
+  collect(c: ProjectPipelineAssistantContext) { return this.store.collect(c) }
+}
+@Injectable() @Adapter('assistant_operation', refs.deliver)
+export class FileExport {
+  readonly kind = 'assistant_operation'; readonly ref = refs.deliver
+  constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
+  prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'deliver') }
+  collect(c: ProjectPipelineAssistantContext) { return this.store.collect(c) }
+}
+@Injectable() @Adapter('subscription', refs.implementation)
+export class FileImplementationSubscription {
+  readonly kind = 'subscription'; readonly ref = refs.implementation
+  constructor(private readonly implementation: FileImplementation) {}
+  async execute(c: ProjectPipelineOperationContext): Promise<ProjectPipelineOperationReceipt> {
+    try { return await this.implementation.observe(c) }
+    catch (error) {
+      // Confirmed invalid domain output cannot become an endlessly pending execution.
+      // Infrastructure/authorization errors remain uncertain and retain their cause.
+      if (error instanceof FileDeliveryError || error instanceof z.ZodError || error instanceof SyntaxError)
+        return { status: 'failed', receiptKey: c.work.operationId,
+          code: error instanceof FileDeliveryError ? error.code : 'file_handoff_invalid' }
+      throw error
+    }
+  }
+  inspect(c: ProjectPipelineOperationContext) { return this.execute(c) }
+  cancel(c: ProjectPipelineOperationContext) { return this.implementation.observe(c, true) }
+}
+@Injectable() @Adapter('operation', refs.snapshot)
+export class FileReviewInput {
+  readonly kind = 'operation'; readonly ref = refs.snapshot
+  constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
+  async execute(c: ProjectPipelineOperationContext): Promise<ProjectPipelineOperationReceipt> {
+    await this.store.begin(c, 'review-input')
+    const candidate = candidateSchema.parse(await this.store.input(c, 'candidate'))
+    await this.stages.verifyCandidate(c, candidate)
+    if (candidate.decision !== 'completed' || !candidate.bundle) throw new FileDeliveryError('file_candidate_not_ready')
+    const outputs = await this.store.seal(c, { snapshot: { schemaRef: refs.reviewBundle,
+      value: await this.store.files.json(c, candidate.bundle) } })
+    return { status: 'succeeded', receiptKey: c.work.operationId, outputs }
+  }
+  inspect(c: ProjectPipelineOperationContext) { return this.execute(c) }
+}
+@Injectable() @Adapter('policy', refs.implementationOutcome)
+export class FileImplementationOutcome {
+  readonly kind = 'policy'; readonly ref = refs.implementationOutcome
+  constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
+  async evaluate(c: ProjectPipelineOperationContext) {
+    const candidate = candidateSchema.parse(await this.store.input(c, 'candidate'))
+    await this.stages.verifyCandidate(c, candidate)
+    if (candidate.decision !== 'completed') return { status: 'blocked' as const, code: `file_implementation_${candidate.decision}` }
+    return { status: 'decided' as const, outcome: 'ready', evidence: Object.values(c.inputs)
+      .flatMap(input => input.kind === 'evidence' ? [input.value] : []) }
+  }
+}
+@Injectable() @Adapter('policy', refs.readiness)
+export class FileReadiness {
+  readonly kind = 'policy'; readonly ref = refs.readiness
+  constructor(private readonly stages: FileDeliveryStages) {}
+  evaluate(c: ProjectPipelineOperationContext) { return this.stages.readiness(c) }
+}
+export const fileAdapters = [FileSubject, FileSubjectSchema, FileDispatchSchema, FileCandidateSchema,
+  FileVerificationSchema, FileExportSchema, FileEvidence, FileDispatch, FileVerify, FileExport,
+  FileImplementationSubscription, FileReviewInput, FileImplementationOutcome, FileReadiness]

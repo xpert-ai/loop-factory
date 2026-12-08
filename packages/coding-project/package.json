@@ -1,0 +1,56 @@
+{
+  "name": "@loopfactory/coding-project",
+  "version": "0.4.1",
+  "private": true,
+  "license": "AGPL-3.0",
+  "description": "Coding Projects with independently accepted, human-approved, portable software delivery.",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "files": [
+    "dist",
+    "skills",
+    "docs",
+    ".xpertai-plugin",
+    "README.md",
+    "LICENSE"
+  ],
+  "xpert": {
+    "module": {
+      "level": "system",
+      "artifactNamespace": "coding_project"
+    }
+  },
+  "dependencies": {
+    "zod-to-json-schema": "3.25.2",
+    "@nestjs/common": "11.1.13",
+    "@nestjs/core": "11.1.13",
+    "@langchain/core": "0.3.72",
+    "zod": "3.25.67",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.1",
+    "i18next": "25.6.0"
+  },
+  "peerDependencies": {
+    "@nestjs/typeorm": ">=11",
+    "typeorm": "^0.3.20",
+    "@xpert-ai/contracts": "^3.41.0",
+    "@xpert-ai/plugin-sdk": "^3.41.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "jest --runInBand",
+    "typecheck": "tsc -p tsconfig.lib.json --noEmit"
+  },
+  "devDependencies": {
+    "@loopfactory/runtimes": "workspace:*",
+    "@types/jest": "30.0.0",
+    "ts-jest": "29.4.5",
+    "jest": "30.0.5",
+    "typescript": "5.9.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xpert-ai/loop-factory.git",
+    "directory": "packages/coding-project"
+  }
+}

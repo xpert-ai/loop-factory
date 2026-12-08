@@ -1,0 +1,151 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID, createHash } from 'node:crypto'
+import { DefaultRuntimeCapabilityRegistry, AgentSandboxProcessCapability } from '@xpert-ai/plugin-sdk'
+import { LoopFactoryCodex } from '../dist/codex.js'
+import { configSchema } from '../dist/config.js'
+import { handleFor, taskFile } from '../dist/handoff.js'
+
+function fixture() {
+  const id = randomUUID(), calls = [], files = new Map()
+  const receipt = { version: 1, invocationId: id, processId: id, environmentId: 'sandbox-instance',
+    workspacePath: '/workspace', executionDirectory: `/workspace/.agent-invocations/${id}` }
+  let state = { state: 'running' }
+  const sandbox = {
+    async prepare() { calls.push('prepare'); return receipt },
+    async writeFile(_receipt, path, bytes) { calls.push('write'); if (files.has(path)) throw Error('exists'); files.set(path, bytes); return { sha256: 'input' } },
+    async readFile(_receipt, path) { if (!files.has(path)) throw Object.assign(Error('missing'), { code: 'ENOENT' }); const buffer = files.get(path); return { buffer, sha256: createHash('sha256').update(buffer).digest('hex') } },
+    async start(_receipt, args, checkpoint) { await checkpoint(); calls.push('start'); assert.deepEqual(args, [receipt.executionDirectory + '/task.md', receipt.executionDirectory, '/private']); return state },
+    async inspect() { calls.push('inspect'); return state },
+    async stop() { calls.push('stop'); return state }
+  }
+  const context = { invocationId: id, scope: { projectId: randomUUID() },
+    capabilities: new DefaultRuntimeCapabilityRegistry().register(AgentSandboxProcessCapability, sandbox),
+    async checkpoint() { calls.push('checkpoint') } }
+  const provider = new LoopFactoryCodex(async () => configSchema.parse({ enabled: true, model: 'test-model' }), {attach:async()=>({directory:'/private'}),stopRequested:async()=>false,collect:async()=>undefined,abortUnstarted:async()=>false})
+  const request = { operationId: id, target: {}, input: { prompt: 'Implement the bounded task.' } }
+  return { provider, context, request, receipt, calls, files, state: (next) => { state = next } }
+}
+
+test('provider resolves only an explicitly configured project sandbox deployment', async () => {
+  const f = fixture()
+  assert.equal(f.provider.capabilities.recovery, 'session')
+  assert.equal(f.provider.capabilities.background, true)
+  assert.equal(f.provider.capabilities.completionEvidence, 1)
+  assert.equal(await f.provider.resolveManagedDeployment('codex-sandbox', {}), undefined)
+  const deployment = await f.provider.resolveManagedDeployment('codex-sandbox', f.context.scope)
+  assert.equal(deployment.type, 'sandbox')
+  assert.equal(deployment.environment.CODEX_API_KEY, undefined)
+  assert.equal(deployment.args.at(-1), 'test-model')
+  const disabled = new LoopFactoryCodex(async () => configSchema.parse({}))
+  assert.equal(await disabled.resolveManagedDeployment('codex-sandbox', f.context.scope), undefined)
+})
+test('account login stays in the sandbox and never injects the API key configuration', async () => {
+  const f = fixture()
+  const provider = new LoopFactoryCodex(async () => configSchema.parse({ enabled: true,
+     }))
+  const deployment = await provider.resolveManagedDeployment('codex-sandbox', f.context.scope)
+  assert.equal(deployment.environment.LOOPFACTORY_AUTHENTICATION, undefined)
+  assert.equal(deployment.environment.CODEX_API_KEY, undefined)
+  assert.match(deployment.args[1], /mktemp -d \/tmp\/loopfactory-home/)
+  assert.doesNotMatch(deployment.args[1], /login --device-auth/)
+  assert.doesNotMatch(deployment.args[1], /HOME="\$4/)
+})
+test('writes the input file and checkpoints before launching; recovery only observes', async () => {
+  const f = fixture(), started = await f.provider.start(f.request, f.context)
+  assert.deepEqual(f.calls, ['prepare', 'write', 'checkpoint', 'checkpoint', 'start', 'inspect'])
+  assert.equal(started.status, 'running')
+  assert.equal(Buffer.from(f.files.get('task.md')).toString(), taskFile(f.request.input.prompt, f.receipt))
+  f.calls.length = 0
+  await f.provider.start({ ...f.request, previous: started.handle }, f.context)
+  assert.deepEqual(f.calls, ['inspect'])
+})
+test('an unknown launch stays unknown and a foreign handle cannot inspect it', async () => {
+  const f = fixture(); f.state({ state: 'unknown' })
+  assert.equal((await f.provider.start(f.request, f.context)).status, 'unknown')
+  await assert.rejects(f.provider.inspect(handleFor({ ...f.receipt, invocationId: randomUUID() }), f.context), /does not belong/)
+})
+test('a zero exit requires an invocation-bound result file and preserves the Agent decision', async () => {
+  const f = fixture(); f.state({ state: 'exited', exitCode: 0 })
+  f.files.set('report.md', Buffer.from('Tests could not run.'))
+  assert.equal((await f.provider.inspect(handleFor(f.receipt), f.context)).status, 'failed')
+  const report = { schemaVersion: 1, invocationId: f.receipt.invocationId, decision: 'blocked', summary: 'Missing dependency', evidence: [] }
+  f.files.set('result.json', Buffer.from(JSON.stringify(report)))
+  const observation = await f.provider.inspect(handleFor(f.receipt), f.context)
+  assert.equal(observation.status, 'succeeded')
+  assert.equal(observation.result.data.decision, 'blocked')
+  assert.equal(observation.result.data.acceptance, 'agent-report-only')
+  assert.equal(observation.result.data.artifacts[0].path, 'report.md')
+  f.files.set('result.json', Buffer.from(JSON.stringify({ ...report, invocationId: randomUUID() })))
+  assert.match((await f.provider.inspect(handleFor(f.receipt), f.context)).error, /different invocation/)
+})
+test('only reports completed handoffs when referenced evidence exists within the handoff directory', async () => {
+  const f = fixture(); f.state({ state: 'exited', exitCode: 0 })
+  f.files.set('report.md', Buffer.from('Checked the change.'))
+  const result = { schemaVersion: 1, invocationId: f.receipt.invocationId, decision: 'completed', summary: 'Done', evidence: ['tests.txt'] }
+  f.files.set('result.json', Buffer.from(JSON.stringify(result)))
+  assert.equal((await f.provider.inspect(handleFor(f.receipt), f.context)).status, 'failed')
+  f.files.set('tests.txt', Buffer.from('1 passed'))
+  const observed = await f.provider.inspect(handleFor(f.receipt), f.context)
+  assert.equal(observed.result.data.artifacts[2].sha256, createHash('sha256').update('1 passed').digest('hex'))
+  f.files.set('result.json', Buffer.from(JSON.stringify({ ...result, evidence: ['../another-task/secret'] })))
+  assert.match((await f.provider.inspect(handleFor(f.receipt), f.context)).error, /relative/)
+})
+test('cancel is confirmed only after sandbox process termination', async () => {
+  const f = fixture(), handle = handleFor(f.receipt)
+  assert.equal((await f.provider.cancel(handle, f.context)).status, 'cancelling')
+  f.state({ state: 'unknown' }); assert.equal((await f.provider.cancel(handle, f.context)).status, 'unknown')
+  f.state({ state: 'exited', exitCode: 143 })
+  const stopped = await f.provider.cancel(handle, f.context)
+  assert.equal(stopped.status, 'cancelled')
+  assert.equal(stopped.controlEvidence.subject.id, f.context.invocationId)
+  assert.equal(stopped.controlEvidence.sessionId, handle.sessionId)
+  assert.equal(stopped.controlEvidence.runId, handle.runId)
+  assert.equal(stopped.controlEvidence.outcome, 'cancelled')
+  assert.equal(stopped.controlEvidence.state, 'settled')
+})
+test('missing sandbox capability returns a settled rejection without launching or touching the account', async () => {
+  const f = fixture(); f.context.capabilities = new DefaultRuntimeCapabilityRegistry()
+  f.provider.accounts.attach = async () => { assert.fail('Account must not be acquired for a rejected launch') }
+  const rejected = await f.provider.start(f.request, f.context)
+  assert.equal(rejected.status, 'failed')
+  assert.match(rejected.error, /did not start.*binding/)
+  assert.equal(rejected.controlEvidence.state, 'settled')
+  assert.equal(rejected.controlEvidence.outcome, 'failed')
+  assert.equal(rejected.controlEvidence.subject.id, f.context.invocationId)
+  assert.equal(rejected.handle.metadata.sandbox, undefined)
+  assert.equal((await f.provider.inspect(rejected.handle, f.context)).status, 'failed')
+  assert.equal((await f.provider.cancel(rejected.handle, f.context)).status, 'cancelled')
+  // Restoring capabilities must never turn inspection/recovery into a new launch.
+  f.context.capabilities = fixture().context.capabilities
+  assert.equal((await f.provider.start({ ...f.request, previous: rejected.handle }, f.context)).status, 'failed')
+  await assert.rejects(f.provider.inspect(rejected.handle, { ...f.context, invocationId: randomUUID() }), /does not belong/)
+  assert.deepEqual(f.calls, [])
+})
+
+test('only an explicit credential-free proxy is forwarded to the sandbox deployment', async () => {
+  const f = fixture(), proxyUrl = 'http://host.docker.internal:7890'
+  const provider = new LoopFactoryCodex(async () => configSchema.parse({ enabled: true,
+    proxyUrl }))
+  const deployment = await provider.resolveManagedDeployment('codex-sandbox', f.context.scope)
+  for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy'])
+    assert.equal(deployment.environment[key], proxyUrl)
+  assert.equal((await f.provider.resolveManagedDeployment('codex-sandbox', f.context.scope)).environment.HTTPS_PROXY, undefined)
+  for (const invalid of ['file:///tmp/proxy', 'http://user:password@proxy:7890', 'http://proxy/path', 'http://proxy?token=secret'])
+    assert.equal(configSchema.safeParse({ proxyUrl: invalid }).success, false)
+})
+
+test('terminated invalid handoffs fail with evidence, while infrastructure errors are not disguised', async () => {
+  const f = fixture(); f.state({ state: 'exited', exitCode: 0 })
+  const missing = await f.provider.inspect(handleFor(f.receipt), f.context)
+  assert.equal(missing.status, 'failed')
+  assert.match(missing.error, /report.md.*ENOENT/)
+  assert.equal(missing.controlEvidence.outcome, 'failed')
+  f.files.set('report.md', Buffer.from('Report'))
+  f.files.set('result.json', Buffer.from('{'))
+  const invalid = await f.provider.inspect(handleFor(f.receipt), f.context)
+  assert.equal(invalid.status, 'failed'); assert.match(invalid.error, /Invalid result.json/)
+  const sandbox = f.context.capabilities.require(AgentSandboxProcessCapability)
+  sandbox.readFile = async () => { throw Object.assign(Error('I/O temporarily unavailable'), { code: 'EIO' }) }
+  await assert.rejects(f.provider.inspect(handleFor(f.receipt), f.context), /I\/O temporarily unavailable/)
+})

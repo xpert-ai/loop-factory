@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "experimentalDecorators": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "jsx": "react-jsx",
+    "noEmit": true,
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "paths": {
+      "@xpert-ai/plugin-shadcn-ui": [
+        "../shadcn-ui/src/index.ts"
+      ],
+      "@xpert-ai/plugin-shadcn-ui/theme": [
+        "../shadcn-ui/src/theme.ts"
+      ],
+      "@xpert-ai/plugin-shadcn-ui/i18n": [
+        "../shadcn-ui/src/i18n.tsx"
+      ]
+    }
+  },
+  "include": [
+    "remote-components/accounts/src/**/*.ts",
+    "remote-components/accounts/src/**/*.tsx"
+  ]
+}

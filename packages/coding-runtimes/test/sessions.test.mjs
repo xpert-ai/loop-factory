@@ -1,0 +1,170 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { DataSource, getMetadataArgsStorage } from 'typeorm'
+import { DefaultRuntimeCapabilityRegistry, PluginSandboxOperationsCapability, AgentSandboxProcessCapability } from '@xpert-ai/plugin-sdk'
+import { CodingAgentAccount, CodingAccountDefault } from '../dist/accounts/entity.js'
+import { AccountCipher } from '../dist/accounts/cipher.js'
+import { CodingAccountStore } from '../dist/accounts/store.js'
+import { CodingAgentAccountService } from '../dist/accounts/service.js'
+import { CodingAccountSessions } from '../dist/accounts/sessions.js'
+import { configSchema } from '../dist/config.js'
+import { LoopFactoryCodex } from '../dist/codex.js'
+for(const column of getMetadataArgsStorage().columns.filter(item=>item.target===CodingAgentAccount))if(column.options.type==='timestamptz')column.options.type='datetime'
+process.env.LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY=randomBytes(32).toString('base64')
+const auth=version=>JSON.stringify({auth_mode:'chatgpt',tokens:{access_token:'synthetic-access-'+version,refresh_token:'synthetic-refresh-'+version},last_refresh:new Date().toISOString()})
+async function fixture(){
+ const db=await new DataSource({type:'sqljs',entities:[CodingAgentAccount, CodingAccountDefault],synchronize:true}).initialize()
+ const actor={tenantId:randomUUID(),organizationId:randomUUID(),userId:randomUUID()}
+ const store=new CodingAccountStore(db.getRepository(CodingAgentAccount),new AccountCipher()),accounts=new CodingAgentAccountService(store)
+ const files=new Map(),events=[];let state={state:'running'},failRelease=false
+ const fileApi={
+  async preparePrivateFiles(receipt){const processId=typeof receipt==='string'?receipt:receipt.processId;const handle={version:1,environmentId:'original',processId,generation:'one',attachmentId:randomUUID(),directory:'/private'};events.push('private');files.set(processId,new Map());return handle},
+  async writePrivateFile(handle,path,content,expected){assert.equal(expected,null);const entries=files.get(handle.processId);if(entries.has(path))throw Error('exists');entries.set(path,Buffer.from(content));return{sha256:'fixture'}},
+  async readPrivateFile(handle,path){events.push('read');const buffer=files.get(handle.processId)?.get(path);if(!buffer)throw Error('missing');return{buffer,sha256:'fixture'}},
+  async releasePrivateFiles(handle){events.push('release');if(failRelease){failRelease=false;throw Error('transport lost')};files.delete(handle.processId)}
+ }
+ const operations={...fileApi,
+  async prepare({operationId,provider}){events.push('prepare');return{version:1,operationId,processId:randomUUID(),environmentId:'original',provider,workspacePath:'/workspace'}},
+  async start(receipt,options,checkpoint){events.push('start');assert.equal(options.privateFiles.processId,receipt.processId);await checkpoint();return state},
+  async inspect(){events.push('inspect');return state},async stop(){events.push('stop');state={state:'exited',exitCode:143};return state},
+  async logs(){return{stdout:'Open https://auth.openai.com/codex/device and enter ABCD-12345',stderr:'',truncated:false}}
+ }
+ const registry=new DefaultRuntimeCapabilityRegistry().register(PluginSandboxOperationsCapability,{createScopedApi(scope){assert.deepEqual(scope,{...actor,pluginName:'@xpert-ai/plugin-loopfactory'});return operations}})
+ const sessions=()=>new CodingAccountSessions(store,accounts,registry,async()=>configSchema.parse({enabled:true}))
+ const receipt=()=>{const id=randomUUID();return{version:1,invocationId:id,processId:id,environmentId:'original',workspacePath:'/workspace',executionDirectory:'/workspace/.agent-invocations/'+id}}
+ return{db,actor,store,accounts,files,events,operations,fileApi,sessions,receipt,setState:next=>state=next,failRelease:()=>failRelease=true}
+}
+async function login(f){
+ await f.sessions().startLogin(f.actor,null)
+ const found=await f.store.privateRead(f.actor,'codex'),handle=found.state.login.privateFiles
+ f.files.get(handle.processId).set('codex/auth.json',Buffer.from(auth(1)))
+ f.setState({state:'exited',exitCode:0});await f.sessions().observeLogin(f.actor)
+}
+test('independent login survives service replacement and exposes only the device challenge',async()=>{
+ const f=await fixture();try{
+  await f.sessions().startLogin(f.actor,null)
+  const challenge=await f.sessions().observeLogin(f.actor)
+  assert.deepEqual(Object.keys(challenge).sort(),['code','expiresAt','url'])
+  assert.equal(challenge.code,'ABCD-12345')
+  await f.sessions().startLogin(f.actor,null)
+  assert.equal(f.events.filter(e=>e==='start').length,1)
+  const found=await f.store.privateRead(f.actor,'codex')
+  f.files.get(found.state.login.privateFiles.processId).set('codex/auth.json',Buffer.from(auth(1)))
+  f.setState({state:'exited',exitCode:0});await f.sessions().observeLogin(f.actor)
+  assert.equal((await f.accounts.status(f.actor,'codex')).state,'ready')
+  assert.equal((await f.store.privateRead(f.actor,'codex')).state.login,undefined)
+  assert.ok(!JSON.stringify(await f.store.read(f.actor,'codex')).includes('synthetic'))
+  assert.equal(f.files.size,0)
+ }finally{await f.db.destroy()}
+})
+test('two programs reuse the same account and persist rotated credentials before releasing private files',async()=>{
+ const f=await fixture();try{
+  await login(f)
+  const first=f.receipt(),second=f.receipt(),sandbox={privateFiles:f.fileApi}
+  const handle=await f.sessions().attach(f.actor,first,sandbox)
+  assert.match(f.files.get(handle.processId).get('codex/auth.json').toString(),/synthetic-refresh-1/)
+  await assert.rejects(f.sessions().attach(f.actor,second,sandbox),/busy/)
+  f.files.get(handle.processId).set('codex/auth.json',Buffer.from(auth(2)))
+  f.failRelease();await assert.rejects(f.sessions().collect(f.actor,first.invocationId,sandbox),/transport lost/)
+  const collected=await f.store.privateRead(f.actor,'codex')
+  assert.equal(collected.state.use.phase,'collected');assert.match(collected.state.credentials.codexAuthJson,/synthetic-refresh-2/)
+  const reads=f.events.filter(e=>e==='read').length
+  await f.sessions().collect(f.actor,first.invocationId,sandbox)
+  assert.equal(f.events.filter(e=>e==='read').length,reads)
+  const next=await f.sessions().attach(f.actor,second,sandbox)
+  assert.match(f.files.get(next.processId).get('codex/auth.json').toString(),/synthetic-refresh-2/)
+  assert.equal(f.events.filter(e=>e==='start').length,1)
+ }finally{await f.db.destroy()}
+})
+test('signout waits for active execution collection and prevents new uses immediately',async()=>{
+ const f=await fixture();try{
+  await login(f);const receipt=f.receipt(),sandbox={privateFiles:f.fileApi}
+  await f.sessions().attach(f.actor,receipt,sandbox)
+  await f.accounts.signOut(f.actor,'codex',(await f.store.read(f.actor,'codex')).revision)
+  assert.equal(await f.sessions().stopRequested(f.actor,receipt.invocationId),true)
+  await assert.rejects(f.accounts.reserve(f.actor,'codex',randomUUID()),/login_required/)
+  await f.sessions().collect(f.actor,receipt.invocationId,sandbox)
+  assert.equal((await f.store.read(f.actor,'codex')).status,'signed_out')
+  assert.deepEqual((await f.store.privateRead(f.actor,'codex')).state,{})
+ }finally{await f.db.destroy()}
+})
+test('cancelled login cannot accept late results or launch again through observation',async()=>{
+ const f=await fixture();try{
+  await f.sessions().startLogin(f.actor,null);const row=await f.store.read(f.actor,'codex')
+  await f.sessions().cancelLogin(f.actor,row.revision)
+  assert.equal((await f.store.read(f.actor,'codex')).status,'signed_out')
+  f.setState({state:'exited',exitCode:0});assert.equal(await f.sessions().observeLogin(f.actor),null)
+  assert.equal(f.events.filter(e=>e==='start').length,1)
+ }finally{await f.db.destroy()}
+})
+test('pre-launch failure reserves cleanup before releasing credentials, and recovery cannot attach it',async()=>{
+ const f=await fixture();try{
+  await login(f);const receipt=f.receipt(),sandbox={privateFiles:f.fileApi}
+  const original=f.fileApi.writePrivateFile;f.fileApi.writePrivateFile=async()=>{throw Error('write failed')}
+  await assert.rejects(f.sessions().attach(f.actor,receipt,sandbox),/write failed/)
+  f.failRelease();await assert.rejects(f.sessions().abortUnstarted(f.actor,receipt.invocationId,sandbox),/transport lost/)
+  assert.equal((await f.store.privateRead(f.actor,'codex')).state.use.phase,'aborting')
+  f.fileApi.writePrivateFile=original
+  await assert.rejects(f.sessions().attach(f.actor,receipt,sandbox),/settling/)
+  assert.equal(await f.sessions().abortUnstarted(f.actor,receipt.invocationId,sandbox,true),true)
+  assert.equal((await f.store.privateRead(f.actor,'codex')).state.use,undefined)
+  assert.equal((await f.accounts.status(f.actor,'codex')).state,'ready')
+ }finally{await f.db.destroy()}
+})
+test('the Runtime projects a full Invocation scope into the account owner for start, observation and cancellation',async()=>{
+ const f=await fixture();try{
+  await login(f);const receipt=f.receipt()
+  const sandbox={privateFiles:f.fileApi,async prepare(){return receipt},async writeFile(){return{sha256:'fixture'}},
+   async start(_receipt,_args,checkpoint){await checkpoint();return{state:'running'}},
+   async inspect(){return{state:'running'}},async stop(){return{state:'exited',exitCode:143}}}
+  const context={invocationId:receipt.invocationId,scope:{...f.actor,projectId:randomUUID(),workspaceId:randomUUID(),
+   callerXpertId:randomUUID(),callerAgentKey:'coordinator',conversationId:randomUUID(),parentExecutionId:randomUUID()},
+   capabilities:new DefaultRuntimeCapabilityRegistry().register(AgentSandboxProcessCapability,sandbox),async checkpoint(){}}
+  const provider=()=>new LoopFactoryCodex(async()=>configSchema.parse({enabled:true}),f.sessions())
+  const started=await provider().start({input:{prompt:'Bounded task'}},context)
+  assert.equal(started.status,'running')
+  assert.equal((await f.store.privateRead(f.actor,'codex')).state.use.invocationId,receipt.invocationId)
+  assert.equal((await provider().inspect(started.handle,context)).status,'running')
+  assert.equal((await provider().cancel(started.handle,context)).status,'cancelled')
+  assert.equal((await f.store.privateRead(f.actor,'codex')).state.use,undefined)
+  assert.equal((await f.accounts.status(f.actor,'codex')).state,'ready')
+ }finally{await f.db.destroy()}
+})
+
+test('failed or cancelled additional login preserves the saved account and never changes the default',async()=>{
+ const f=await fixture(),id=randomUUID();try{
+  await login(f);const original=await f.store.privateRead(f.actor,'codex')
+  await f.store.create(f.actor,'codex',id,'Second')
+  f.setState({state:'running'});await f.sessions().startLogin(f.actor,1,id)
+  const challenge=await f.sessions().observeLogin(f.actor,id);assert.equal(challenge.code,'ABCD-12345')
+  assert.equal((await f.store.privateRead(f.actor,'codex',original.row.id)).row.protectedState,original.row.protectedState)
+  const row=await f.store.read(f.actor,'codex',id);await f.sessions().cancelLogin(f.actor,row.revision,id)
+  assert.equal((await f.store.read(f.actor,'codex',id)).status,'signed_out')
+  assert.equal((await f.store.defaultSelection(f.actor,'codex')).accountId,original.row.id)
+  assert.equal((await f.store.privateRead(f.actor,'codex',original.row.id)).row.protectedState,original.row.protectedState)
+  await assert.rejects(f.sessions().startLogin(f.actor,original.row.revision,original.row.id),/already_ready/)
+ }finally{await f.db.destroy()}
+})
+
+test('restart after a default switch collects rotated credentials from the original private process only',async()=>{
+ const f=await fixture(),id=randomUUID();try{
+  await login(f);const original=await f.store.read(f.actor,'codex'),receipt=f.receipt(),sandbox={privateFiles:f.fileApi}
+  const first=await f.sessions().attach(f.actor,receipt,sandbox)
+  await f.store.create(f.actor,'codex',id,'Second')
+  f.setState({state:'running'});await f.sessions().startLogin(f.actor,1,id)
+  const loginRow=await f.store.privateRead(f.actor,'codex',id)
+  f.files.get(loginRow.state.login.privateFiles.processId).set('codex/auth.json',Buffer.from(auth(20)))
+  f.setState({state:'exited',exitCode:0});await f.sessions().observeLogin(f.actor,id)
+  const second=await f.store.privateRead(f.actor,'codex',id),pref=await f.store.defaultSelection(f.actor,'codex')
+  await f.store.setDefault(f.actor,'codex',id,second.row.revision,pref.revision)
+  f.files.get(first.processId).set('codex/auth.json',Buffer.from(auth(2)))
+  await f.sessions().collect(f.actor,receipt.invocationId,sandbox)
+  assert.match((await f.store.privateRead(f.actor,'codex',original.id)).state.credentials.codexAuthJson,/synthetic-refresh-2/)
+  assert.equal((await f.store.privateRead(f.actor,'codex',id)).state.credentials.codexAuthJson,second.state.credentials.codexAuthJson)
+  const next=await f.sessions().attach(f.actor,f.receipt(),sandbox)
+  assert.match(f.files.get(next.processId).get('codex/auth.json').toString(),/synthetic-refresh-20/)
+  await f.sessions().collect(f.actor,receipt.invocationId,sandbox)
+  assert.ok(await f.store.forInvocation(f.actor,'codex',next.processId))
+ }finally{await f.db.destroy()}
+})

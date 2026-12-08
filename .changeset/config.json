@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@3.0.5/schema.json",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [],
+  "linked": [],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "patch",
+  "ignore": [
+    "@xpert-ai/plugin-shadcn-ui",
+    "plugin-dev-harness",
+    "@loopfactory/code-review",
+    "@loopfactory/coding-project",
+    "@loopfactory/runtimes",
+    "@loopfactory/software-delivery"
+  ],
+  "privatePackages": {
+    "version": false,
+    "tag": false
+  }
+}

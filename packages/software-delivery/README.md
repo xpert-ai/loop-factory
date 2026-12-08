@@ -1,0 +1,73 @@
+> **Internal LoopFactory module (private).** Install and configure `@xpert-ai/plugin-loopfactory`; this module is bundled in that single plugin and is not published independently. See the [repository guide](../../README.md).
+
+# 软件交付流水线
+
+0.6.12 增加 Computer Git 只读预检与分阶段失败回执，审查报告支持自动绑定候选信息、定位唯一源码引用和一次返回全部校验问题。沿用既有需求、PR、回执格式和流水线定义。
+
+0.6.11 通过 `delivery_start` 统一启动和恢复。每条需求使用一个稳定的业务 `requestId`（UUID），首次提交携带 `requirement`，恢复时只传同一个 `requestId`，读取已保存的原需求；已启动则返回同一实例。请求 ID 不再取自 Agent 的 executionId。旧记录的 requestKey 直接作为 requestId 使用，不迁移、不重建；旧回执中的 caseId 是记录 ID，不能替代 requestId。待绑定回执分别返回业务 requestId 和配置 confirmationId。重复请求仍重新验证请求者、项目角色和仓库绑定，不覆盖原需求，也不重试已启动实例中的失败节点。
+
+流水线定义保持 `2.0.1`，保留已有 `2.0.0` 定义及运行记录。定义内容（包括标签）变化必须使用新版本；展示语言不参与动态生成定义。启动失败回执保留原始错误码、消息、失败阶段、requestId、caseId 和执行是否确定。修复原因后使用回执中的 delivery_start 输入继续；结果未知时先核查已有流水线，不自动重放。
+
+0.6.6 在开发阶段结束时自动核验并接收已绑定 Project Task 的不可变 PR 自测回执；支持通过「核验已有结果并继续」恢复漏交接的完成输出，保留原 PR、任务与审查轮次，不重新启动 Codex。
+
+0.6.5 在 `delivery_start` 成功后发送「查看本次交付流水线」资源卡片，点击进入对应项目的「项目任务 → 流水线」并选中本次运行实例。首次确认仓库绑定后，原配置卡片通过平台资源刷新机制更新为同一入口。卡片不固定轮次，返工后仍打开当前轮次；刷新只读取已提交事实，不会重新启动需求。发卡失败不改变启动结果。
+
+「交付结果」使用 ChatKit 支持的 iframe 远程视图，按需求展开可查看各轮 SHA、原始审查意见、CI 与发布后的实测结果，页首显示服务端实际加载的插件版本。
+
+在软件交付项目中向「交付协调员」手动提出需求。Computer 开发工程师通过 Project Task 委派项目 Computer 的 Codex CLI 修改代码、自测并提交 PR。随助手安装的提交脚本执行测试、推送专用分支、创建或更新 Gitea PR，并导出不可变 PR 回执。独立审查员读取固定提交的代码和测试证据。项目工作台的「交付结果」展示需求、PR、提交、运行实例实测回执与当前插件版本；「项目任务」展示 CLI 执行记录、Pipeline 历史及人工决定。
+
+从 0.6.0 起，开发助手负责委派和收集。更新插件后通过应用更新发布助手，沿用项目授权的 Computer 和 Codex Runtime。Computer 的 Codex 连接可使用平台模型或用户配置的本地认证。每轮先登记实现任务，再派发执行；完成后平台自动回送结果，开发助手验证 PR 与自测状态后交给独立审查。原有直接 Computer 提交回执仍支持历史执行恢复。
+
+插件通过平台 Project Files API 把提交器直接写入项目目录，任务书只传递项目相对路径与 SHA-256，无需模型转抄脚本，也不依赖 Assistant 文件挂载。任务书明确 CLI 已在 Computer 内，直接使用自己的终端与文件工具实现；Xpert 的协调和回执封存工具仍由开发助手调用。
+
+独立审查按原需求判定业务代码、交付文件与测试，不为配置文件追加原需求未要求的 HTTP 测试。Computer 执行、Project Task 委派和技术恢复由平台执行记录与回执核验；除非这些工具本身属于交付内容，不要求将提交器或故障注入脚本放入业务仓库。
+
+技术恢复复用本轮登记任务、checkout、PR 和回执操作身份。脚本将 `DELIVERY_RECEIPT` 指定的 `pr-receipt.json` 原子写入 checkout 外的项目目录，Project Task 按确切路径收集。推送或创建 PR 后回送中断时，恢复先检查原任务，继续同一任务并重跑提交脚本会核对同一候选、自测和 PR。已成功的任务优先补收产物。正式审查退回才通过 `nextRound` 消耗审查次数。
+
+组织级授权界面采用 TSX 与共享 `@xpert-ai/plugin-shadcn-ui`，项目绑定复用平台通用表单。需要包含 ProjectConfigurationProvider 扩展的 Xpert 平台与 SDK。
+
+## 工具调用展示
+
+交付工具通过 `metadata.toolName` 提供 `en_US`、`zh_Hans` 显示名称，工具标识和业务输入保持不变。例如 `delivery_start` 显示为「发起软件交付」，`delivery_submit_pr` 显示为「登记 PR 与自测回执」。名称描述本次操作；是否成功仍由执行状态和业务回执判断。
+
+工具、应用、Assistant 模板、项目配置和决策标签集中在 `src/locales/en.json`、`src/locales/zh-Hans.json`，由 `src/i18n.ts` 按类型约束的语义键读取。工作台结果中的状态与审查轮次按宿主 `locale` 翻译；切换语言保留展开状态和验收退回草稿。远程视图控件文案继续使用 `remote/locales` 与共享 i18n 适配器。缺少或不支持的语言默认使用英文，两种语言保持相同的键，服务端语言资源随 `dist/locales` 一起打包。
+
+流水线定义、Assistant 实例与图节点标题、资源卡片标题、通知标题、Agent/CLI 指令和持久化执行回执等无多语言契约或语言上下文的固定文本默认使用英文。可复用的标量标签与本地化元数据来自同一语言条目。需求原文、用户填写的名称、外部错误与审查意见保持原文，不依内容猜测语言，也不改变业务状态或证据。
+
+风险评估、独立审查和 Computer 自测继续使用已有的 `summary` / `testSummary`，可在调用详情中查看，不另加重复的 `changeSummary`。当前宿主会优先采用本地化固定名称，并从公开输入中移除 `changeSummary`，因此本次也不为发起需求、登记 PR 增加不会显示的摘要参数。后续若支持固定名称与调用摘要同时展示，再按业务需要启用可选、有长度限制的摘要。重新加载插件后的新调用使用新名称；已存储的历史事件不回写。
+
+## 安装及配置
+
+在 Default tenant 安装 system 插件，在业务组织的应用目录初始化「软件交付流水线」，创建该应用的「软件交付项目」，并将已发布的三个助手加入项目。为开发助手指定 Xpert-Pro Computer，并配置可推送候选分支、写自测状态及开 PR 的仓库开发者凭据。项目管理员在「项目配置 → 类型配置」的通用表单中选择已授权的仓库、目标分支和发布环境。选项按仓库和分支动态联动。
+
+平台维护受管 Gitea 连接。安装配置的 `connections` 按组织限定，每个连接包含连接名、宿主 API、Computer 克隆根地址、凭据文件引用以及发布环境。每个环境声明名称、CI 和发布状态及核验地址。组织管理员在「Gitea 仓库授权」视图新增仓库、分支、环境组合，设置可用项目并启用。保存时会实查 Gitea 分支保护。可以停用授权，或更改可用项目。已有 `targets` 条目继续服务原项目，保存新的项目绑定后以新绑定为准。
+
+首次手动发需求时，协调员先持久化需求，再根据用户明确指定的仓库、分支和环境匹配有效授权。会话卡片打开对应原需求的项目配置，唯一匹配自动预填。存在多个选项或尚无可用授权时，管理员可以在项目配置中选中已保存的需求，选择授权目标并点击「确认配置并继续原需求」。重复确认复用同一条需求与流水线。选择「仅保存项目配置」只改变默认交付目标。配置和授权发生变化时，服务端会重新校验当前权限与修订号。
+
+| 配置 | 约定 |
+| --- | --- |
+| projectId、repository、base | 获准交付的项目、Gitea 的 owner/repo 与受保护目标分支 |
+| api、cloneUrl | 宿主可达的 Gitea API v1 根地址、Computer 可达的 Git 克隆地址，均为无凭据 URL |
+| credential | 宿主私有目录 `~/.config/xpert/software-delivery/` 下的凭据文件名。仅宿主进程可读。用与开发者不同的仓库服务身份发布评审和执行受保护合并 |
+| ciContext、ciUser | 运行在一次性环境中的 CI 上报到 PR head 的必需状态名和可信发布账号 |
+| releaseContext、releaseUser | 部署作业上报到合并 commit 的状态名和可信发布账号 |
+| shortVersionUrl（可选） | 发布后核对短版本接口返回的版本号及合并 SHA 的前八位 |
+| versionUrl | 实际服务的 HTTP GET 接口，返回 JSON 对象 `{"version":"1.0.0","commit":"<40 位 Git SHA>"}` |
+
+目标仓库应启用分支保护，要求至少一项独立批准及必需 CI，禁用直接推送、强制推送和管理员强制合并。CI 由仓库的受信任执行器负责类型检查、全量测试、构建和迁移策略。发布环境独立于测试环境。插件对固定 PR 和当前 SHA 验证证据后使用 Gitea 的受保护 merge API。
+
+飞书决策通过 Xpert 的 Agent Output 和已绑定的飞书私聊身份投递。为协调员启用本项目的 `software_delivery.decisions` 输出源，sourceBindingRef 为当前项目 ID，在个人通知偏好中为 `software_delivery.decision` 选择飞书集成。卡片点击由平台验证身份并提交同一流水线决定。日常进度只在工作台显示。未绑定飞书时，人工节点仍可从项目工作台处理。
+
+所选飞书集成还需要入站回调配置：订阅 `card.action.trigger`，发布该集成的飞书触发器，并为其所属助手启用 `@xpert-ai/plugin-lark` 的 `lark.inbound` 事件绑定，`sourceBindingRef` 指向同一集成。可以使用单独的决策回执助手承载入口，仅允许已绑定的需求发起人，不连接软件交付执行工具、不采集会话历史；卡片由平台的私有决策路由处理，业务需求仍在软件交付项目手动发起。OAuth 绑定、长连接正常和卡片投递成功分别只证明对应环节就绪；部署验收必须进一步核对真实点击的入站回执及原流水线的自动继续。补齐缺失的入站绑定后，可以重试原待决卡片，无需重建 PR 或增加审查轮次。
+
+[流程、权限与验收](docs/delivery.md)
+
+开发 Computer 的 Git credential helper 需获准推送专用分支，并以同一开发者身份在 Gitea 写 PR 和提交状态。可用环境变量 `DELIVERY_GIT` 指定已配置凭据的 Git 包装程序。开发前执行 `node "$submitter" --preflight "$clone_url"`，无需先克隆仓库；只读检查 helper、仓库权限及 Git 连通性。提交脚本在自测前再次检查。预检不执行推送、写状态或开 PR，因此不会将只读检查成功宣称为全部写权限已经验证。
+
+失败输出为 JSON，包含 `code`、`phase`、经脱敏的 `cause`、已有提交及 PR 的 `evidence`、仅代表本次尝试的 `attemptEffects` 和恢复说明。HTTP 401、403、网络失败分别保留原因。推送或 API 写入结果未知时，先检查远端原分支、状态和 PR，再恢复同一任务及操作；不能根据本次尚未写入推断历史尝试也没有写入。凭据失效需要修复指定 helper 的授权，不能改用宿主的合并/发布身份。脚本将自测结果记在确切提交上；独立 CI 通过后，服务身份才可合并。
+
+在检出目录执行脚本时，将测试程序和每个参数分别传入。当前操作的参数由开发节点提供。
+
+```sh
+node "$submitter" "$clone_url" main "$case_id" "$operation_id" sh -c 'npm test && npm run build'
+```

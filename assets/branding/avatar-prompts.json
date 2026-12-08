@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "method": "Built-in image_gen, one image per Assistant role",
+  "style": "Use case: stylized-concept. Asset type: square Assistant role avatar for LoopFactory. The three input images are STYLE REFERENCES ONLY: imitate their polished friendly anime editorial portrait series, crisp dark outlines, restrained flat cel shading, natural warm skin, slightly expressive eyes, clean professional casual clothes. Create ONE NEW DISTINCT PERSON. Head-and-shoulders bust, face large, centered, top hair fully visible with modest padding, body cropped at lower chest, subtle three-quarter view. Consistent drawing detail and proportions with the references, readable at 64px. Genuine transparent alpha background, no colored backdrop, no frame, no circle, no halo, no outer looping arrows, no text, no logos, no watermark. Clothing and hairstyle must give this role a distinct identity. Subject: ",
+  "referenceImages": [
+    "../../packages/software-delivery/assets/avatars/coordinator.png",
+    "../../packages/software-delivery/assets/avatars/developer.png",
+    "../../packages/software-delivery/assets/avatars/reviewer.png"
+  ],
+  "roles": [
+    {
+      "key": "factory",
+      "label": "LoopFactory workbench",
+      "subject": "A calm female software team lead, dark teal short pixie haircut, amber-brown eyes, ivory collared shirt beneath a teal jacket, small understated earpiece, attentive confident friendly smile."
+    },
+    {
+      "key": "project-delivery",
+      "label": "Coding project delivery",
+      "subject": "A friendly male project delivery lead, warm tan skin, short swept-back chestnut hair, subtle stubble, amber overshirt over white T-shirt, slim rectangular glasses, confident relaxed expression."
+    },
+    {
+      "key": "file-coordinator",
+      "label": "File delivery coordinator",
+      "subject": "A thoughtful female file delivery coordinator, long straight black hair gathered in a low side ponytail, lavender blouse with a pale grey waistcoat, small silver hair clip, no glasses, warm composed expression."
+    },
+    {
+      "key": "package-entry",
+      "label": "Local package workbench",
+      "subject": "An approachable female developer advocate, short wavy copper-red bob, teal scarf and cream blazer, small dark headset, cheerful purposeful expression, no glasses."
+    },
+    {
+      "key": "package-developer",
+      "label": "Implementation coordinator",
+      "subject": "A focused male implementation engineer, tousled midnight-blue hair, rectangular thin navy glasses, blue denim jacket over a sky blue shirt, friendly analytical expression. A small edge of a closed slate laptop at bottom is acceptable."
+    },
+    {
+      "key": "package-verifier",
+      "label": "Independent execution verifier",
+      "subject": "A confident female quality engineer, dark brown high ponytail and mint barrette, rounded emerald glasses, forest-green collared blouse with cream trim, observant friendly smile."
+    },
+    {
+      "key": "package-delivery",
+      "label": "Local package delivery",
+      "subject": "A cheerful male release engineer, warm brown skin, short neat curly dark hair, gold round glasses, ochre jacket over a dark teal shirt, meticulous friendly expression."
+    },
+    {
+      "key": "review-assistant",
+      "label": "Code review assistant",
+      "subject": "An experienced female code reviewer, shoulder-length wavy plum-black hair, angular dark purple glasses, cream turtleneck under a muted violet blazer, thoughtful gentle smile."
+    },
+    {
+      "key": "review-correctness",
+      "label": "Correctness reviewer",
+      "subject": "A meticulous male correctness reviewer, straight charcoal hair parted to the side, thin round silver glasses, indigo collared shirt with a pale vest, slightly raised eyebrow and attentive calm smile."
+    },
+    {
+      "key": "review-security",
+      "label": "Security reviewer",
+      "subject": "A confident female security engineer, medium brown skin, asymmetrical short burgundy bob with one side tucked behind ear, rust-red jacket over black crew neck, no glasses, composed vigilant friendly expression."
+    },
+    {
+      "key": "review-verifier",
+      "label": "Findings verifier",
+      "subject": "A thoughtful male findings investigator, swept silver-grey hair, warm light skin, navy rounded glasses, sage-green sweater over an ivory shirt, reserved kind smile, mature but energetic."
+    },
+    {
+      "key": "review-entry",
+      "label": "Code review workbench",
+      "subject": "A welcoming female review coordinator, dark brown skin, curly dark hair tied in a high puff with a lilac band, purple cardigan over ivory blouse, small stud earrings, no glasses, bright professional smile."
+    },
+    {
+      "key": "software-coordinator",
+      "label": "Software delivery coordinator",
+      "subject": "A capable female delivery coordinator, chin-length auburn bob tucked on one side, dark blue headset with microphone, golden yellow tailored jacket, white blouse and deep teal scarf, warm assured smile, no glasses. Make a new portrait rather than copying the reference."
+    },
+    {
+      "key": "software-developer",
+      "label": "Software developer",
+      "subject": "A creative male software developer, chestnut-brown slightly messy hair, teal rectangular glasses, cobalt hoodie beneath a navy casual jacket, no laptop, focused friendly smile, distinct from the blue-haired reference."
+    },
+    {
+      "key": "software-reviewer",
+      "label": "Software delivery reviewer",
+      "subject": "An observant female release reviewer, long deep brown braided hair draped over one shoulder, olive rectangular glasses, sage-green jacket and cream blouse, relaxed confident smile, distinct from the ponytail reference."
+    }
+  ]
+}

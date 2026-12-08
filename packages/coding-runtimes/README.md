@@ -1,0 +1,41 @@
+> **Internal LoopFactory module (private).** Install and configure `@xpert-ai/plugin-loopfactory`; this module is bundled in that single plugin and is not published independently. See the [repository guide](../../README.md).
+
+# LoopFactory Runtimes
+
+Private development preview. Requires the approved P1/P5 platform changes and the paired local SDK build. An npm version declaration alone does not establish compatibility. Business execution uses the existing Runtime Provider/Invocation lifecycle; it never falls back to the API host shell.
+
+## Account setup and reuse
+
+An administrator enables the plugin and configures the CLI executable inside the sandbox. The first implementation is Codex; `sandboxProvider` defaults to `nsjail` for independent login operations. Optional execution settings are `model`, `baseUrl`, `proxyUrl`, and `timeoutSeconds`.
+
+Configure `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY` in the server's protected environment: a Base64-encoded 32-byte key. Preserve it across restarts with the account database. Do not put it in the repository, plugin public configuration or acceptance receipts. Accounts are personal within the existing tenant/organization/user scope, with multiple named accounts and one selected default per Coding Agent.
+
+Use the **Coding Agent accounts** View to add a named account, then sign in with a device code or save an explicit API key. Adding an account preserves existing credentials. Select **Use by default** on a ready account to direct future programs to it. Login is an independent managed sandbox operation, with a 15-minute deadline. Refreshing the View observes the original operation and collects its result; it does not start another login. Credentials are encrypted in the plugin-owned account table and are never returned by the View or exposed as model tools.
+
+Every new `loopfactory-codex` invocation uses the selected default account. Changing the default leaves running invocations pinned to their original accounts. Account use is reserved durably before credential delivery; another simultaneous invocation receives a busy result. The original CLI's refreshed file is saved before its attachment is released. Cancellation keeps the account. Signout blocks new calls immediately and, when a program is active, waits for the existing Invocation lifecycle to stop and collect it before erasing credentials. Uncertain execution cannot be silently replaced.
+
+The old plugin-wide `authentication`/`apiKey` fields remain readable for configuration compatibility but are not injected into new invocations or silently copied into personal accounts. Existing handles without the new account marker remain observable through the legacy receipt path.
+
+## Private execution files
+
+P5 supplies process-bound private files, outside Project Files, Artifacts and workspace archives. The private handle contains ownership references only. `CODEX_HOME` lives in this attachment; HOME and TMPDIR are separate ephemeral directories. Codex uses its file credential store. Task commands contain paths, not credential bodies, and tasks no longer perform device login.
+
+The NsJail implementation allows 64 MiB per attachment and a 4 MiB file channel. Once claimed, an attachment cannot be written or attached again. Reads and release require confirmed process-tree termination; an unclaimed attachment can be safely prepared or cleaned up. An absent original attachment is an idempotent release, never a request to recreate an environment. Hosts with enforced storage budgets reject this long-lived service path until the provider can enforce the budget; the private channel does not bypass quotas.
+
+Credentials given to the CLI can also be reached by code running inside that same invocation. This does not claim isolation from the CLI's own children. Other executions do not receive the mount. Missing private-file capability disables the account path rather than using business files or the host's home directory.
+
+Input and delivery remain `task.md`, `report.md`, `result.json` and `last-message.md` under `.agent-invocations/<invocationId>`. The Agent chooses implementation, verification and repair. A successful report is not formal ProjectTask acceptance. Process recovery observes the original pinned environment without replay.
+
+## Extension contract
+
+Import type contracts and capability keys from `@loopfactory/runtimes/contracts`; import `CodingContributionProvider` from `/extensions`. The contracts entry supports ESM and CJS without loading ORM entities. The decorator registers through the existing lifecycle and shared StrategyBus; it does not create an execution registry.
+
+A trusted contribution provides `descriptor`, `status(actor)` and `handoff(invocation)`. Execution remains an ordinary Xpert Runtime Provider. `management.viewKey` is the public host-namespaced View key, opened through `workbench.navigation.open`. External credentials stay with their original source. Core imports no external environment product packages and offers no generic token export.
+
+See [multiple accounts](../../docs/implementation/multiple-coding-accounts.md), the [architecture](../../docs/plans/runtime-auth-extension-design.md), [account design](../../docs/plans/coding-agent-auth-architecture.md), [View](../../docs/product-design/features/coding-agent-accounts.md), and [implementation/acceptance record](../../docs/implementation/m3a-runtime-accounts.md). Synthetic adapter verification and real CLI acceptance are recorded separately.
+
+## Local networking and packaging
+
+The [pinned ARM64 image recipe](images/nsjail-codex/README.md) describes the CLI layer. Install the generic P5 Runner/host capabilities before refreshing this plugin. Build/typecheck/test the package and verify its isolated archive with the paired host SDK.
+
+`proxyUrl` is an explicit HTTP(S) proxy origin reachable from the jail, without embedded credentials. NsJail's public-web-only egress rejects private host addresses such as Docker Desktop's host gateway. Keep that isolation; with a host TUN VPN, use real-IP DNS for required service domains and verify HTTPS from inside the jail. Core does not modify Docker networking or inherit the host's proxy automatically.

@@ -1,0 +1,94 @@
+{
+  "name": "@xpert-ai/plugin-loopfactory",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "license": "(MIT AND AGPL-3.0-only)",
+  "description": "LoopFactory: Coding Agent accounts, runtime execution, and Coding Project, Code Review and Software Delivery SOPs for Xpert Project Pipeline.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "modules",
+    "README.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+    "licenses",
+    "skills"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs && tsc -p tsconfig.json && node scripts/assemble.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.remote.json",
+    "test": "node --test test/*.test.mjs",
+    "verify:dist": "node scripts/build.mjs --check && node scripts/assemble.mjs --check"
+  },
+  "xpert": {
+    "plugin": {
+      "level": "system",
+      "artifactNamespace": "loopfactory"
+    }
+  },
+  "peerDependencies": {
+    "@xpert-ai/contracts": "^3.41.0",
+    "@xpert-ai/plugin-sdk": "^3.41.0",
+    "@nestjs/typeorm": "^11.0.0",
+    "typeorm": "^0.3.28"
+  },
+  "dependencies": {
+    "@langchain/core": "0.3.72",
+    "@nestjs/common": "11.1.13",
+    "@nestjs/core": "11.1.13",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.1",
+    "zod": "3.25.67",
+    "zod-to-json-schema": "3.25.2",
+    "i18next": "25.6.0",
+    "tslib": "^2.3.0",
+    "yaml": "^2.8.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.2",
+    "@types/node": "20.19.9",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
+    "@xpert-ai/contracts": "3.41.0",
+    "@xpert-ai/plugin-sdk": "file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.40.0.tgz",
+    "@xpert-ai/plugin-shadcn-ui": "workspace:*",
+    "echarts": "6.0.0",
+    "esbuild": "0.28.1",
+    "lucide-react": "1.24.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "tailwindcss": "4.3.2",
+    "typescript": "5.9.2",
+    "@loopfactory/runtimes": "workspace:*",
+    "@loopfactory/coding-project": "workspace:*",
+    "@loopfactory/code-review": "workspace:*",
+    "@loopfactory/software-delivery": "workspace:*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xpert-ai/loop-factory.git",
+    "directory": "packages/loopfactory"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./contracts": {
+      "types": "./modules/coding-runtimes/dist/contracts.d.ts",
+      "import": "./modules/coding-runtimes/dist/contracts.js",
+      "require": "./modules/coding-runtimes/dist/contracts.cjs"
+    },
+    "./extensions": {
+      "types": "./modules/coding-runtimes/dist/extensions/provider.d.ts",
+      "import": "./modules/coding-runtimes/dist/extensions/provider.js"
+    },
+    "./package.json": "./package.json"
+  }
+}

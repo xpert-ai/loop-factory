@@ -1,0 +1,49 @@
+name: Release LoopFactory
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+concurrency:
+  group: loopfactory-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+      - run: corepack enable
+      - run: npm install -g npm@^11.5.1
+      - name: Prepare pinned preview SDK if required
+        run: node tools/ci-sdk.mjs
+        env:
+          LOOPFACTORY_PREVIEW_SDK_URL: ${{ vars.LOOPFACTORY_PREVIEW_SDK_URL }}
+      - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm test:release
+      - uses: changesets/action@v1
+        with:
+          version: corepack pnpm release:version
+          publish: corepack pnpm release:publish
+          title: 'chore(release): version LoopFactory'
+          commit: 'chore(release): version LoopFactory'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+          NPM_CONFIG_PROVENANCE: 'true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loopfactory-release
+          path: |
+            artifacts/xpert-ai-plugin-loopfactory-*.tgz
+            artifacts/manifest.json
+            artifacts/published.json

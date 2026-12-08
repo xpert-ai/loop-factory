@@ -1,0 +1,89 @@
+{
+  "name": "@loopfactory/runtimes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "File-based Coding CLI execution through scoped Xpert Sandbox Runtime capabilities.",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "contracts": [
+        "dist/contracts.d.ts"
+      ],
+      "extensions": [
+        "dist/extensions/provider.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "images",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.remote.json",
+    "verify:dist": "node scripts/build.mjs --check"
+  },
+  "xpert": {
+    "module": {
+      "level": "system",
+      "artifactNamespace": "loopfactory_runtimes"
+    }
+  },
+  "peerDependencies": {
+    "@xpert-ai/plugin-sdk": "^3.41.0",
+    "@xpert-ai/contracts": "^3.41.0",
+    "@nestjs/typeorm": ">=11",
+    "typeorm": "^0.3.28"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.1.13",
+    "@nestjs/core": "11.1.13",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.1",
+    "zod": "3.25.67"
+  },
+  "devDependencies": {
+    "@nestjs/typeorm": "11.0.0",
+    "typeorm": "0.3.28",
+    "@xpert-ai/plugin-sdk": "file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.40.0.tgz",
+    "@xpert-ai/contracts": "3.41.0",
+    "typescript": "5.9.2",
+    "@types/node": "20.19.9",
+    "@tailwindcss/cli": "4.3.2",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
+    "@xpert-ai/plugin-shadcn-ui": "workspace:*",
+    "esbuild": "0.28.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "tailwindcss": "4.3.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts.d.ts",
+      "import": "./dist/contracts.js",
+      "require": "./dist/contracts.cjs"
+    },
+    "./extensions": {
+      "types": "./dist/extensions/provider.d.ts",
+      "import": "./dist/extensions/provider.js",
+      "default": "./dist/extensions/provider.js"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xpert-ai/loop-factory.git",
+    "directory": "packages/coding-runtimes"
+  }
+}

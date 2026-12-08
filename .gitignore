@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+artifacts/
+coverage/
+.DS_Store
+.playwright-cli/
+output/playwright/
+packages/loopfactory/modules/
+packages/loopfactory/licenses/
+packages/loopfactory/THIRD-PARTY-NOTICES.md
+packages/loopfactory/skills/

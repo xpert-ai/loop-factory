@@ -1,0 +1,194 @@
+import { Inject, Injectable } from '@nestjs/common'
+import { InjectRepository } from '@nestjs/typeorm'
+import { IsNull, Repository } from 'typeorm'
+import { z } from 'zod/v3'
+import {
+  ProjectAccessRuntimeCapability, ProjectPipelinesRuntimeCapability, ProjectPipelineCatalogRuntimeCapability,
+  ProjectPipelineCommandsRuntimeCapability, ProjectPipelineEvidenceRuntimeCapability,
+  XPERT_RUNTIME_CAPABILITIES_TOKEN, type RuntimeCapabilityRegistry,
+  type ProjectPipelineContext, type ProjectPipelineOperationContext
+} from '@xpert-ai/plugin-sdk'
+import type { ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
+import { FileDeliveryCase, FileDeliveryOperation } from './entities'
+import { FileDeliveryFiles } from './files'
+import { refs, TEMPLATE, contextSchema, outputsSchema, fileRefSchema, FileDeliveryError } from './contracts'
+import { canonical, digest, identity, TYPE } from '../constants'
+
+export const where = (c: ProjectPipelineContext) => ({ tenantId: c.actor.tenantId,
+  organizationId: c.actor.organizationId ?? IsNull(), projectId: c.projectId })
+export const audit = (c: ProjectPipelineContext) => ({ tenantId: z.string().uuid().parse(c.actor.tenantId),
+  organizationId: c.actor.organizationId ?? null, projectId: c.projectId })
+export const caseRoot = (caseId: string) => `.loopfactory/cases/${caseId}`
+export const operationRoot = (caseId: string, operationId: string) => `${caseRoot(caseId)}/operations/${operationId}`
+
+@Injectable()
+export class FileDeliveryStore {
+  constructor(@InjectRepository(FileDeliveryCase) readonly cases: Repository<FileDeliveryCase>,
+    @InjectRepository(FileDeliveryOperation) readonly operations: Repository<FileDeliveryOperation>,
+    @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) readonly capabilities: RuntimeCapabilityRegistry,
+    readonly files: FileDeliveryFiles) {}
+  async access(c: ProjectPipelineContext) {
+    return this.capabilities.require(ProjectAccessRuntimeCapability).assertEdit(c)
+  }
+  async get(c: ProjectPipelineContext, id: string) {
+    await this.access(c)
+    const row = await this.cases.findOneBy({ ...where(c), id: z.string().uuid().parse(id) })
+    if (!row) throw new FileDeliveryError('file_case_unavailable')
+    return { ...row, specification: fileRefSchema.parse(row.specification) }
+  }
+  version(row: Pick<FileDeliveryCase, 'id' | 'projectId' | 'revision' | 'specification'>): ProjectPipelineSubjectVersion {
+    return { resolverRef: refs.subject, objectKey: row.id, version: String(row.revision),
+      digest: digest({ projectId: row.projectId, revision: row.revision, specification: row.specification }) }
+  }
+  async current(c: ProjectPipelineContext, version: ProjectPipelineSubjectVersion) {
+    const row = await this.get(c, version.objectKey)
+    if (canonical(this.version(row)) !== canonical(version)) throw new FileDeliveryError('file_requirement_superseded')
+    await this.files.verified(c, row.specification)
+    return row
+  }
+  async start(c: ProjectPipelineContext, requestKey: string, input: { title: string; requirement: string; bindingId?: string }) {
+    const access = await this.access(c)
+    if (access.applicationKey !== TYPE.applicationKey || access.projectTypeKey !== TYPE.projectTypeKey)
+      throw new FileDeliveryError('coding_project_required')
+    const id = identity(c.projectId, requestKey, 'package-local')
+    const prior = await this.cases.findOneBy({ ...where(c), id })
+    let bindingId = prior?.bindingId ?? input.bindingId
+    const catalog = this.capabilities.require(ProjectPipelineCatalogRuntimeCapability)
+    if (!bindingId) {
+      const choices: string[] = []; let after: string | undefined
+      do {
+        const page = await catalog.bindings(c, { after, limit: 100, protocol: 3 })
+        choices.push(...page.items.filter(item => item.configuration.binding.templateRef === TEMPLATE).map(item => item.id))
+        after = page.next ?? undefined
+      } while (after && choices.length < 2)
+      if (choices.length !== 1) throw new FileDeliveryError('file_pipeline_binding_required',
+        'Configure one package-local pipeline with independent development, verification, review and delivery Assistants, or select its exact bindingId.')
+      bindingId = choices[0]
+    }
+    const binding = await catalog.binding(c, bindingId, { protocol: 3 })
+    if (binding.configuration.binding.templateRef !== TEMPLATE) throw new FileDeliveryError('file_pipeline_binding_mismatch')
+    const assistants = ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery']
+      .map(key => binding.configuration.binding.executorBindings?.[key]?.selectionKey)
+    if (assistants.some(id => !id) || new Set(assistants).size !== 6)
+      throw new FileDeliveryError('file_independent_assistants_required', 'Assign six distinct published role Assistants.')
+    const specification = await this.files.put(c, `${caseRoot(id)}/specification-v1.md`, Buffer.from(input.requirement))
+    if (prior && (prior.title !== input.title || (input.bindingId && prior.bindingId !== input.bindingId)))
+      throw new FileDeliveryError('file_request_identity_conflict')
+    if (prior?.instanceId) return this.progress(c, prior.id)
+    if (!prior) await this.cases.createQueryBuilder().insert().values({ ...audit(c), id, createdById: c.actor.userId,
+      title: input.title, revision: 1, specification, bindingId, instanceId: null }).orIgnore().execute()
+    const current = await this.get(c, id)
+    if (current.bindingId !== bindingId || current.specification.sha256 !== specification.sha256)
+      throw new FileDeliveryError('file_request_identity_conflict')
+    const started = await this.capabilities.require(ProjectPipelineCommandsRuntimeCapability).start(c, {
+      bindingId, context: id, triggerKey: id, title: current.title
+    })
+    await this.cases.update({ ...where(c), id }, { instanceId: started.instanceId })
+    return { caseId: id, projectId: c.projectId, ...started, nextAction: 'observe_pipeline',
+      message: 'The platform owns the pipeline. The assigned developer will delegate the Coding task; this entry turn must not duplicate it.' }
+  }
+  async progress(c: ProjectPipelineContext, id: string) {
+    const row = await this.get(c, id)
+    const graph = row.instanceId ? await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, row.instanceId) : null
+    return { caseId: row.id, projectId: c.projectId, title: row.title, revision: row.revision,
+      specification: row.specification, instanceId: row.instanceId, runId: graph?.runId,
+      roundId: graph?.roundId, runState: graph?.runState, roundState: graph?.round.state,
+      nodes: graph?.nodes.map(node => ({ id: node.id, state: node.projection.state, executionIds: node.executionIds })),
+      blockers: graph?.attentions, nextAction: 'observe_pipeline' }
+  }
+  async revise(c: ProjectPipelineContext, input: { caseId: string; expectedRevision: number; requirement: string }) {
+    const row = await this.get(c, input.caseId), access = await this.access(c)
+    if (access.role === 'assistant' && row.createdById !== c.actor.userId)
+      throw new FileDeliveryError('file_rework_requires_original_coordinator')
+    if (!row.instanceId) throw new FileDeliveryError('file_pipeline_not_started')
+    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, row.instanceId)
+    const revision = input.expectedRevision + 1
+    // The same file and revision make recovery after a lost nextRound receipt idempotent.
+    // Revision changes are permitted only after the host has finished the prior round.
+    if (row.revision === input.expectedRevision) {
+      if (graph.round.state !== 'awaiting_new_subject' || !['active', 'waiting'].includes(graph.runState))
+        throw new FileDeliveryError('file_rework_not_ready', 'Finish the current round before revising this case.')
+      const specification = await this.files.put(c, `${caseRoot(row.id)}/specification-v${revision}.md`, Buffer.from(input.requirement))
+      const changed = await this.cases.update({ ...where(c), id: row.id, revision: input.expectedRevision }, { revision, specification })
+      if (changed.affected !== 1) throw new FileDeliveryError('file_revision_conflict')
+    } else if (row.revision !== revision ||
+      !(await this.files.verified(c, row.specification)).equals(Buffer.from(input.requirement)))
+      throw new FileDeliveryError('file_revision_conflict')
+    const current = await this.get(c, row.id)
+    const result = await this.capabilities.require(ProjectPipelineCommandsRuntimeCapability).nextRound(c, {
+      instanceId: row.instanceId, requestId: identity(row.id, 'file-revision', String(revision)), expectedRevision: graph.instance.revision
+    })
+    return { caseId: row.id, ...result, requirementRevision: current.revision }
+  }
+  async begin(c: ProjectPipelineOperationContext, phase: string) {
+    const parsed = contextSchema.parse(c)
+    const row = await this.current(c, parsed.subjects[0])
+    await this.operations.createQueryBuilder().insert().values({ ...audit(c), id: c.work.operationId,
+      caseId: row.id, phase, context: parsed, outputs: null, runtimeScope: null, runtimeBinding: null }).orIgnore().execute()
+    const saved = await this.operation(c, c.work.operationId)
+    if (saved.phase !== phase || saved.caseId !== row.id || canonical(saved.context) !== canonical(parsed))
+      throw new FileDeliveryError('file_operation_identity_conflict')
+    return saved
+  }
+  async operation(c: ProjectPipelineContext, id: string) {
+    await this.access(c)
+    const row = await this.operations.findOneBy({ ...where(c), id: z.string().uuid().parse(id) })
+    if (!row) throw new FileDeliveryError('file_operation_unavailable')
+    return { ...row, context: contextSchema.parse(row.context), outputs: row.outputs ? outputsSchema.parse(row.outputs) : null }
+  }
+  async active(c: ProjectPipelineContext, row: Awaited<ReturnType<FileDeliveryStore['operation']>>) {
+    await this.current(c, row.context.subjects[0])
+    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, row.context.work.instanceId)
+    const node = graph.nodes.find(item => item.id === row.context.work.nodeInstanceId)
+    if (graph.roundId !== row.context.work.roundId || graph.round.inputDigest !== row.context.work.inputDigest ||
+      graph.round.generation !== row.context.work.generation || !['active', 'waiting'].includes(graph.runState) ||
+      node?.projection.state.freshness !== 'current' || ['completed', 'cancelled', 'failed'].includes(node.projection.state.lifecycle))
+      throw new FileDeliveryError('file_operation_not_active')
+  }
+  async seal(c: ProjectPipelineOperationContext, values: Record<string, { schemaRef: string; value: ProjectPipelineJsonValue }>) {
+    const row = await this.operation(c, c.work.operationId)
+    if (canonical(row.context.work) !== canonical(c.work)) throw new FileDeliveryError('file_operation_identity_conflict')
+    const outputs: z.output<typeof outputsSchema> = {}
+    for (const [port, output] of Object.entries(values)) {
+      if (!/^[a-z][a-z0-9_-]*$/.test(port)) throw new FileDeliveryError('file_port_invalid')
+      outputs[port] = { schemaRef: output.schemaRef,
+        file: await this.files.putJson(c, `${operationRoot(row.caseId, row.id)}/sealed/${port}.json`, output.value) }
+    }
+    if (row.outputs) {
+      if (canonical(row.outputs) !== canonical(outputs)) throw new FileDeliveryError('file_evidence_immutable')
+      return this.references(row.id, row.outputs)
+    }
+    await this.active(c, row)
+    await this.operations.update({ ...where(c), id: row.id, outputs: IsNull() }, { outputs })
+    const saved = await this.operation(c, row.id)
+    if (!saved.outputs || canonical(saved.outputs) !== canonical(outputs)) throw new FileDeliveryError('file_evidence_immutable')
+    return this.references(row.id, saved.outputs)
+  }
+  references(operationId: string, outputs: z.output<typeof outputsSchema>) {
+    return Object.fromEntries(Object.entries(outputs).map(([port, output]) => [port, {
+      resolverRef: refs.evidence, objectKey: `${operationId}:${port}`, version: output.file.sha256,
+      digest: output.file.sha256, schemaRef: output.schemaRef, producerOperationId: operationId
+    } satisfies ProjectPipelineEvidenceRef]))
+  }
+  async read(c: ProjectPipelineContext, ref: ProjectPipelineEvidenceRef) {
+    const [id, port, extra] = ref.objectKey.split(':')
+    if (extra || !port) throw new FileDeliveryError('file_evidence_invalid')
+    const row = await this.operation(c, id), output = row.outputs?.[port]
+    if (!output || canonical(this.references(id, { [port]: output })[port]) !== canonical(ref))
+      throw new FileDeliveryError('file_evidence_invalid')
+    return this.files.json(c, output.file)
+  }
+  async input(c: ProjectPipelineOperationContext, port: string) {
+    const input = c.inputs[port]
+    if (input?.kind !== 'evidence') throw new FileDeliveryError('file_input_missing', `Missing evidence port: ${port}`)
+    return this.capabilities.require(ProjectPipelineEvidenceRuntimeCapability).read(c, input.value)
+  }
+  async collect(c: ProjectPipelineOperationContext) {
+    const row = await this.operation(c, c.work.operationId)
+    await this.current(c, c.subjects[0])
+    if (canonical(row.context.work) !== canonical(c.work)) throw new FileDeliveryError('file_operation_identity_conflict')
+    if (!row.outputs) return null
+    for (const output of Object.values(row.outputs)) await this.files.verified(c, output.file)
+    return this.references(row.id, row.outputs)
+  }
+}

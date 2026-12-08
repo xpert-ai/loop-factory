@@ -1,0 +1,71 @@
+import 'reflect-metadata'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, ProjectPipelineCatalogRuntimeCapability, ProjectPipelinesRuntimeCapability } from '@xpert-ai/plugin-sdk'
+import { LoopFactoryCatalog, projectSops } from '../dist/catalog.js'
+import { graph, template } from '../dist/template.js'
+
+const item = (ref, title = 'Code Review') => ({ contributionKey: 'code-review', configuration: {
+  binding: { templateRef: ref }, template: { title, version: '1.0.0' }
+}, form: { templateRef: ref, assistantSlots: [], parameters: [] } })
+const catalog = (items, canManage = true) => ({ items, canManage, assistants: [] })
+
+test('maps exact persisted refs and does not infer availability from a title or legacy flow', () => {
+  const result = projectSops(catalog([item('code-review.pull-request@1.0.0'), item('unknown.review@1.0.0'), item('coding_project.local@1.0.0')]))
+  const review = result.find(s => s.key === 'loopfactory.review-pr@1')
+  assert.equal(review.templates.length, 1)
+  assert.equal(review.availability, 'in-project-catalog')
+  assert.equal(review.readiness, 'not-verified')
+  const future = result.find(s => s.key === 'loopfactory.package-local@1')
+  assert.equal(future.status, 'pending-acceptance')
+  assert.equal(future.canConfigure, false)
+  assert.deepEqual(future.templates, [])
+})
+test('missing configuration, management or command permission cannot imply readiness', () => {
+  assert.equal(projectSops(catalog([]))[0].availability, 'not-in-project-catalog')
+  assert.equal(projectSops(catalog([item('code-review.pull-request@1.0.0')], false))[0].canConfigure, false)
+  assert.equal(projectSops({ ...catalog([item('code-review.pull-request@1.0.0')]), commandCapability: { allowed: false, reason: 'PIPELINE_SCOPED_DELEGATION_UNAVAILABLE' } })[0].canConfigure, false)
+})
+test('uses current authorized project and protocol without caching revocable access', async () => {
+  const registry = new DefaultRuntimeCapabilityRegistry()
+  const actor = { tenantId: 'tenant', organizationId: 'organization', userId: 'user' }
+  const context = { actor, projectId: 'project' }
+  let readable = true, reads = 0
+  registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
+    assert.deepEqual(input.actor, actor); assert.deepEqual(input.projectIds, ['project'])
+    return readable ? [{ projectId: 'project', role: 'owner', canManage: true, archived: false }] : []
+  } })
+  registry.register(ProjectPipelineCatalogRuntimeCapability, { async list(scope, request) {
+    assert.deepEqual(scope, context); assert.equal(request.protocol, 3); reads++; return catalog([])
+  } })
+  registry.register(ProjectPipelinesRuntimeCapability, { async list(scope, request) {
+    assert.deepEqual(scope, context); assert.deepEqual(request, { after: 'cursor', limit: 20 }); reads++
+    return { items: [], next: null }
+  } })
+  const service = new LoopFactoryCatalog(registry)
+  assert.equal((await service.catalog(context)).scope, 'current-project')
+  await service.runs(context, 'cursor')
+  readable = false
+  await assert.rejects(service.catalog(context), /not readable/)
+  await assert.rejects(service.runs(context), /not readable/)
+  assert.equal(reads, 2)
+})
+test('does not turn a host capability error into an empty successful catalog', async () => {
+  const registry = new DefaultRuntimeCapabilityRegistry()
+  registry.register(ProjectAccessRuntimeCapability, { async listReadable() { return [{ projectId: 'p' }] } })
+  registry.register(ProjectPipelineCatalogRuntimeCapability, { async list() { throw new Error('host unavailable') } })
+  await assert.rejects(new LoopFactoryCatalog(registry).catalog({ projectId: 'p', actor: {} }), /host unavailable/)
+})
+test('entry graph has direct baseline middleware and no execution authority', () => {
+  assert.deepEqual(JSON.parse(template.dslContent), graph)
+  assert.equal(graph.team.name, template.key)
+  assert.equal(graph.team.title, template.title.zh_Hans)
+  assert.deepEqual(graph.team.features.opener.questions, template.startPrompts)
+  const nodes = graph.nodes.filter(n => n.type === 'workflow')
+  assert.deepEqual(nodes.map(n => n.entity.provider), ['ContextCompressionMiddleware', 'todoListMiddleware', 'loopfactory-catalog', 'loopfactory_runtimes-account-management'])
+  for (const node of nodes) {
+    assert.equal(node.entity.required, true)
+    assert(graph.connections.some(c => c.from === graph.team.agent.key && c.to === node.key && c.required))
+  }
+  assert.equal(graph.team.features.sandbox, undefined)
+})

@@ -1,0 +1,59 @@
+import { Inject, Injectable } from '@nestjs/common'
+import type { ProjectPipelineCatalog } from '@xpert-ai/contracts'
+import {
+  ProjectAccessRuntimeCapability, ProjectPipelineCatalogRuntimeCapability, ProjectPipelinesRuntimeCapability,
+  XPERT_RUNTIME_CAPABILITIES_TOKEN, type RuntimeCapabilityRegistry, type ProjectPipelineContext, type ProjectPipelinesApi, type ProjectAccessActor
+} from '@xpert-ai/plugin-sdk'
+
+// Product names map to exact scenario-owned definitions; they never replace persisted template identities.
+export const sops = [
+  { key: 'loopfactory.review-pr@1', title: 'PR 代码审查', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['code-review.pull-request@1.0.0', 'code-review.pull-request-light@1.0.0'],
+    requirements: ['固定 base/head', '已发布审查角色', 'GitHub 访问', '评论前人工确认或明确仓库策略'], status: 'scenario-adapter' },
+  { key: 'loopfactory.review-local@1', title: '本地 Git 审查', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['code-review.local-git@1.0.0'], requirements: ['固定本地快照', '已发布审查角色', '归档确认'], status: 'scenario-adapter' },
+  { key: 'loopfactory.delivery@1', title: '软件交付', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['software_delivery.delivery@1.0.0'],
+    requirements: ['交付角色与集成', 'CI、合并和发布策略'], status: 'scenario-adapter' },
+  { key: 'loopfactory.coding-project@1', title: '编码项目交付', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['coding_project.delivery@1.0.0', 'coding_project.delivery@1.1.0', 'coding_project.local@1.0.0'],
+    requirements: ['Pro Computer', '独立执行评审及正式接受', '发布模式保留人工批准'], status: 'scenario-adapter' },
+  { key: 'loopfactory.feature-pr@1', title: '文件交接：需求到 PR', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: [], requirements: ['已验收 Coding Runtime', '文件审查与证据', '创建 PR 授权'], status: 'pending-acceptance' },
+  { key: 'loopfactory.package-local@1', title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['loopfactory.package-local@1.0.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'pending-acceptance' }
+] as const
+
+export function projectSops(catalog: ProjectPipelineCatalog) {
+  return sops.map(sop => {
+    const refs: readonly string[] = sop.refs
+    const templates = catalog.items.filter(item => refs.includes(item.configuration.binding.templateRef)).map(item => ({
+      contributionKey: item.contributionKey, templateRef: item.configuration.binding.templateRef,
+      title: item.configuration.template.title, version: item.configuration.template.version,
+      form: item.form ?? null
+    }))
+    return { ...sop, templates, availability: templates.length ? 'in-project-catalog' : 'not-in-project-catalog',
+      readiness: 'not-verified', canConfigure: catalog.canManage && catalog.commandCapability?.allowed !== false && templates.some(item => Boolean(item.form)) }
+  })
+}
+
+@Injectable()
+export class LoopFactoryCatalog {
+  constructor(@Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry) {}
+  async projects(actor: ProjectAccessActor) {
+    return this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor })
+  }
+  async catalog(context: ProjectPipelineContext) {
+    const readable = await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor: context.actor, projectIds: [context.projectId] })
+    if (!readable.some(project => project.projectId === context.projectId)) throw new Error('Project is not readable in the current actor scope')
+    const catalog = await this.capabilities.require(ProjectPipelineCatalogRuntimeCapability).list(context, { protocol: 3 })
+    return { project: readable.find(project => project.projectId === context.projectId),
+      scope: 'current-project', sops: projectSops(catalog),
+      note: 'Catalog presence checks configuration discovery only. Runtime, model, credentials, source access and execution acceptance remain unverified. A missing entry does not establish whether its plugin is installed.' }
+  }
+  async runs(context: ProjectPipelineContext, after?: string): ReturnType<ProjectPipelinesApi['list']> {
+    const readable = await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor: context.actor, projectIds: [context.projectId] })
+    if (!readable.some(project => project.projectId === context.projectId)) throw new Error('Project is not readable in the current actor scope')
+    return this.capabilities.require(ProjectPipelinesRuntimeCapability).list(context, { after, limit: 20 })
+  }
+}

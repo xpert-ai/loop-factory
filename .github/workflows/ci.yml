@@ -1,0 +1,38 @@
+name: LoopFactory CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: loopfactory-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+      - run: corepack enable
+      - name: Prepare pinned preview SDK if required
+        run: node tools/ci-sdk.mjs
+        env:
+          LOOPFACTORY_PREVIEW_SDK_URL: ${{ vars.LOOPFACTORY_PREVIEW_SDK_URL }}
+      - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm test:release
+      - run: corepack pnpm test
+      - run: corepack pnpm -r --workspace-concurrency=1 run typecheck
+      - run: corepack pnpm verify
+      - run: corepack pnpm pack:plugins
+      - run: corepack pnpm test:archive packages/loopfactory
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loopfactory-plugin
+          path: |
+            artifacts/xpert-ai-plugin-loopfactory-*.tgz
+            artifacts/manifest.json
+          if-no-files-found: error
