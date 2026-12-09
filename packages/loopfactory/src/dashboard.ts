@@ -9,7 +9,9 @@ export const dashboardQuerySchema = z.object({
   projectId: z.string().uuid().optional(), days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30),
   page: z.number().int().min(1).max(10000).default(1),
   filter: z.enum(['all', 'needsYou', 'running', 'failed', 'blocked', 'unknown', 'completed', 'cancelled']).default('all'),
-  tab: z.enum(['overview', 'sops']).default('overview')
+  tab: z.enum(['overview', 'sops']).default('overview'),
+  preflightSop: z.string().min(1).max(120).optional(),
+  bindingId: z.string().uuid().optional()
 }).strict()
 export type DashboardQuery = z.input<typeof dashboardQuerySchema>
 export type DashboardSnapshot = Omit<ProjectPipelineAnalytics, 'byInstance' | 'byExecutor'>
@@ -20,6 +22,7 @@ export type DashboardData = {
   days: 7 | 30 | 90
   analytics: Section<DashboardSnapshot> | null
   catalog: Section<Awaited<ReturnType<LoopFactoryCatalog['catalog']>>> | null
+  preflight?: Section<Awaited<ReturnType<LoopFactoryCatalog['preflight']>>> | null
   runs: { items: ProjectPipelineAnalytics['byInstance']; total: number; page: number; pageSize: number } | null
 }
 
@@ -51,16 +54,19 @@ export class LoopFactoryDashboard {
         return { status: 'unavailable', code: `${name}_unavailable` }
       }
     }
-    const [analytics, catalog] = await Promise.all([
+    const [analytics, catalog, preflight] = await Promise.all([
       readSection('analytics', async () => this.capabilities.require(ProjectPipelineAnalyticsRuntimeCapability).read(context, window)),
-      readSection('catalog', async () => this.catalog.catalog(context))
+      readSection('catalog', async () => this.catalog.catalog(context)),
+      query.preflightSop ? readSection('preflight', () => this.catalog.preflight(context, {
+        sopKey: query.preflightSop!, bindingId: query.bindingId
+      })) : null
     ])
-    if (analytics.status !== 'ready') return { ...result, analytics, catalog }
+    if (analytics.status !== 'ready') return { ...result, analytics, catalog, preflight }
     const { byInstance, byExecutor: _executors, ...snapshot } = analytics.value
     const rows = byInstance.filter(item => query.filter === 'all' || (query.filter === 'needsYou'
       ? item.current.needsYou > 0 : item.current.work[query.filter] > 0))
     const pageSize = 20, page = Math.min(query.page, Math.max(1, Math.ceil(rows.length / pageSize)))
-    return { ...result, analytics: { status: 'ready', value: snapshot }, catalog,
+    return { ...result, analytics: { status: 'ready', value: snapshot }, catalog, preflight,
       runs: { items: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, page, pageSize } }
   }
 }

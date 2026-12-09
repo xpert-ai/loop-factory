@@ -151,7 +151,7 @@ export class Repositories {
     const settings = policySettingsSchema.parse(input), existing = await this.get(s, id)
     if (existing.revision !== revision) throw new ReviewError('revision_conflict')
     if (settings.executionMode === 'assistant') {
-      if (settings.pipeline || settings.visibility !== (existing.ownership === 'assistant' ? 'organization' : 'private')) throw new ReviewError('assistant_policy_invalid')
+      if (settings.pipeline || settings.visibility !== 'organization') throw new ReviewError('assistant_policy_invalid')
     } else {
       if (settings.enabled && !settings.pipeline) throw new ReviewError('pipeline_binding_required')
     }

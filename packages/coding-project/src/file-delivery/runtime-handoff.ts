@@ -18,5 +18,3 @@ export const evidenceSchema = z.object({ invocationId: z.string().uuid(), direct
   artifacts: z.array(z.object({ path: pathSchema, sha256: z.string().regex(/^[a-f0-9]{64}$/),
     bytes: z.number().int().nonnegative().max(4*1024*1024) }).strict()).max(128)
 }).strict().refine(value=>new Set(value.artifacts.map(file=>file.path)).size===value.artifacts.length)
-
-/** Only persisted pre-extension dispatches retain their original Codex wire protocol. */

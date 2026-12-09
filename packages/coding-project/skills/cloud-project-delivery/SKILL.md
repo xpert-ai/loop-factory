@@ -1,6 +1,6 @@
 ---
 name: cloud-project-delivery
-description: Deliver a software feature end to end through Xpert Project tasks and cloud Computer coding runtimes. Use when an Assistant owns implementation, deployment to an authorized development instance, testing and acceptance from one user request; not for review-only or standalone diagnostic requests.
+description: Deliver a software feature end to end through Xpert Project tasks and authorized execution environment coding runtimes. Use when an Assistant owns implementation, deployment to an authorized development instance, testing and acceptance from one user request; not for review-only or standalone diagnostic requests.
 ---
 
 # Cloud Project Delivery
@@ -177,14 +177,13 @@ and narrow the rework task using its concrete failure or missing deliverable;
 do not silently relaunch concurrent writers or implement the missing code yourself.
 
 The Coding CLI operates development services using project commands and the
-Computer-local `computer-service` capability when available. The main Assistant
+execution environment’s advertised service-management capability when available. The main Assistant
 decides lifecycle timing from Project configuration and remaining work. In
 `serviceLifecycle=coordinator` mode (the Coding Project default), tell each CLI
 task to inspect/reuse existing services, start only missing ones, and preserve
 them for independent review, rework and pending human acceptance. A task ending
 is not a shutdown instruction. Return service names, endpoints, generation,
-PID/startTime and readiness receipts. Use `computer_project_services` when
-available to inspect the current Project without launching anything.
+PID/startTime and readiness receipts. Use the selected runtime’s documented inspection command when available; do not assume another provider’s tools exist.
 
 When no work or human acceptance still needs the services, explicitly delegate
 final shutdown and verify its receipt. In `serviceLifecycle=task` mode, stop only

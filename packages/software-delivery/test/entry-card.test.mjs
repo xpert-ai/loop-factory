@@ -34,7 +34,7 @@ function fixture() {
     start: async () => { starts++; launched = true; return { caseId: requirement.id, instanceId: requirement.instance } },
   }
   const provider = new DeliveryEntryCards(store)
-  const tool = { ...c, xpertId: pending.coordinator, executionId, principal: { id: c.userId } }
+  const tool = { ...c, xpertId: pending.coordinator, executionId, principal: { id: c.userId }, capabilities: { get: () => ({ start: store.start }) } }
   const request = card => ({ key: 'original-message-card', messageId: randomUUID(), executionId, card })
   return { c, executionId, requestId, requirement, pending, store, provider, tool, request, get starts() { return starts } }
 }

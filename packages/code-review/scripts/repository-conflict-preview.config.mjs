@@ -24,7 +24,7 @@ export default {
         ? { kind: 'other_tenant', repository: { owner, name } }
         : { kind: name === 'other-assistant' ? 'other_assistant' : 'other_organization', repository: { owner, name },
           organization: { id: 'fixture-org', label: '示例研发组织' },
-          configuredBy: { id: 'fixture-configurer', label: name === 'legacy' ? null : '配置人甲' },
+          configuredBy: { id: 'fixture-configurer', label: name === 'unrecorded' ? null : '配置人甲' },
           maintainer: { id: 'fixture-maintainer', label: '维护人乙' },
           assistant: name === 'other-assistant' ? { id: 'fixture-assistant', label: '已有代码审查助手' } : null,
           enabled: true, createdAt: '2026-11-04T00:00:00.000Z', updatedAt: '2026-11-04T01:00:00.000Z' })

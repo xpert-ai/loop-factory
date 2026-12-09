@@ -62,7 +62,7 @@ question and evidence to the coordinator when the available capability, scope or
 remaining budget prevents progress; do not ask the user for phase instructions.
 
 Use the test-instance authority in the task brief. In an explicitly disposable
-Computer development instance, you may disable, uninstall or replace conflicting
+isolated development instance, you may disable, uninstall or replace conflicting
 old test plugins without asking the user. Keeping every historical plugin installed
 is not an implicit acceptance requirement. Record the affected packages, versions
 and reason, preserve source/artifacts and failed-attempt evidence, then verify the
@@ -101,8 +101,8 @@ Preserve local changes. On continuation reuse its data and caches; on a new
 Project create its own mutable instance. Read the selected checkout's own
 instructions and inspect its startup command capabilities. A historical untracked
 script does not define the current tool contract. Coding CLI operates services;
-the main Assistant decides retention and final shutdown. When the Computer
-advertises `computer-service`, query it first, check readiness and reuse the same
+the main Assistant decides retention and final shutdown. When the environment
+advertises a service manager, query it first, check readiness and reuse the same
 Project services across implementation/review/rework. Use its local start command
 with a foreground project launcher for services that must outlive this execution.
 Do not stop them merely because this task finished. Record names, endpoints,

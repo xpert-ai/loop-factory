@@ -66,30 +66,27 @@ test('native graph starts manually, caps review at three, and only sends excepti
   const suite = plugin.meta.targetAppMeta.xpert.marketplace.contents[0].appConfig.assistantSuite
   assert.deepEqual(suite.roles.map(r => r.key), ['developer', 'reviewer'])
 })
-test('only the developer has a cloud Computer and submission shell', () => {
+test('only implementation coordination requires a sandbox; the entry coordinator can observe pipeline results', () => {
   const roles = plugin.templates.listTemplates({}).map(t => JSON.parse(plugin.templates.resolveTemplate({}, t.key).dslContent))
-  assert.deepEqual(roles.map(({ team }) => team.agent.key).sort(), [
-    'delivery_coordinator', 'delivery_developer', 'delivery_reviewer',
-  ])
+  assert.deepEqual(roles.map(({ team }) => team.agent.key).sort(), ['delivery_coordinator', 'delivery_developer', 'delivery_reviewer'])
   for (const { team, nodes, connections } of roles) {
-    const agent = nodes.find((node) => node.key === team.agent.key)
+    const agent = nodes.find(node => node.key === team.agent.key)
     const developer = agent.key === 'delivery_developer'
-    assert.deepEqual(team.features.sandbox, developer ? { enabled: true, provider: 'docker-sandbox' } : { enabled: false })
-    const computers = nodes.filter((node) => node.entity.provider === 'ProComputer')
-    assert.equal(computers.length, developer ? 1 : 0)
-    assert.equal(nodes.some((node) => node.entity.provider === 'SandboxShell'), developer)
-    if (agent.key === 'delivery_reviewer') {
-      assert.deepEqual(nodes.filter((node) => node.type === 'workflow').map((node) => node.entity.provider), [agent.key])
+    assert.deepEqual(team.features.sandbox, developer ? { enabled: true, provider: 'nsjail' } : { enabled: false })
+    const middleware = nodes.filter(node => node.type === 'workflow')
+    assert(!middleware.some(node => ['ProComputer', 'SandboxShell'].includes(node.entity.provider)))
+    assert.equal(middleware.some(node => node.entity.provider === 'project-tasks'), developer || agent.key === 'delivery_coordinator')
+    for (const provider of ['ContextCompressionMiddleware', 'todoListMiddleware', agent.key]) {
+      const matches = middleware.filter(node => node.entity.provider === provider)
+      assert.equal(matches.length, 1)
+      const [node] = matches
+      assert.equal(node.entity.required, true)
+      assert(agent.entity.options.middlewares.order.includes(node.key))
+      assert(connections.some(edge => edge.from === agent.key && edge.to === node.key && edge.required))
     }
-    if (!developer) continue
-    const [computer] = computers
-    assert.equal(computer.entity.required, true)
-    assert.ok(agent.entity.options.middlewares.order.includes(computer.key))
-    assert.ok(connections.some((edge) =>
-      edge.type === 'workflow' && edge.from === agent.key && edge.to === computer.key && edge.required
-    ))
   }
 })
+
 test('review reads an exact snapshot before and after fetching its diff', async () => {
   const diff = 'diff --git a/file b/file\n'
   let count = 0

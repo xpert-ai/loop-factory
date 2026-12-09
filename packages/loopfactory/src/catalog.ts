@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common'
+import { inspectSetup } from './preflight.js'
 import type { ProjectPipelineCatalog } from '@xpert-ai/contracts'
 import {
   ProjectAccessRuntimeCapability, ProjectPipelineCatalogRuntimeCapability, ProjectPipelinesRuntimeCapability,
@@ -13,15 +14,15 @@ export const sops = [
   { key: 'loopfactory.review-local@1', title: '本地 Git 审查', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['code-review.local-git@1.0.0'], requirements: ['固定本地快照', '已发布审查角色', '归档确认'], status: 'scenario-adapter' },
   { key: 'loopfactory.delivery@1', title: '软件交付', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['software_delivery.delivery@1.0.0'],
+    refs: ['software_delivery.delivery@1.1.0'],
     requirements: ['交付角色与集成', 'CI、合并和发布策略'], status: 'scenario-adapter' },
   { key: 'loopfactory.coding-project@1', title: '编码项目交付', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['coding_project.delivery@1.0.0', 'coding_project.delivery@1.1.0', 'coding_project.local@1.0.0'],
-    requirements: ['Pro Computer', '独立执行评审及正式接受', '发布模式保留人工批准'], status: 'scenario-adapter' },
+    requirements: ['获准的编程与独立执行评审 Runtime', '独立执行评审及正式接受', '发布模式保留人工批准'], status: 'scenario-adapter' },
   { key: 'loopfactory.feature-pr@1', title: '文件交接：需求到 PR', plugin: '@xpert-ai/plugin-loopfactory',
     refs: [], requirements: ['已验收 Coding Runtime', '文件审查与证据', '创建 PR 授权'], status: 'pending-acceptance' },
   { key: 'loopfactory.package-local@1', title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['loopfactory.package-local@1.0.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'pending-acceptance' }
+    refs: ['loopfactory.package-local@1.0.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
 ] as const
 
 export function projectSops(catalog: ProjectPipelineCatalog) {
@@ -49,11 +50,19 @@ export class LoopFactoryCatalog {
     const catalog = await this.capabilities.require(ProjectPipelineCatalogRuntimeCapability).list(context, { protocol: 3 })
     return { project: readable.find(project => project.projectId === context.projectId),
       scope: 'current-project', sops: projectSops(catalog),
-      note: 'Catalog presence checks configuration discovery only. Runtime, model, credentials, source access and execution acceptance remain unverified. A missing entry does not establish whether its plugin is installed.' }
+      note: 'Catalog status describes implementation availability, not formal acceptance. package-local has no platform formal-accept prerequisite. Catalog presence checks configuration discovery only. Runtime, model, credentials, source access and execution acceptance remain unverified. A missing entry does not establish whether its plugin is installed.' }
   }
   async runs(context: ProjectPipelineContext, after?: string): ReturnType<ProjectPipelinesApi['list']> {
     const readable = await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor: context.actor, projectIds: [context.projectId] })
     if (!readable.some(project => project.projectId === context.projectId)) throw new Error('Project is not readable in the current actor scope')
     return this.capabilities.require(ProjectPipelinesRuntimeCapability).list(context, { after, limit: 20 })
+  }
+  async preflight(context: ProjectPipelineContext, input: { sopKey: string; bindingId?: string }) {
+    const sop = sops.find(item => item.key === input.sopKey)
+    if (!sop) throw new Error('sop_not_found')
+    const readable = await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor: context.actor, projectIds: [context.projectId] })
+    if (!readable.some(project => project.projectId === context.projectId && !project.archived)) throw new Error('Project is not readable or is archived')
+    const catalog = await this.capabilities.require(ProjectPipelineCatalogRuntimeCapability).list(context, { protocol: 3 })
+    return inspectSetup(this.capabilities, context, catalog, sop, input.bindingId)
   }
 }

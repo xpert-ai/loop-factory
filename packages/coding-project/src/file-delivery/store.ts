@@ -11,8 +11,9 @@ import {
 import type { ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
 import { FileDeliveryCase, FileDeliveryOperation } from './entities'
 import { FileDeliveryFiles } from './files'
-import { refs, TEMPLATE, contextSchema, outputsSchema, fileRefSchema, FileDeliveryError } from './contracts'
+import { refs, TEMPLATE, contextSchema, outputsSchema, fileRefSchema, deliverySchema, FileDeliveryError } from './contracts'
 import { canonical, digest, identity, TYPE } from '../constants'
+import { readForStart } from './start-errors'
 
 export const where = (c: ProjectPipelineContext) => ({ tenantId: c.actor.tenantId,
   organizationId: c.actor.organizationId ?? IsNull(), projectId: c.projectId })
@@ -46,15 +47,18 @@ export class FileDeliveryStore {
     await this.files.verified(c, row.specification)
     return row
   }
-  async start(c: ProjectPipelineContext, requestKey: string, input: { title: string; requirement: string; bindingId?: string }) {
-    const access = await this.access(c)
-    if (access.applicationKey !== TYPE.applicationKey || access.projectTypeKey !== TYPE.projectTypeKey)
-      throw new FileDeliveryError('coding_project_required')
+  async start(c: ProjectPipelineContext, requestKey: string, input: { title: string; requirement: string; bindingId?: string }, commands = this.capabilities.require(ProjectPipelineCommandsRuntimeCapability)) {
+    await readForStart('project_access', async () => {
+      const access = await this.access(c)
+      if (access.applicationKey !== TYPE.applicationKey || access.projectTypeKey !== TYPE.projectTypeKey)
+        throw new FileDeliveryError('coding_project_required')
+    })
     const id = identity(c.projectId, requestKey, 'package-local')
-    const prior = await this.cases.findOneBy({ ...where(c), id })
+    const prior = await readForStart('case_lookup', () => this.cases.findOneBy({ ...where(c), id }))
+    const existing = prior ? { id: prior.id, instanceId: prior.instanceId } : undefined
     let bindingId = prior?.bindingId ?? input.bindingId
     const catalog = this.capabilities.require(ProjectPipelineCatalogRuntimeCapability)
-    if (!bindingId) {
+    if (!bindingId) bindingId = await readForStart('binding_selection', async () => {
       const choices: string[] = []; let after: string | undefined
       do {
         const page = await catalog.bindings(c, { after, limit: 100, protocol: 3 })
@@ -63,14 +67,17 @@ export class FileDeliveryStore {
       } while (after && choices.length < 2)
       if (choices.length !== 1) throw new FileDeliveryError('file_pipeline_binding_required',
         'Configure one package-local pipeline with independent development, verification, review and delivery Assistants, or select its exact bindingId.')
-      bindingId = choices[0]
-    }
-    const binding = await catalog.binding(c, bindingId, { protocol: 3 })
-    if (binding.configuration.binding.templateRef !== TEMPLATE) throw new FileDeliveryError('file_pipeline_binding_mismatch')
-    const assistants = ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery']
-      .map(key => binding.configuration.binding.executorBindings?.[key]?.selectionKey)
-    if (assistants.some(id => !id) || new Set(assistants).size !== 6)
-      throw new FileDeliveryError('file_independent_assistants_required', 'Assign six distinct published role Assistants.')
+      return choices[0]
+    }, existing)
+    const selectedBindingId = bindingId
+    const binding = await readForStart('binding_lookup', () => catalog.binding(c, selectedBindingId, { protocol: 3 }), existing)
+    await readForStart('role_validation', async () => {
+      if (binding.configuration.binding.templateRef !== TEMPLATE) throw new FileDeliveryError('file_pipeline_binding_mismatch')
+      const assistants = ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery']
+        .map(key => binding.configuration.binding.executorBindings?.[key]?.selectionKey)
+      if (assistants.some(id => !id) || new Set(assistants).size !== 6)
+        throw new FileDeliveryError('file_independent_assistants_required', 'Assign six distinct published role Assistants.')
+    }, existing)
     const specification = await this.files.put(c, `${caseRoot(id)}/specification-v1.md`, Buffer.from(input.requirement))
     if (prior && (prior.title !== input.title || (input.bindingId && prior.bindingId !== input.bindingId)))
       throw new FileDeliveryError('file_request_identity_conflict')
@@ -80,7 +87,7 @@ export class FileDeliveryStore {
     const current = await this.get(c, id)
     if (current.bindingId !== bindingId || current.specification.sha256 !== specification.sha256)
       throw new FileDeliveryError('file_request_identity_conflict')
-    const started = await this.capabilities.require(ProjectPipelineCommandsRuntimeCapability).start(c, {
+    const started = await commands.start(c, {
       bindingId, context: id, triggerKey: id, title: current.title
     })
     await this.cases.update({ ...where(c), id }, { instanceId: started.instanceId })
@@ -182,6 +189,18 @@ export class FileDeliveryStore {
     const input = c.inputs[port]
     if (input?.kind !== 'evidence') throw new FileDeliveryError('file_input_missing', `Missing evidence port: ${port}`)
     return this.capabilities.require(ProjectPipelineEvidenceRuntimeCapability).read(c, input.value)
+  }
+  async delivery(c: ProjectPipelineContext, operationId: string) {
+    const readable = await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({
+      actor: c.actor, projectIds: [c.projectId]
+    })
+    if (!readable.length) throw new FileDeliveryError('file_delivery_unavailable')
+    const row = await this.operations.findOneBy({ ...where(c), id: z.string().uuid().parse(operationId), phase: 'deliver' })
+    const output = row?.outputs ? outputsSchema.parse(row.outputs).delivery : undefined
+    if (!output || output.schemaRef !== refs.deliverySchema) throw new FileDeliveryError('file_delivery_unavailable')
+    const receipt = deliverySchema.parse(await this.files.json(c, output.file))
+    if (receipt.operationId !== operationId) throw new FileDeliveryError('file_delivery_unavailable')
+    return { receipt, reference: this.references(operationId, { delivery: output }).delivery }
   }
   async collect(c: ProjectPipelineOperationContext) {
     const row = await this.operation(c, c.work.operationId)

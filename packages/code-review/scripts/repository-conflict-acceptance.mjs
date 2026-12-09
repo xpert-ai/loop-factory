@@ -37,7 +37,7 @@ try {
   await submit('other-tenant')
   await notice.filter({ hasText: chinese ? '其他租户' : 'another tenant' }).waitFor()
   assert.doesNotMatch(await notice.innerText(), /示例研发组织|维护人乙|配置人甲|已有代码审查助手/)
-  await submit('legacy')
+  await submit('unrecorded')
   await notice.filter({ hasText: 'fixture-configurer' }).waitFor()
   assert.match(await notice.innerText(), chinese ? /名称未记录/ : /Name not recorded/)
   await submit('unauthorized')
@@ -57,7 +57,7 @@ try {
   }, '*'))
   await notice.waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])
-  console.log('PASS repository conflicts: organization, Assistant, tenant redaction, legacy, denied access, retry and context change')
+  console.log('PASS repository conflicts: organization, Assistant, tenant redaction, unrecorded, denied access, retry and context change')
 } catch (error) {
   console.error('Browser errors:', errors)
   console.error('View:', await page.frameLocator('iframe').locator('body').innerText().catch(() => 'unavailable'))

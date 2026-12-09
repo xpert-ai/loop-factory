@@ -45,7 +45,7 @@ test('publication uses the host-resolved Assistant account instead of publisher 
   assert.equal(f.state().enabled, true)
   assert.notEqual(f.state().userId, f.publisherId)
 })
-test('a legacy subscription without an Assistant principal remains paused', async () => {
+test('a subscription without an Assistant principal remains paused', async () => {
   const f = fixture(); f.noPolicy()
   await f.trigger.publish(f.params())
   assert.equal(f.state().enabled, false)

@@ -16,7 +16,7 @@ test('maps exact persisted refs and does not infer availability from a title or 
   assert.equal(review.templates.length, 1)
   assert.equal(review.availability, 'in-project-catalog')
   assert.equal(review.readiness, 'not-verified')
-  const future = result.find(s => s.key === 'loopfactory.package-local@1')
+  const future = result.find(s => s.key === 'loopfactory.feature-pr@1')
   assert.equal(future.status, 'pending-acceptance')
   assert.equal(future.canConfigure, false)
   assert.deepEqual(future.templates, [])

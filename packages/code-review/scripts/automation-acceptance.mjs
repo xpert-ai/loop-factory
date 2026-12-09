@@ -92,11 +92,6 @@ let passed = 0
 const ok = label => { passed++; console.log('PASS ' + label) }
 try {
   await db.initialize()
-  const migration = await readFile(new URL('../migrations/20261021-github-system-integration.sql', import.meta.url), 'utf8')
-  // Exercise upgrades from old and already-synchronized schemas; neither may guess an App identity.
-  await db.query('ALTER TABLE plugin_loopfactory_code_review_repository DROP COLUMN "githubIntegrationId", DROP COLUMN "githubAppId"')
-  await db.query(migration); await db.query(migration)
-  ok('repository App-binding migration is idempotent on existing installations')
   const capabilities = new DefaultRuntimeCapabilityRegistry()
   const projectId = randomUUID(), bindingId = randomUUID(), pipelineStarts = [], nextRounds = [], graphs = new Map(), receipts = new Map()
   let permitted = true, bindingValid = true, loseStartReceipt = false
@@ -158,9 +153,6 @@ try {
     decide: async () => { throw new Error('Inbox must not create a second approval') }
   })
   capabilities.register(ProjectPipelinesRuntimeCapability, { graph: async (c, id) => { access(c); return graphs.get(id) } })
-  const routingMigration = await readFile(new URL('../migrations/20261022-repository-pipelines.sql', import.meta.url), 'utf8')
-  await db.query(routingMigration); await db.query(routingMigration)
-  ok('routing migration is idempotent and leaves existing private ownership intact')
   let policy = await repositories.add(scope, 'fixture', 'repo')
   assert.equal(policy.githubIntegrationId, integrationId); assert.equal(policy.githubAppId, '42')
   await assert.rejects(repositories.add({ ...scope, organizationId: randomUUID(), userId: randomUUID(), assistantId: randomUUID() }, 'fixture', 'repo'), /repository_owned_elsewhere/)
@@ -217,7 +209,7 @@ try {
   await assert.rejects(repositories.save(scope, policy.id, policy.revision, { ...defaultPolicy, executionMode: 'pipeline', enabled: true }), /pipeline_binding_required/)
   await repositories.records.update(policy.id, { settings: { ...defaultPolicy, executionMode: 'pipeline', enabled: true } })
   await receive(10); await tick(); assert.equal((await runFor(10)).status, 'needs_configuration'); assert.equal(dispatches.length, 0)
-  ok('unbound legacy configuration never falls back to a direct Agent')
+  ok('unbound configuration never falls back to a direct Agent')
   policy = await repositories.save(scope, policy.id, policy.revision, { ...defaultPolicy, executionMode: 'pipeline', enabled: true,
     pipeline: { projectId, bindingId }, visibility: 'project' })
   await assert.rejects(repositories.save(scope, policy.id, policy.revision, { ...policy.settings, delivery: 'automatic' }), /pipeline_policy_invalid/)

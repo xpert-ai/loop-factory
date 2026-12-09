@@ -34,7 +34,7 @@ const context: PluginContext = { module: new FixtureModule(new NestContainer()),
 const url = process.env.XPERT_PIPELINE_TEST_DATABASE_URL
 if (url && !/^\/xpert_pipeline_test_[a-z0-9_]+$/.test(new URL(url).pathname)) throw new Error('Dedicated test database required')
 
-test('Assistant identity, migration, CAS and historical privacy use actual PostgreSQL transactions', { skip: !url }, async t => {
+test('Assistant identity, rebinding, CAS and historical privacy use actual PostgreSQL transactions', { skip: !url }, async t => {
   const schema = `code_review_organization_${randomUUID().replaceAll('-', '')}`
   const entities = [ReviewRepository, ReviewRun, ReviewPolicyAudit, Review, ReviewEventSubscription]
   const db = new DataSource({ type: 'postgres', url, schema, entities, extra: { options: `-c search_path=${schema},public` } })
@@ -132,19 +132,18 @@ test('Assistant identity, migration, CAS and historical privacy use actual Postg
   assert.equal((await reviews.get(viewer, shared.id)).id, shared.id, 'Assistant members can see new shared results')
   await assert.rejects(reviews.get({ ...viewer, assistantId: randomUUID() }, shared.id), /review_not_found/)
 
-  const legacy = await records.save(records.create({ ...scope, id: randomUUID(), installationId: '43', repositoryId: '124', owner: 'fixture', repository: 'legacy',
-    ownership: 'user', settings: defaultPolicy }))
-  const historical = await db.getRepository(Review).save({ ...scope, ref: { provider: 'github', owner: 'fixture', repository: 'legacy', number: 1 },
+  const previous = await records.save(records.create({ ...scope, id: randomUUID(), installationId: '43', repositoryId: '124', owner: 'fixture', repository: 'private-results',
+    ownership: 'assistant', executionUserId: scope.assistant?.principalUserId, configuredById: scope.userId, settings: defaultPolicy }))
+  const historical = await db.getRepository(Review).save({ ...scope, ref: { provider: 'github', owner: 'fixture', repository: 'private-results', number: 1 },
     snapshot: { headSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), title: 'private', body: '', files: [], warnings: [], checks: [] },
-    status: 'ready', findings: [], viewed: [], summary: '', instructions: '', automationPolicyId: legacy.id })
-  await assert.rejects(service.execution(legacy), /assistant_binding_required/)
-  const preview = await service.preview(otherManager, legacy.id)
+    status: 'ready', findings: [], viewed: [], summary: '', instructions: '', automationPolicyId: previous.id })
+  const preview = await service.preview(otherManager, previous.id)
   assert.equal(preview.preservesHistoricalPrivacy, true); assert.equal(preview.pausesAutomation, true)
-  // The external inspection now identifies the legacy repository.
-  t.mock.method(app, 'inspect', async () => ({ installationId: '43', repositoryId: '124', owner: 'fixture', repository: 'legacy', githubIntegrationId: randomUUID(), githubAppId: '9' }))
-  const adopted = await service.bind(otherManager, legacy.id, legacy.revision)
-  assert.equal(adopted.id, legacy.id); assert.equal(adopted.settings.enabled, false)
-  assert.equal(adopted.configuredById, scope.userId)
+  // The external inspection now identifies the second repository.
+  t.mock.method(app, 'inspect', async () => ({ installationId: '43', repositoryId: '124', owner: 'fixture', repository: 'private-results', githubIntegrationId: randomUUID(), githubAppId: '9' }))
+  const reboundPrivate = await service.bind(otherManager, previous.id, previous.revision)
+  assert.equal(reboundPrivate.id, previous.id); assert.equal(reboundPrivate.settings.enabled, false)
+  assert.equal(reboundPrivate.configuredById, scope.userId)
   await assert.rejects(reviews.get(otherManager, historical.id), /review_not_found/)
   assert(!(await (await reviews.visibleQuery(otherManager)).getMany()).some(row => row.id === historical.id))
   assert.equal((await reviews.get(scope, historical.id)).id, historical.id)
@@ -161,42 +160,4 @@ test('Assistant identity, migration, CAS and historical privacy use actual Postg
   assert.equal(enqueued, 1, 'an unavailable Assistant cannot enqueue work')
   await assert.rejects(service.execution(maintained), /assistant_execution_unavailable/)
   await assert.rejects(service.get({ ...scope, tenantId: randomUUID() }, updated.id), /repository_not_found/)
-})
-
-test('organization migration is additive and replayable over legacy rows', { skip: !url }, async t => {
-  const { readFile } = await import('node:fs/promises')
-  const schema = `code_review_migration_${randomUUID().replaceAll('-', '')}`
-  const db = new DataSource({ type: 'postgres', url, schema, extra: { options: `-c search_path=${schema},public` } })
-  await db.initialize(); await db.query(`CREATE SCHEMA "${schema}"`)
-  t.after(async () => { await db.query(`DROP SCHEMA "${schema}" CASCADE`); await db.destroy() })
-  await db.query('CREATE TABLE plugin_loopfactory_code_review_repository (id uuid PRIMARY KEY, "userId" varchar NOT NULL, revision integer NOT NULL, settings jsonb NOT NULL)')
-  await db.query('CREATE TABLE plugin_loopfactory_code_review_run (id uuid PRIMARY KEY, "repositoryPolicyId" uuid NOT NULL, settings jsonb NOT NULL)')
-  await db.query('CREATE TABLE plugin_loopfactory_code_review_review (id uuid PRIMARY KEY)')
-  await db.query('CREATE TABLE plugin_loopfactory_code_review_workflow_diagnosis (id uuid PRIMARY KEY)')
-  const id = randomUUID(), runId = randomUUID(), reviewId = randomUUID(), userId = randomUUID()
-  const settings = { enabled: true, visibility: 'private', delivery: 'automatic' }
-  await db.query('INSERT INTO plugin_loopfactory_code_review_repository VALUES ($1,$2,7,$3)', [id, userId, settings])
-  await db.query('INSERT INTO plugin_loopfactory_code_review_run VALUES ($1,$2,$3)', [runId, id, settings])
-  await db.query('INSERT INTO plugin_loopfactory_code_review_review VALUES ($1)', [reviewId])
-  const sql = await readFile(new URL('../migrations/20261104-organization-ownership.sql', import.meta.url), 'utf8')
-  await db.query(sql); await db.query(sql)
-  const [policy] = await db.query('SELECT * FROM plugin_loopfactory_code_review_repository WHERE id=$1', [id])
-  const [run] = await db.query('SELECT * FROM plugin_loopfactory_code_review_run WHERE id=$1', [runId])
-  assert.equal(policy.ownership, 'user'); assert.equal(policy.executionRevision, 7)
-  assert.equal(policy.configuredById, userId); assert.equal(policy.executionGrantId, null)
-  assert.deepEqual(policy.settings, settings); assert.deepEqual(run.settings, settings)
-  assert.equal(run.evidenceUserId, userId); assert.equal(run.organizationShared, false)
-  assert.equal((await db.query('SELECT * FROM plugin_loopfactory_code_review_review WHERE id=$1', [reviewId]))[0].organizationShared, false)
-  // A replay never overwrites a later execution revision with a metadata revision.
-  await db.query('UPDATE plugin_loopfactory_code_review_repository SET revision=9, "executionRevision"=8 WHERE id=$1', [id])
-  await db.query(sql)
-  assert.equal((await db.query('SELECT "executionRevision" FROM plugin_loopfactory_code_review_repository WHERE id=$1', [id]))[0].executionRevision, 8)
-  await db.query('ALTER TABLE plugin_loopfactory_code_review_repository ADD COLUMN "errorCode" varchar')
-  const current = await readFile(new URL('../migrations/20261104020000-assistant-execution.sql', import.meta.url), 'utf8')
-  await db.query(current); await db.query(current)
-  const [migrated] = await db.query('SELECT * FROM plugin_loopfactory_code_review_repository WHERE id=$1', [id])
-  assert.equal(migrated.settings.enabled, false); assert.equal(migrated.executionRevision, 9)
-  assert.equal(migrated.configuredById, userId); assert.equal(migrated.executionUserId, null)
-  assert(!('executionGrantId' in migrated))
-  assert.deepEqual((await db.query('SELECT settings FROM plugin_loopfactory_code_review_run WHERE id=$1', [runId]))[0].settings, settings)
 })

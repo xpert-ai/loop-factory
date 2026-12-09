@@ -72,6 +72,7 @@ export class CodingAccountSessions {
     if (login.collected) { await this.finishLoginCleanup(actor, accountId, login); return null }
     if (!login.launched) return null
     let state = await api.inspect(login.receipt)
+    if (state.state === 'not_started') { await this.failLogin(actor, accountId, login, 'signed_out'); return null }
     if (state.state === 'running' && Date.now() >= Date.parse(login.startedAt) + LOGIN_MS) state = await api.stop(login.receipt)
     if (state.state === 'exited') {
       if (state.exitCode === 0) {
@@ -95,7 +96,7 @@ export class CodingAccountSessions {
     const login = found.state.login
     if (login.launched && login.receipt) {
       const state = await this.operations(actor).stop(login.receipt)
-      if (state.state !== 'exited') throw new Error('coding_account_process_unsettled')
+      if (state.state !== 'exited' && state.state !== 'not_started') throw new Error('coding_account_process_unsettled')
     }
     await this.failLogin(actor, accountId, login, 'signed_out')
   }
@@ -168,11 +169,20 @@ export class CodingAccountSessions {
     const found = await this.store.forInvocation(actor, AGENT, invocationId)
     return found?.row.status === 'stopping' && found.state.use?.invocationId === invocationId
   }
-  async collect(actor: CodingActor, invocationId: string, sandbox: AgentSandboxProcess) {
+  /** The original attachment proves quiescence; release prevents its process from claiming it later. */
+  async cancelQuiescent(actor: CodingActor, invocationId: string, sandbox: AgentSandboxProcess) {
+    const found = await this.store.forInvocation(actor, AGENT, invocationId)
+    if (!found?.state.use || !['attached', 'collected'].includes(found.state.use.phase)) return false
+    await this.collect(actor, invocationId, sandbox, true)
+    return true
+  }
+  async collect(actor: CodingActor, invocationId: string, sandbox: AgentSandboxProcess, requireQuiescence = false) {
     const found = await this.store.forInvocation(actor, AGENT, invocationId), use = found?.state.use
     if (!found || !use) return
     if (use.invocationId !== invocationId || !use.privateFiles || !sandbox.privateFiles) throw new Error('coding_account_process_mismatch')
     if (use.phase !== 'collected') {
+      if (requireQuiescence && found.row.method !== 'account')
+        await sandbox.privateFiles.readPrivateFile(use.privateFiles, 'api-key', 512 * 1024)
       const updated = found.row.method === 'account'
         ? credentials((await sandbox.privateFiles.readPrivateFile(use.privateFiles, AUTH_FILE, 512 * 1024)).buffer)
         : found.state.credentials

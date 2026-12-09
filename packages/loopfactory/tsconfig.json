@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
     "strict": true, "experimentalDecorators": true, "emitDecoratorMetadata": true,
-    "useDefineForClassFields": false, "esModuleInterop": true, "skipLibCheck": true,
+    "useDefineForClassFields": false, "esModuleInterop": true, "skipLibCheck": true, "resolveJsonModule": true,
     "types": ["node"], "rootDir": "src", "outDir": "dist", "declaration": true
   },
   "include": ["src/**/*.ts"]

@@ -34,7 +34,10 @@ export async function fileFixture() {
     return { projectId, role: 'owner' as const, canManage: true, archived: false, ...TYPE }
   }
   capabilities.register(ProjectAccessRuntimeCapability, { assertEdit: access, assertManage: access,
-    assertAssistant: access, listReadable: async () => [] })
+    assertAssistant: access, listReadable: async c => {
+      if (!c.projectIds?.includes(projectId)) return []
+      return [await access({ actor: c.actor, projectId })]
+    } })
   capabilities.register(ProjectFilesRuntimeCapability, {
     list: async c => { await access(c); return [...memory].map(([path, buffer]) => ({ path, size: buffer.length, kind: 'file', updatedAt: '' })) },
     read: async c => { await access(c); const buffer = memory.get(c.path); if (!buffer) throw Error('file_missing'); return { buffer, sha256: bytesHash(buffer) } },

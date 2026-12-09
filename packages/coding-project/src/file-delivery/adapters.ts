@@ -4,6 +4,8 @@ import { projectPipelineSubjectVersionSchema, type ProjectPipelineJsonValue, typ
   type ProjectPipelineSubjectVersion, type ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
 import { ProjectPipelineRuntimeAdapterProvider as Adapter, type ProjectPipelineContext,
   type ProjectPipelineOperationContext, type ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
+import { deliveryCards } from './delivery-view'
+import { canonical } from '../constants'
 import { FileDeliveryStore } from './store'
 import { FileDeliveryStages } from './stages'
 import { FileImplementation } from './implementation'
@@ -76,6 +78,12 @@ export class FileExport {
   readonly kind = 'assistant_operation'; readonly ref = refs.deliver
   constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'deliver') }
+  async resourceCards(c: ProjectPipelineAssistantContext, outputs: Record<string, ProjectPipelineEvidenceRef>) {
+    if (!outputs.delivery) return []
+    const { reference } = await this.store.delivery(c, c.work.operationId)
+    if (canonical(reference) !== canonical(outputs.delivery)) throw new FileDeliveryError('file_evidence_invalid')
+    return deliveryCards(this.store, c, c.work.operationId)
+  }
   collect(c: ProjectPipelineAssistantContext) { return this.store.collect(c) }
 }
 @Injectable() @Adapter('subscription', refs.implementation)

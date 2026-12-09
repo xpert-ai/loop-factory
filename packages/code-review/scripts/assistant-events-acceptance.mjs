@@ -2,7 +2,6 @@
 import 'reflect-metadata'
 import assert from 'node:assert/strict'
 import { randomUUID, createHmac, generateKeyPairSync } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import { DataSource } from 'typeorm'
 import { DefaultRuntimeCapabilityRegistry, AssistantMiddlewareAccessRuntimeCapability, AssistantTaskRuntimeCapability, ConnectorRuntimeCapability,
   MANAGED_QUEUE_SERVICE_TOKEN, XPERT_AGENT_MIDDLEWARE_RUNTIME_TOKEN, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
@@ -162,11 +161,6 @@ try {
   assert.equal(repeated.reviewId, requested.reviewId)
   await assert.rejects(reviews.request(chatScope, pr.html_url, '', config), /nested_review_forbidden/)
   ok('PR-link request is idempotent within an execution and dispatched tasks cannot recursively launch')
-  const migration = await readFile(new URL('../migrations/20261102-assistant-events.sql', import.meta.url), 'utf8')
-  await db.query(`UPDATE plugin_loopfactory_code_review_repository SET settings = settings - 'executionMode' WHERE id = $1`, [p.id])
-  await db.query(migration); await db.query(migration)
-  assert.equal((await repositories.get(scope, p.id)).settings.executionMode, 'pipeline')
-  ok('additive migration is repeatable and legacy policies stay on pipelines')
   console.log(`Assistant event acceptance: ${passed} checks passed; external GitHub/model transports were fixtures.`)
 } finally {
   globalThis.fetch = originalFetch

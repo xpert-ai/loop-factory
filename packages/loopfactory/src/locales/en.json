@@ -1,0 +1,6 @@
+{
+  "tools.projects": "View accessible projects",
+  "tools.sops": "View SOP catalog",
+  "tools.preflight": "Check pipeline configuration",
+  "tools.runs": "View pipeline runs"
+}

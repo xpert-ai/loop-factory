@@ -119,16 +119,18 @@ export class FileDeliveryStages {
     const candidate = candidateSchema.parse(await this.store.input(operation, 'candidate'))
     const verification = await this.store.input(operation, 'verification'), review = await this.store.input(operation, 'review')
     // Preserve the downstream reports as files alongside the package receipt.
-    await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/delivery/verification.json`, verification)
-    await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/delivery/code-review.json`, review)
+    const verificationFile = await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/delivery/reports/verification.json`, verification)
+    const reviewFile = await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/delivery/reports/code-review.json`, review)
     const prefix = `${operationRoot(row.caseId, candidate.operationId)}/candidate/files/`
-    const files = []
-    for (const file of candidate.files.filter(file => file.kind === 'package')) {
+    const files = [{ ...verificationFile, kind: 'report' as const }, { ...reviewFile, kind: 'report' as const }]
+    const sourceFiles = []
+    for (const file of candidate.files) {
       if (!file.path.startsWith(prefix)) throw new FileDeliveryError('file_candidate_path_mismatch')
-      files.push(await this.store.files.copy(c, file, `${operationRoot(row.caseId, row.id)}/delivery/${file.path.slice(prefix.length)}`))
+      sourceFiles.push({ ...await this.store.files.copy(c, file,
+        `${operationRoot(row.caseId, row.id)}/delivery/files/${file.path.slice(prefix.length)}`), kind: file.kind })
     }
     const receipt = deliverySchema.parse({ schemaVersion: 1, operationId: row.id, candidateDigest: candidate.candidateDigest,
-      acceptance: 'agent-report-only', summary, files, verification: digest(verification), review: digest(review) })
+      acceptance: 'agent-report-only', summary, files: [...sourceFiles, ...files], verification: digest(verification), review: digest(review) })
     await this.verifyCandidate(c, candidate)
     return { delivered: true, receipt, outputs: await this.store.seal(operation, { delivery: { schemaRef: refs.deliverySchema, value: receipt } }) }
   }

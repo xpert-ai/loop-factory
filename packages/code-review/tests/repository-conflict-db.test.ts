@@ -2,7 +2,6 @@ import 'reflect-metadata'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import { DataSource, Table } from 'typeorm'
 import { AIPermissionsEnum, PermissionsEnum } from '@xpert-ai/contracts'
 import { AssistantMiddlewareAccessRuntimeCapability, DefaultRuntimeCapabilityRegistry, type PluginContext } from '@xpert-ai/plugin-sdk'
@@ -115,22 +114,9 @@ test('repository conflict disclosure uses live authority, bounded metadata and u
   assert.equal(await records.count(), 1); assert.equal(await audits.count(), 2)
 
   await audits.delete({ repositoryPolicyId: prior.id })
-  const legacy = await conflict()
-  assert(legacy.kind !== 'other_tenant')
-  assert.deepEqual(legacy.configuredBy, { id: configuredById, label: null })
-  assert.equal(legacy.maintainer?.label, null)
+  const unrecorded = await conflict()
+  assert(unrecorded.kind !== 'other_tenant')
+  assert.deepEqual(unrecorded.configuredBy, { id: configuredById, label: null })
+  assert.equal(unrecorded.maintainer?.label, null)
 
-  await db.query('CREATE TABLE organization (id uuid, "tenantId" uuid, name varchar)')
-  await db.query('CREATE TABLE "user" (id uuid, "tenantId" uuid, "firstName" varchar, "lastName" varchar, username varchar)')
-  await db.query('INSERT INTO organization VALUES ($1,$2,$3)', [s.organizationId, s.tenantId, 'Backfilled organization'])
-  await db.query('INSERT INTO "user" VALUES ($1,$2,$3,$4,$5)', [configuredById, s.tenantId, 'Backfilled', 'Configurer', 'account'])
-  await audits.save({ tenantId: s.tenantId, organizationId: s.organizationId, repositoryPolicyId: prior.id, revision: 1,
-    actorId: configuredById, action: 'created', snapshot: { settings: { instructions: 'unchanged' } } })
-  const migration = await readFile(new URL('../migrations/20261105-repository-conflict-labels.sql', import.meta.url), 'utf8')
-  await db.query(migration); await db.query('UPDATE organization SET name = $1', ['Renamed later']); await db.query(migration)
-  const backfilled = await conflict()
-  assert(backfilled.kind !== 'other_tenant'); assert.equal(backfilled.configuredBy.label, 'Backfilled Configurer')
-  const audit = await audits.findOneByOrFail({ repositoryPolicyId: prior.id })
-  assert.equal(audit.snapshot.organizationLabel, 'Backfilled organization', 'replay preserves recorded labels')
-  assert.deepEqual(audit.snapshot.settings, { instructions: 'unchanged' })
 })

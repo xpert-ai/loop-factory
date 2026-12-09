@@ -14,7 +14,7 @@ export class ReviewRepository {
   @Column({ type: 'varchar' }) workspaceId!: string
   @Column({ type: 'varchar' }) assistantId!: string
   @Column({ type: 'varchar' }) userId!: string
-  @Column({ type: 'varchar', default: 'user' }) ownership!: 'user' | 'organization' | 'assistant'
+  @Column({ type: 'varchar', default: 'assistant' }) ownership!: 'assistant'
   @Column({ type: 'varchar', nullable: true }) configuredById!: string | null
   @Column({ type: 'varchar', nullable: true }) updatedById!: string | null
   @Column({ type: 'varchar', nullable: true }) responsibleUserId!: string | null
@@ -101,7 +101,7 @@ export class ReviewPolicyAudit {
   @Column({ type: 'uuid' }) repositoryPolicyId!: string
   @Column({ type: 'int' }) revision!: number
   @Column({ type: 'varchar' }) actorId!: string
-  @Column({ type: 'varchar' }) action!: 'created' | 'saved' | 'adopted' | 'rebound' | 'revoked' | 'maintained'
+  @Column({ type: 'varchar' }) action!: 'created' | 'saved' | 'rebound' | 'revoked' | 'maintained'
   @Column({ type: 'jsonb' }) snapshot!: Record<string, unknown>
   @CreateDateColumn({ type: 'timestamptz' }) createdAt!: Date
 }

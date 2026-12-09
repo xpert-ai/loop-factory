@@ -17,6 +17,7 @@ import { FileDeliveryStages } from './file-delivery/stages'
 import { FileImplementation } from './file-delivery/implementation'
 import { FileDeliveryMiddleware } from './file-delivery/middleware'
 import { FileDeliveryContribution } from './file-delivery/pipeline'
+import { FileDeliveryView } from './file-delivery/delivery-view'
 import { fileAdapters } from './file-delivery/adapters'
 
 export const entities = [CodingDelivery, CodingDeliveryWork, FileDeliveryCase, FileDeliveryOperation]
@@ -24,6 +25,6 @@ export const entities = [CodingDelivery, CodingDeliveryWork, FileDeliveryCase, F
   imports: [TypeOrmModule.forFeature(entities)], entities,
   providers: [CodingDeliveryStore, CodingEvidenceService, CodingDeliveryService,
     CodingDeliveryMiddleware, CodingPipelineContribution, CodingDeploymentRequestResolver, CodingDeploymentService, CodingGitService, ...adapters,
-    FileDeliveryFiles, FileDeliveryStore, FileDeliveryStages, FileImplementation, FileDeliveryMiddleware, FileDeliveryContribution, ...fileAdapters]
+    FileDeliveryView, FileDeliveryFiles, FileDeliveryStore, FileDeliveryStages, FileImplementation, FileDeliveryMiddleware, FileDeliveryContribution, ...fileAdapters]
 })
 export class CodingProjectModule {}

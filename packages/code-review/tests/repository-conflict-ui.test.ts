@@ -22,10 +22,10 @@ test('ownership notice translates complete messages, escapes labels and distingu
     assert.match(html, locale === 'en' ? /Paused|paused/ : /暂停/)
   }
   eventI18n.setLocale('zh-Hans')
-  const sameOrg = { ...details, kind: 'other_assistant' as const, configuredBy: { id: 'legacy-user', label: null },
+  const sameOrg = { ...details, kind: 'other_assistant' as const, configuredBy: { id: 'unrecorded-user', label: null },
     maintainer: null, assistant: { id: 'assistant', label: '<script>untrusted</script>' } }
   const html = renderToStaticMarkup(React.createElement(RepositoryConflictNotice, { conflict: sameOrg }))
-  assert.match(html, /当前组织的另一个助手/); assert.match(html, /legacy-user/); assert.match(html, /名称未记录/)
+  assert.match(html, /当前组织的另一个助手/); assert.match(html, /unrecorded-user/); assert.match(html, /名称未记录/)
   assert.doesNotMatch(html, /<script>/); assert.match(html, /&lt;script&gt;/)
 })
 

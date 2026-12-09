@@ -52,7 +52,7 @@ export const verificationSchema = z.object({ schemaVersion: z.literal(1), operat
   })).max(32) }).strict()
 export const deliverySchema = z.object({ schemaVersion: z.literal(1), operationId: z.string().uuid(),
   candidateDigest: hashSchema, acceptance: z.literal('agent-report-only'), summary: z.string().min(1).max(12000),
-  files: z.array(fileRefSchema).min(1).max(32), verification: hashSchema, review: hashSchema }).strict()
+  files: z.array(fileRefSchema.extend({ kind: z.enum(['source', 'test', 'package', 'report']) })).min(1).max(232), verification: hashSchema, review: hashSchema }).strict()
 // Only these fields are used here; the Code Review schema owns and validates the full import protocol.
 export const bundleSourcesSchema = z.object({ baseSha: z.string().regex(/^[a-f0-9]{40}$/), headSha: z.string().regex(/^[a-f0-9]{40}$/),
   sources: z.array(z.object({ path: pathSchema, base: z.string().nullable(), head: z.string().nullable() }).strict()).max(200),

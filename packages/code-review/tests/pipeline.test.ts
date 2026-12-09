@@ -2,8 +2,7 @@ import 'reflect-metadata'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { DataSource, Table } from 'typeorm'
+import { DataSource } from 'typeorm'
 import { checkProjectPipelineConfiguration, configureProjectPipelineFromForm, type ProjectPipelineEvidenceRef } from '@xpert-ai/contracts'
 import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, ProjectPipelinesRuntimeCapability,
   ProjectPipelineEvidenceRuntimeCapability, ProjectPipelineCatalogRuntimeCapability, projectPipelineContributionSchema,
@@ -62,38 +61,32 @@ test('repository publication policies validate for both PR pipelines and deliver
 })
 const url = process.env.XPERT_PIPELINE_TEST_DATABASE_URL
 if (url && !/^\/xpert_pipeline_test_[a-z0-9_]+$/.test(new URL(url).pathname)) throw new Error('Dedicated pipeline test database required')
-for (const layout of ['empty', 'orm-precreated'] as const) test(`Code Review pipeline persistence and governed plugin operations (${layout})`, { skip: !url }, async t => {
-  const schema = `code_review_pipeline_${randomUUID().replaceAll('-', '')}`
+test('Code Review fresh schema and governed plugin operations', { skip: !url }, async t => {
+  const schema = `cr_p_${randomUUID().replaceAll('-', '')}`
   const db = new DataSource({ type: 'postgres', url, schema, entities: [ReviewRepository, ReviewRun, Review, ReviewPipelineBinding, ReviewPipelineEvidence, ReviewPipelineDelivery],
     uuidExtension: 'pgcrypto', extra: { options: `-c search_path=${schema},public` } })
   await db.initialize()
   t.after(async () => { await db.query(`DROP SCHEMA "${schema}" CASCADE`); await db.destroy() })
   await db.query(`CREATE SCHEMA "${schema}"`)
-  const query = db.createQueryRunner()
-  await query.createTable(Table.create(db.getMetadata(Review), db.driver))
-  await query.createTable(Table.create(db.getMetadata(ReviewRun), db.driver))
-  await query.createTable(Table.create(db.getMetadata(ReviewRepository), db.driver))
-  if (layout === 'orm-precreated') for (const entity of [ReviewPipelineBinding, ReviewPipelineEvidence, ReviewPipelineDelivery]) {
-    await query.createTable(Table.create(db.getMetadata(entity), db.driver))
-  }
-  await query.release()
-  const sql = readFileSync(new URL('../migrations/20261018-project-pipeline.sql', import.meta.url), 'utf8')
-  await db.query(sql); await db.query(sql)
-  // New binding columns must also be added to pre-existing schemas.
-  await db.query('ALTER TABLE plugin_loopfactory_code_review_pipeline_binding ADD COLUMN IF NOT EXISTS "sourceKey" varchar, ADD COLUMN IF NOT EXISTS "savedBindingId" uuid, ADD COLUMN IF NOT EXISTS "currentReviewId" uuid')
-  await t.test('migration restores and validates scope and delivery constraints on both layouts', async () => {
-    const constraints = await db.query("SELECT count(*)::int AS count FROM pg_constraint WHERE connamespace = to_regnamespace($1) AND conname LIKE 'code_review_pipeline_%' AND convalidated", [schema])
+  await db.synchronize()
+  await t.test('fresh entity metadata enforces scope, operation uniqueness and delivery status', async () => {
+    const constraints = await db.query("SELECT count(*)::int AS count FROM pg_constraint WHERE connamespace = to_regnamespace($1) AND conname LIKE 'plugin_loopfactory_code_review_pipeline_%' AND contype IN ('u', 'f', 'c') AND convalidated", [schema])
     assert.equal(constraints[0].count, 6)
     const binding = { id: randomUUID(), tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID(), projectId: randomUUID(), assistantId: randomUUID(), workspaceId: randomUUID() }
     await db.getRepository(ReviewPipelineBinding).save(binding)
     const evidence = { ...binding, id: randomUUID(), reviewId: binding.id, operationId: randomUUID(), port: 'review', schemaRef: 'test@1', digest: 'a'.repeat(64), content: {} }
-    await assert.rejects(db.getRepository(ReviewPipelineEvidence).insert({ ...evidence, projectId: randomUUID() }), /code_review_pipeline_evidence_scope/)
     const delivery = { ...binding, id: randomUUID(), reviewId: binding.id, operationId: randomUUID(), headSha: 'a'.repeat(40), marker: 'test', authorId: 'test', body: 'test', status: 'confirmed' as const }
+    for (const column of ['tenantId', 'organizationId', 'projectId', 'userId', 'reviewId']) {
+      await assert.rejects(db.getRepository(ReviewPipelineEvidence).insert({ ...evidence, [column]: randomUUID() }), /plugin_loopfactory_code_review_pipeline_evidence_scope/)
+      await assert.rejects(db.getRepository(ReviewPipelineDelivery).insert({ ...delivery, [column]: randomUUID() }), /plugin_loopfactory_code_review_pipeline_delivery_scope/)
+    }
+    await db.getRepository(ReviewPipelineEvidence).insert(evidence)
     await db.getRepository(ReviewPipelineDelivery).insert(delivery)
-    await assert.rejects(db.query('UPDATE plugin_loopfactory_code_review_pipeline_delivery SET status = $1 WHERE id = $2', ['invalid', delivery.id]), /code_review_pipeline_delivery_status/)
-    await db.query('ALTER TABLE plugin_loopfactory_code_review_pipeline_evidence DROP CONSTRAINT code_review_pipeline_evidence_scope')
-    await db.query(sql)
-    await assert.rejects(db.getRepository(ReviewPipelineEvidence).insert({ ...evidence, userId: randomUUID() }), /code_review_pipeline_evidence_scope/)
+    await assert.rejects(db.getRepository(ReviewPipelineEvidence).insert({ ...evidence, id: randomUUID() }), /plugin_loopfactory_code_review_pipeline_evidence_operation/)
+    await assert.rejects(db.getRepository(ReviewPipelineDelivery).insert({ ...delivery, id: randomUUID() }), /plugin_loopfactory_code_review_pipeline_delivery_operation/)
+    await assert.rejects(db.query('UPDATE plugin_loopfactory_code_review_pipeline_delivery SET status = $1 WHERE id = $2', ['invalid', delivery.id]), /plugin_loopfactory_code_review_pipeline_delivery_status/)
+    await db.synchronize()
+    assert.equal(await db.getRepository(ReviewPipelineDelivery).countBy({ id: delivery.id }), 1)
   })
   const capabilities = new DefaultRuntimeCapabilityRegistry()
   const s: Scope = { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID(), assistantId: randomUUID(), workspaceId: randomUUID() }

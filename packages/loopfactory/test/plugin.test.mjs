@@ -1,11 +1,27 @@
 import 'reflect-metadata'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
 import { getMetadataArgsStorage } from 'typeorm'
+import { MODULE_METADATA } from '@nestjs/common/constants.js'
 import plugin from '../dist/index.js'
 import { entities, moduleContext } from '../dist/modules.js'
 
 const context = () => ({ config: plugin.config.schema.parse({}), resolve() { throw Error('not used') } })
+test('installable bundle declares the skills required by its templates', async () => {
+  const bundle = JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8'))
+  assert.equal(bundle.name, plugin.meta.name)
+  assert.equal(bundle.version, plugin.meta.version)
+  const skillRoot = new URL(bundle.skills + '/', new URL('../', import.meta.url))
+  const templates = await plugin.templates.listTemplates(context())
+  for (const template of templates) {
+    const resolved = await plugin.templates.resolveTemplate(context(), template.key)
+    for (const skill of resolved.dependencies?.skills ?? []) {
+      assert.equal(skill.pluginName, plugin.meta.name)
+      assert((await readFile(new URL(skill.componentKey + '/SKILL.md', skillRoot), 'utf8')).length > 0)
+    }
+  }
+})
 test('single root declares all entities and providers for host ownership/preflight', () => {
   const root = plugin.register(context())
   assert.equal(plugin.meta.name, '@xpert-ai/plugin-loopfactory')
@@ -13,13 +29,22 @@ test('single root declares all entities and providers for host ownership/preflig
   const apps = plugin.meta.targetAppMeta.xpert.marketplace.contents.filter(item => item.type === 'app')
   assert.equal(apps.length, 1)
   assert.equal(apps[0].name, 'loopfactory')
+  assert.deepEqual(apps[0].appConfig.assistantSuite.roles, [])
+  assert.deepEqual(apps[0].appConfig.assistantSuite.coordinatorRoleKeys, [])
+  assert.equal(apps[0].appConfig.assistantSuite.standaloneAssistants.length, 14)
   assert.deepEqual(apps[0].projectTypes.map(type => type.key).sort(), ['coding', 'delivery', 'review'])
   assert.equal(entities.length, 25)
   const names = entities.map(entity => getMetadataArgsStorage().tables.find(table => table.target === entity)?.name)
   assert(names.every(name => name.startsWith('plugin_loopfactory_')))
   assert.equal(new Set(names).size, names.length)
-  const classes = root.providers.filter(provider => typeof provider === 'function')
-  for (const name of ['LoopFactoryCodex', 'CodingAgentAccountService', 'FileDeliveryContribution', 'ReviewPipelineContribution', 'Contribution'])
+  // Named PostgreSQL indexes are schema-wide: a fresh install must coexist with unrelated retained tables.
+  const storage = getMetadataArgsStorage()
+  const namedObjects = [...storage.indices, ...storage.uniques].filter(item => entities.includes(item.target) && item.name).map(item => item.name)
+  assert(namedObjects.every(name => name.startsWith('plugin_loopfactory_') && Buffer.byteLength(name) <= 63))
+  assert.equal(new Set(namedObjects).size, namedObjects.length)
+  const classes = [...root.providers, ...(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, root.module) ?? [])]
+    .filter(provider => typeof provider === 'function')
+  for (const name of ['LoopFactoryMiddleware', 'LoopFactoryCodex', 'CodingAgentAccountService', 'FileDeliveryContribution', 'ReviewPipelineContribution', 'Contribution'])
     assert(classes.some(provider => provider.name === name), `Root declaration missing ${name}`)
   assert.equal(new Set(classes).size, classes.length)
   assert(root.controllers.some(controller => controller.name === 'GitHubWebhook'))
@@ -27,6 +52,12 @@ test('single root declares all entities and providers for host ownership/preflig
 })
 test('one template catalog resolves every SOP in both locales without old plugin dependencies', async () => {
   const ctx = context(), templates = await plugin.templates.listTemplates(ctx)
+  const suite = plugin.meta.targetAppMeta.xpert.marketplace.contents.find(item => item.type === 'app').appConfig.assistantSuite
+  for (const member of suite.standaloneAssistants) {
+    const resolved = await plugin.templates.resolveTemplate(ctx, member.templateKey)
+    assert.equal(JSON.parse(resolved.dslContent).team.agent.key, member.primaryAgentKey)
+    assert(!member.externalRoleKeys?.length)
+  }
   assert(templates.length > 10)
   assert.equal(new Set(templates.map(item => item.key)).size, templates.length)
   for (const item of templates) {
@@ -35,6 +66,18 @@ test('one template catalog resolves every SOP in both locales without old plugin
       assert.equal(resolved.key, item.key)
       const graph = JSON.parse(resolved.dslContent)
       assert(graph.nodes.length > 0)
+      assert.notEqual(graph.team.features?.sandbox?.provider, 'docker-sandbox')
+      const middleware = graph.nodes.filter(node => node.type === 'workflow' && node.entity.type === 'middleware')
+      if (item.key === 'loopfactory-package-entry') {
+        assert.equal(graph.team.version, '5')
+        assert.equal(resolved.manifest.version, '5.0.0')
+        const catalog = middleware.find(node => node.entity.provider === 'loopfactory-catalog')
+        assert(catalog)
+        assert.equal(catalog.entity.options.fixedSopKey, 'loopfactory.package-local@1')
+        assert(graph.connections.some(edge => edge.from === graph.team.agent.key && edge.to === catalog.key && edge.required))
+      }
+      assert(!middleware.some(node => node.entity.provider === 'ProComputer'))
+      assert(!graph.nodes.some(node => typeof node.entity.prompt === 'string' && node.entity.prompt.includes('codex-computer')))
       if (graph.team.options?.workspaceScope?.projectType)
         assert.equal(graph.team.options.workspaceScope.projectType.applicationKey, '@xpert-ai/plugin-loopfactory:loopfactory')
       for (const name of [...(resolved.dependencies?.plugins ?? []), ...(resolved.targetAppMeta?.xpert?.requiredPlugins ?? [])])

@@ -168,3 +168,21 @@ test('restart after a default switch collects rotated credentials from the origi
   assert.ok(await f.store.forInvocation(f.actor,'codex',next.processId))
  }finally{await f.db.destroy()}
 })
+
+test('unknown-process cancellation needs the original quiescent attachment and preserves credentials',async()=>{
+ const f=await fixture();try{
+  await login(f);const receipt=f.receipt(),sandbox={privateFiles:f.fileApi}
+  await f.sessions().attach(f.actor,receipt,sandbox)
+  const read=f.fileApi.readPrivateFile
+  f.fileApi.readPrivateFile=async()=>{throw Error('termination unconfirmed')}
+  await assert.rejects(f.sessions().cancelQuiescent(f.actor,receipt.invocationId,sandbox),/termination unconfirmed/)
+  assert.equal((await f.store.privateRead(f.actor,'codex')).state.use.phase,'attached')
+  f.fileApi.readPrivateFile=read;f.failRelease()
+  await assert.rejects(f.sessions().cancelQuiescent(f.actor,receipt.invocationId,sandbox),/transport lost/)
+  assert.equal((await f.store.privateRead(f.actor,'codex')).state.use.phase,'collected')
+  assert.equal(await f.sessions().cancelQuiescent(f.actor,receipt.invocationId,sandbox),true)
+  assert.equal((await f.accounts.status(f.actor,'codex')).state,'ready')
+  assert.match((await f.store.privateRead(f.actor,'codex')).state.credentials.codexAuthJson,/synthetic-refresh-1/)
+  assert.equal(await f.sessions().cancelQuiescent(f.actor,receipt.invocationId,sandbox),false)
+ }finally{await f.db.destroy()}
+})

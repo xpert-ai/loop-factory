@@ -26,8 +26,8 @@ test('workflow events without a PR support exact branch/workflow filters and fai
   assert.equal(workflowRef({ ...payload.workflow_run, run_attempt: 2 }).attempt, 2)
 })
 test('omitted execution mode defaults consistently to Assistant mode', () => {
-  const { executionMode, onWorkflowFailure, onWorkflowTimeout, workflows, ...legacy } = defaultPolicy
-  assert.equal(policySettingsSchema.parse(legacy).executionMode, 'assistant')
+  const { executionMode, onWorkflowFailure, onWorkflowTimeout, workflows, ...omittedOptions } = defaultPolicy
+  assert.equal(policySettingsSchema.parse(omittedOptions).executionMode, 'assistant')
   assert.equal(defaultPolicy.executionMode, 'assistant')
   const capability = new CodeReviewCapability()
   assert.equal(capability.availableForBlankAssistant, true)

@@ -1,0 +1,88 @@
+import 'reflect-metadata'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, ProjectPipelineCatalogRuntimeCapability,
+  ProjectPipelineConfigurationRuntimeCapability } from '@xpert-ai/plugin-sdk'
+import { LoopFactoryCatalog } from '../dist/catalog.js'
+import { CodingIntegrationsCapability } from '../modules/coding-runtimes/dist/contracts.js'
+
+const sopKey = 'loopfactory.package-local@1', templateRef = 'loopfactory.package-local@1.0.0'
+function fixture() {
+  const registry = new DefaultRuntimeCapabilityRegistry()
+  const context = { actor: { tenantId: 'tenant', organizationId: 'org', userId: 'owner' }, projectId: 'project' }
+  const state = { readable: true, source: 'ready', valid: true, sourceReads: 0,
+    assistants: ['developer', 'verifier'].map(id => ({ id, name: id, publishedVersion: '1' })) }
+  const binding = id => ({ id, revision: 1, configuration: { template: {}, binding: { templateRef,
+    executorBindings: Object.fromEntries(state.assistants.map(role => [role.id, { kind: 'assistant', selectionKey: role.id }])) } } })
+  state.bindings = [binding('one')]
+  registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
+    assert.deepEqual(input.actor, context.actor)
+    assert.deepEqual(input.projectIds, ['project'])
+    return state.readable ? [{ projectId: 'project', archived: false }] : []
+  } })
+  registry.register(ProjectPipelineCatalogRuntimeCapability, {
+    async list(scope, options) {
+      assert.deepEqual(scope, context); assert.equal(options.protocol, 3)
+      return { items: [{ configuration: binding('catalog').configuration }], assistants: state.assistants, canManage: true }
+    },
+    async bindings(scope) { assert.deepEqual(scope, context); return { items: state.bindings, next: null } },
+    async binding(scope, id) {
+      assert.deepEqual(scope, context)
+      const row = state.bindings.find(item => item.id === id)
+      if (!row) throw Error('binding denied')
+      return row
+    }
+  })
+  registry.register(ProjectPipelineConfigurationRuntimeCapability, { async check() { return { valid: state.valid } } })
+  registry.register(CodingIntegrationsCapability, { async sources(actor) {
+    assert.deepEqual(actor, context.actor); state.sourceReads++
+    return [{ descriptor: { id: 'independent-adapter', label: { en_US: 'External source', zh_Hans: '外部来源' },
+      runtime: { provider: 'unknown-provider', reference: 'unknown-profile' } }, status: { state: state.source,
+      management: { provider: 'external', viewKey: 'external__accounts' }, identity: 'must not expose' } }]
+  } })
+  return { state, binding, context, service: new LoopFactoryCatalog(registry) }
+}
+test('configured external source and published binding never imply execution readiness or expose identity', async () => {
+  const f = fixture(), report = await f.service.preflight(f.context, { sopKey })
+  assert.equal(report.bindingId, 'one'); assert.equal(report.state, 'needs_verification')
+  assert.equal(report.checks.find(item => item.key === 'execution').state, 'unverified')
+  assert.equal(report.sources[0].id, 'independent-adapter')
+  assert(!JSON.stringify(report).includes('must not expose'))
+})
+test('ambiguous bindings require explicit selection and a wrong binding is denied before account reads', async () => {
+  const f = fixture(); f.state.bindings.push(f.binding('two'))
+  assert.equal((await f.service.preflight(f.context, { sopKey })).bindingId, null)
+  assert.equal((await f.service.preflight(f.context, { sopKey, bindingId: 'two' })).bindingId, 'two')
+  const reads = f.state.sourceReads
+  await assert.rejects(f.service.preflight(f.context, { sopKey, bindingId: 'foreign' }), /denied/)
+  assert.equal(f.state.sourceReads, reads)
+})
+test('access, account revocation and configuration are rechecked on every read', async () => {
+  const f = fixture(); await f.service.preflight(f.context, { sopKey })
+  f.state.source = 'signed_out'
+  const revoked = await f.service.preflight(f.context, { sopKey })
+  assert.equal(revoked.state, 'blocked'); assert(revoked.nextActions.includes('configure_coding_account'))
+  f.state.valid = false
+  assert.equal((await f.service.preflight(f.context, { sopKey })).checks.find(item => item.key === 'configuration').state, 'blocked')
+  f.state.readable = false
+  const reads = f.state.sourceReads
+  await assert.rejects(f.service.preflight(f.context, { sopKey }), /not readable/)
+  assert.equal(f.state.sourceReads, reads)
+})
+test('missing or unpublished roles and an unimplemented SOP produce concrete blockers', async () => {
+  const f = fixture(); f.state.assistants = []
+  const report = await f.service.preflight(f.context, { sopKey })
+  assert.equal(report.checks.find(item => item.key === 'roles').code, 'roles_unavailable')
+  const future = await f.service.preflight(f.context, { sopKey: 'loopfactory.feature-pr@1' })
+  assert.equal(future.checks[0].code, 'sop_not_implemented')
+  assert.equal(future.state, 'blocked')
+})
+
+test('implemented package SOP is discoverable without inventing a formal-accept gate, while live execution remains unverified', async () => {
+  const f = fixture(), catalog = await f.service.catalog(f.context)
+  const local = catalog.sops.find(item => item.key === sopKey)
+  assert.equal(local.status, 'scenario-adapter')
+  assert.equal(local.availability, 'in-project-catalog')
+  assert.equal(catalog.sops.find(item => item.key === 'loopfactory.feature-pr@1').status, 'pending-acceptance')
+  assert.equal((await f.service.preflight(f.context, { sopKey })).state, 'needs_verification')
+})

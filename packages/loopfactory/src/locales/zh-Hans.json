@@ -1,0 +1,6 @@
+{
+  "tools.projects": "查看可访问项目",
+  "tools.sops": "查看 SOP 目录",
+  "tools.preflight": "检查流水线配置",
+  "tools.runs": "查看流水线运行记录"
+}

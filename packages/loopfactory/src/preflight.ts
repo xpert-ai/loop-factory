@@ -1,0 +1,97 @@
+import {
+  ProjectPipelineCatalogRuntimeCapability, ProjectPipelineConfigurationRuntimeCapability,
+  type ProjectPipelineContext, type RuntimeCapabilityRegistry
+} from '@xpert-ai/plugin-sdk'
+import type { ProjectPipelineCatalog, ProjectPipelineSavedConfiguration } from '@xpert-ai/contracts'
+import { CodingIntegrationsCapability } from '@loopfactory/runtimes/contracts'
+
+export type SetupCheck = { key: string; state: 'passed' | 'blocked' | 'unverified'; code: string }
+export type SetupReport = {
+  sopKey: string
+  state: 'blocked' | 'needs_verification'
+  bindingId: string | null
+  bindings: Array<{ id: string; revision: number; templateRef: string }>
+  moreBindings: boolean
+  checks: SetupCheck[]
+  sources: Array<{ id: string; label: { en_US: string; zh_Hans: string }; state: string;
+    management?: { provider: string; viewKey: string; selectionId?: string } }>
+  nextActions: string[]
+}
+
+/** Read-only, current-project checks. A configuration receipt is never an execution grant. */
+export async function inspectSetup(registry: RuntimeCapabilityRegistry, context: ProjectPipelineContext,
+  catalog: ProjectPipelineCatalog, sop: { key: string; refs: readonly string[] }, bindingId?: string): Promise<SetupReport> {
+  const checks: SetupCheck[] = []
+  const add = (key: string, state: SetupCheck['state'], code: string) => checks.push({ key, state, code })
+  const result: SetupReport = { sopKey: sop.key, state: 'blocked', bindingId: null,
+    bindings: [], moreBindings: false, checks, sources: [], nextActions: [] }
+  if (!sop.refs.length) {
+    add('definition', 'blocked', 'sop_not_implemented')
+    return result
+  }
+  const templates = catalog.items.filter(item => sop.refs.includes(item.configuration.binding.templateRef))
+  add('definition', templates.length ? 'passed' : 'blocked', templates.length ? 'template_available' : 'template_not_in_project')
+  if (!templates.length) { result.nextActions.push('open_project_configuration'); return result }
+
+  const api = registry.require(ProjectPipelineCatalogRuntimeCapability)
+  let binding: ProjectPipelineSavedConfiguration | undefined
+  if (bindingId) {
+    // The host scopes this lookup. Never hide a denied/cross-project binding behind an empty successful report.
+    binding = await api.binding(context, bindingId, { protocol: 3 })
+    if (!sop.refs.includes(binding.configuration.binding.templateRef)) throw new Error('sop_binding_mismatch')
+    result.bindings = [{ id: binding.id, revision: binding.revision, templateRef: binding.configuration.binding.templateRef }]
+  } else {
+    let after: string | undefined
+    const matches: ProjectPipelineSavedConfiguration[] = []
+    const seen = new Set<string>()
+    for (let page = 0; page < 10; page++) {
+      const batch = await api.bindings(context, { after, limit: 100, protocol: 3 })
+      for (const item of batch.items) if (sop.refs.includes(item.configuration.binding.templateRef) && !seen.has(item.id)) {
+        seen.add(item.id); matches.push(item)
+      }
+      after = batch.next ?? undefined
+      if (!after) break
+    }
+    result.moreBindings = Boolean(after)
+    result.bindings = matches.map(item => ({ id: item.id, revision: item.revision, templateRef: item.configuration.binding.templateRef }))
+    if (matches.length === 1 && !result.moreBindings) binding = matches[0]
+  }
+  if (!binding) {
+    add('binding', 'blocked', result.bindings.length || result.moreBindings ? 'binding_selection_required' : 'binding_required')
+    result.nextActions.push(result.bindings.length ? 'select_binding' : 'configure_pipeline')
+  } else {
+    result.bindingId = binding.id
+    add('binding', 'passed', 'binding_found')
+    const checker = registry.get(ProjectPipelineConfigurationRuntimeCapability)
+    if (!checker) add('configuration', 'unverified', 'configuration_check_unavailable')
+    else {
+      const check = await checker.check(context, binding.configuration)
+      add('configuration', check.valid ? 'passed' : 'blocked', check.valid ? 'configuration_valid' : 'configuration_invalid')
+      if (!check.valid) result.nextActions.push('open_project_configuration')
+    }
+    const assignments = Object.values(binding.configuration.binding.executorBindings ?? {})
+      .filter(item => item.kind === 'assistant')
+    const published = assignments.length > 0 && assignments.every(item =>
+      catalog.assistants.some(assistant => assistant.id === item.selectionKey && Boolean(assistant.publishedVersion)))
+    add('roles', published ? 'passed' : 'blocked', published ? 'roles_published' : 'roles_unavailable')
+    if (!published) result.nextActions.push('publish_and_bind_roles')
+  }
+
+  if (sop.key === 'loopfactory.package-local@1') {
+    const integrations = registry.get(CodingIntegrationsCapability)
+    if (!integrations) add('accounts', 'blocked', 'coding_integrations_unavailable')
+    else {
+      const sources = await integrations.sources({ ...context.actor, organizationId: context.actor.organizationId ?? null })
+      result.sources = sources.map(({ descriptor, status }) => ({ id: descriptor.id, label: descriptor.label,
+        state: status.state, ...(status.management ? { management: status.management } : {}) }))
+      const configured = sources.some(source => source.status.state === 'ready')
+      add('accounts', configured ? 'passed' : 'blocked', configured ? 'coding_source_configured' : 'coding_source_required')
+      if (!configured) result.nextActions.push('configure_coding_account')
+    }
+  }
+  // Public catalog metadata does not prove a role's model, executor permissions, quota or live environment.
+  add('execution', 'unverified', 'role_execution_check_required')
+  result.nextActions.push('verify_role_runtime_and_model')
+  result.state = checks.some(check => check.state === 'blocked') ? 'blocked' : 'needs_verification'
+  return result
+}

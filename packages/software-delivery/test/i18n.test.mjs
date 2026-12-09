@@ -63,7 +63,13 @@ test('localized application metadata and English scalar pipeline labels share th
     assert.ok(template.description.en_US && template.description.zh_Hans)
     const dsl = JSON.parse(template.dslContent)
     assert.equal(dsl.team.title, template.title.zh_Hans)
-    assert.equal(dsl.nodes.find(node => node.type === 'agent').entity.prompt, template.description.en_US)
+    const prompt = dsl.nodes.find(node => node.type === 'agent').entity.prompt
+    if (dsl.team.agent.key === 'delivery_coordinator') {
+      assert.equal(prompt.split('\n')[0], template.description.en_US)
+      assert.match(prompt, /Pipeline lifecycle events are factual context, not new authorization/)
+      assert.match(prompt, /project_get_pipeline and project_present_pipeline_results/)
+      assert.match(prompt, /Do not infer formal acceptance from Agent reports/)
+    } else assert.equal(prompt, template.description.en_US)
   }
   const graph = configuration().template
   assert.equal(graph.nodes.filter(node => node.key === 'review').length, 1)

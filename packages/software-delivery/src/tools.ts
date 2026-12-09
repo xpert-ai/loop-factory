@@ -3,9 +3,11 @@ import { cliExecutionInstructions } from './submitter.js'
 import { AIMessage, ToolMessage, isToolMessage } from '@langchain/core/messages'
 import { projectPipelineEvidenceRefSchema } from '@xpert-ai/contracts'
 import {
+  ProjectPipelineCommandsRuntimeCapability,
+  type IAgentMiddlewareContext,
   XpertTool,
   XpertToolProvider,
-  type XpertBusinessToolContext as Tool,
+  type XpertBusinessToolContext,
   type AgentMiddleware,
 } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod/v3'
@@ -17,6 +19,7 @@ import { reviewSubmission, ReviewValidationError, type ReviewSubmission } from '
 import { toolContext, uuid } from './store.js'
 import { DeliveryEntryCards } from './entry-card.js'
 import { localizedText, type MessageKey } from './i18n.js'
+type Tool = XpertBusinessToolContext & { capabilities?: IAgentMiddlewareContext['runtime']['capabilities'] }
 const names = Object.keys(roles) as Role[]
 // The middleware adapter forwards metadata, not the decorator's scalar title.
 function toolTitle(key: MessageKey) {
@@ -82,7 +85,7 @@ export class Tools {
         handler({
           ...request,
           tools: request.tools.filter(
-            (tool) => 'name' in tool && tool.name === 'delivery_start',
+            (tool) => 'name' in tool && typeof tool.name === 'string' && ['delivery_start', 'project_get_pipeline', 'project_present_pipeline_results'].includes(tool.name),
           ),
         }),
     }
@@ -121,12 +124,15 @@ export class Tools {
       coordinator = uuid.parse(c.xpertId)
     const key = uuid.parse(i.requestId),
       store = this.runtime.store
+    const commands = c.capabilities?.get(ProjectPipelineCommandsRuntimeCapability)
+    if (!commands) throw new Error('delivery_pipeline_runtime_unavailable')
     const result = await store.start(
       ctx,
       coordinator,
       key,
       i.requirement,
       i.hints,
+      commands,
     )
     if ('instanceId' in result && result.instanceId) {
       const row = await store.get(ctx, result.caseId)
@@ -215,7 +221,7 @@ export class Tools {
     name: 'delivery_submit_computer_pr',
     ...toolTitle('tools.registerComputerReceipt'),
     description:
-      'Submit a PR tested on the project Computer. Requires the developer self-test status on the current commit.',
+      'Submit a PR tested in the authorized project execution environment. Requires the developer self-test status on the current commit.',
     middleware: agent('developer'),
     inputSchema: z
       .object({

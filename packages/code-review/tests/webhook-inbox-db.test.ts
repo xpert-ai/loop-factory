@@ -2,7 +2,6 @@ import 'reflect-metadata'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHmac, randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import { ReviewDelivery, ReviewRepository } from '../src/automation-entities.js'
 import { WorkflowDiagnosis } from '../src/workflow-entity.js'
 import { fixture, url } from './automation-db.fixture.js'
@@ -133,20 +132,6 @@ test('a transient authorization failure retains the event instead of marking it 
   unavailable.mock.restore()
   await deliveries.update({ deliveryId }, { retryAt: new Date(0) })
   await f.drainInbox(await original(f.p), async () => {})
-  assert.equal(await f.runs.count(), 1)
-})
-
-test('inbox migration is additive and replayable for legacy processed deliveries', { skip: !url }, async t => {
-  const f = await fixture(t), deliveries = f.db.getRepository(ReviewDelivery)
-  const legacy = await deliveries.save({ deliveryId: randomUUID(), event: 'pull_request', digest: 'legacy', status: 'processed' })
-  await f.db.query('ALTER TABLE plugin_loopfactory_code_review_delivery DROP COLUMN "repositoryPolicyId", DROP COLUMN payload, DROP COLUMN attempts, DROP COLUMN "retryAt", DROP COLUMN "errorCode"')
-  const migration = await readFile(new URL('../migrations/20261105-webhook-inbox.sql', import.meta.url), 'utf8')
-  await f.db.query(migration); await f.db.query(migration)
-  const upgraded = await deliveries.findOneByOrFail({ id: legacy.id })
-  assert.equal(upgraded.status, 'processed'); assert.equal(upgraded.digest, 'legacy'); assert.equal(upgraded.payload, null)
-  const packet = signed(f.application.webhookSecret!)
-  await f.inbox().accept(packet.raw, packet.signature, randomUUID(), 'pull_request')
-  await f.drainInbox(await f.repositories.execution(f.p), async () => {})
   assert.equal(await f.runs.count(), 1)
 })
 

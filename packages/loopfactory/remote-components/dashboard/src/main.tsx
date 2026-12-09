@@ -9,6 +9,7 @@ import { connect, data, type Host } from './bridge'
 import { fromHost, openPipeline, rememberSelection, type Selection } from './navigation'
 import { i18n, sopLabel, stateLabel, type MessageKey } from './i18n'
 import { StateChart } from './chart'
+import { SetupPanel } from './setup'
 
 function Dashboard() {
   useRemoteLocale(i18n)
@@ -34,7 +35,7 @@ function Dashboard() {
       if (current) setResult((value as { meta: DashboardData }).meta)
     }).catch(() => { if (current) setError('readFailed') }).finally(() => { if (current) setLoading(false) })
     return () => { current = false }
-  }, [scopeKey, selection.projectId, selection.days, selection.page, selection.filter, refresh])
+  }, [scopeKey, selection.projectId, selection.days, selection.page, selection.filter, selection.preflightSop, selection.bindingId, refresh])
   const select = async (update: Partial<Selection>) => {
     const next = { ...selection, ...update }
     setSelection(next); setNavError(false)
@@ -55,7 +56,7 @@ function Dashboard() {
     <header className="flex flex-wrap items-center gap-3 border-b pb-4">
       <h1 className="text-lg font-semibold mr-auto">{i18n.t('title')}</h1>
       <div className="min-w-0 max-w-full w-60"><label id="project-label" className="sr-only">{i18n.t('project')}</label>
-        <Select value={selection.projectId ?? ''} onValueChange={value => void select({ projectId: value, page: 1, filter: 'all' })} disabled={!result?.projects.length}>
+        <Select value={selection.projectId ?? ''} onValueChange={value => void select({ projectId: value, page: 1, filter: 'all', preflightSop: undefined, bindingId: undefined })} disabled={!result?.projects.length}>
           <SelectTrigger aria-labelledby="project-label" className="w-full"><SelectValue placeholder={i18n.t('chooseProject')} /></SelectTrigger>
           <SelectContent>{result?.projects.map(project => <SelectItem key={project.projectId} value={project.projectId}>{project.name}</SelectItem>)}</SelectContent>
         </Select>
@@ -113,6 +114,8 @@ function Dashboard() {
         {result.catalog?.status === 'ready' && <ul className="divide-y">{result.catalog.value.sops.map(sop => <li key={sop.key} className="py-4 space-y-2">
           <div className="flex flex-wrap justify-between gap-2"><h2 className="font-medium">{sopLabel(sop.key)}</h2><Badge variant="secondary">{i18n.t(sop.status === 'pending-acceptance' ? 'pending' : sop.availability === 'in-project-catalog' ? 'available' : 'notAvailable')}</Badge></div>
           <div className="text-xs text-muted-foreground break-all">{sop.templates.map(template => template.templateRef).join(' · ') || sop.key}</div>
+          <Button variant="outline" size="sm" onClick={() => void select({ preflightSop: sop.key, bindingId: undefined })}>{i18n.t('checkSetup')}</Button>
+          {selection.preflightSop === sop.key && <SetupPanel report={result.preflight} bindingId={selection.bindingId} onBinding={bindingId => void select({ bindingId })} onError={() => setNavError(true)} />}
         </li>)}</ul>}
         <p className="text-xs text-muted-foreground">{i18n.t('missingCatalog')}</p>
       </TabsContent>

@@ -89,6 +89,7 @@ export class Store {
     requestKey: string,
     brief?: string,
     hints: Hints = {},
+    commands = this.caps.require(ProjectPipelineCommandsRuntimeCapability),
   ) {
     const request = { ...c, includeApplicationBindings: true }
     const access = await this.caps
@@ -178,7 +179,7 @@ export class Store {
     )
       throw conflict('request_key_conflict')
     if (row.instance) return { requestId: requestKey, instanceId: row.instance, caseId: row.id }
-    const api = this.caps.require(ProjectPipelineCommandsRuntimeCapability)
+    const api = commands
     let phase: 'configuration' | 'start' | 'link' = 'configuration'
     try {
       const binding = await api.configure(c, {

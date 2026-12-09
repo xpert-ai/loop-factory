@@ -1,5 +1,18 @@
 import { createRemoteI18n } from '@xpert-ai/plugin-shadcn-ui/i18n'
 const en = {
+  checkSetup: 'Check setup', setupBlocked: 'Setup needs attention', setupPartial: 'Configuration checked · execution still needs verification',
+  setupUnavailable: 'Setup checks could not be completed. Refresh to try again.', selectBinding: 'Select a pipeline binding',
+  openAccounts: 'Manage account', setupPassed: 'Checked', setupUnknown: 'Not verified',
+  sop_not_implemented: 'This SOP has not been implemented.', template_available: 'The template is available in this project.',
+  template_not_in_project: 'This project does not offer the required template.', binding_found: 'A saved pipeline binding was found.',
+  binding_required: 'Configure a pipeline and assign its role Assistants.', binding_selection_required: 'Select the intended pipeline binding.',
+  configuration_check_unavailable: 'The platform configuration checker is unavailable.', configuration_valid: 'The saved configuration passes platform checks.',
+  configuration_invalid: 'Open project pipelines to correct the configuration.', roles_published: 'The assigned Assistants are published and visible.',
+  roles_unavailable: 'Publish the required role Assistants and update the pipeline binding.', coding_integrations_unavailable: 'Coding account sources are unavailable.',
+  coding_source_configured: 'An account source is configured for the current user; execution permissions and quota are not verified.',
+  coding_source_required: 'Configure a Coding account source with the required file handoff.',
+  role_execution_check_required: 'Verify the assigned role’s model, runtime access, environment and quota before business acceptance.',
+
   title: 'Project overview', project: 'Project', chooseProject: 'Choose a readable project',
   window: 'Execution window', days: 'Last {{count}} days', refresh: 'Refresh', openPipeline: 'Open project pipeline',
   overview: 'Runs', sops: 'Coding SOPs', loading: 'Reading project data…',
@@ -25,8 +38,8 @@ const en = {
   available: 'In project catalog', notAvailable: 'Not in project catalog', pending: 'Pending acceptance',
   discoveryOnly: 'Catalog presence confirms discovery only. Check roles, source access and execution environment in the scenario Assistant.',
   missingCatalog: 'A missing template does not establish whether its plugin is installed.',
-  reviewPr: 'Pull request review', reviewLocal: 'Local Git review', deliveryLegacy: 'Existing software delivery',
-  codingLegacy: 'Existing cloud-computer delivery', featurePr: 'File handoff: requirement to PR', packageLocal: 'File handoff: local package',
+  reviewPr: 'Pull request review', reviewLocal: 'Local Git review', deliverySop: 'Software delivery',
+  codingSop: 'Coding project delivery', featurePr: 'File handoff: requirement to PR', packageLocal: 'File handoff: local package',
   unknownSop: 'Other Coding SOP', version: 'Version {{version}}',
   running: 'Running', completed: 'Completed', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled',
   blocked: 'Blocked', unknown: 'Unknown', queued: 'Queued', waiting: 'Waiting',
@@ -34,6 +47,19 @@ const en = {
   needsYouFilter: 'Human input needed', showValues: 'Read chart values', closeValues: 'Hide chart values'
 }
 const zh: Record<keyof typeof en, string> = {
+  checkSetup: '检查配置', setupBlocked: '配置需要处理', setupPartial: '已检查配置 · 执行条件待验证',
+  setupUnavailable: '暂时无法完成配置检查，请刷新重试。', selectBinding: '选择流水线绑定',
+  openAccounts: '管理账号', setupPassed: '已检查', setupUnknown: '未验证',
+  sop_not_implemented: '该 SOP 尚未实现。', template_available: '当前项目提供此流程模板。',
+  template_not_in_project: '当前项目未提供所需模板。', binding_found: '已找到保存的流水线绑定。',
+  binding_required: '请配置流水线并分配角色助手。', binding_selection_required: '请选择本次使用的流水线绑定。',
+  configuration_check_unavailable: '暂时无法使用平台配置检查。', configuration_valid: '保存的配置通过平台检查。',
+  configuration_invalid: '请打开项目流水线修正配置。', roles_published: '分配的助手均已发布且当前可见。',
+  roles_unavailable: '请发布所需角色助手并更新流水线绑定。', coding_integrations_unavailable: '暂时无法读取编程账号来源。',
+  coding_source_configured: '当前用户已配置账号来源；尚未验证执行权限和供应商额度。',
+  coding_source_required: '请配置支持文件交接的编程账号来源。',
+  role_execution_check_required: '业务验收前仍需验证所分配角色的模型、执行器权限、环境和额度。',
+
   title: '项目运行看板', project: '项目', chooseProject: '选择可访问的项目',
   window: '执行时间范围', days: '最近 {{count}} 天', refresh: '刷新', openPipeline: '打开项目流水线',
   overview: '运行概览', sops: '编程 SOP', loading: '正在读取项目数据…',
@@ -55,7 +81,7 @@ const zh: Record<keyof typeof en, string> = {
   available: '项目目录可见', notAvailable: '当前项目目录未提供', pending: '待验收',
   discoveryOnly: '目录可见仅表示流程可发现。请在场景助手中检查角色、源码权限和执行环境。',
   missingCatalog: '缺少模板不能据此判断插件是否安装。',
-  reviewPr: 'PR 代码审查', reviewLocal: '本地 Git 审查', deliveryLegacy: '兼容软件交付', codingLegacy: '兼容云电脑交付',
+  reviewPr: 'PR 代码审查', reviewLocal: '本地 Git 审查', deliverySop: '软件交付', codingSop: '编码项目交付',
   featurePr: '文件交接：需求到 PR', packageLocal: '文件交接：本地软件包', unknownSop: '其他编程 SOP', version: '版本 {{version}}',
   running: '运行中', completed: '已完成', succeeded: '成功', failed: '失败', cancelled: '已取消', blocked: '阻塞',
   unknown: '未知', queued: '排队中', waiting: '等待中', idle: '未开始', activeState: '运行中', paused: '已暂停',
@@ -69,7 +95,7 @@ const states: Record<string, MessageKey> = { running: 'running', completed: 'com
 export const stateLabel = (state: string) => i18n.t(states[state] ?? 'unknown')
 const sopLabels: Record<string, MessageKey> = {
   'loopfactory.review-pr@1': 'reviewPr', 'loopfactory.review-local@1': 'reviewLocal',
-  'loopfactory.delivery-legacy@1': 'deliveryLegacy', 'loopfactory.coding-project-legacy@1': 'codingLegacy',
+  'loopfactory.delivery@1': 'deliverySop', 'loopfactory.coding-project@1': 'codingSop',
   'loopfactory.feature-pr@1': 'featurePr', 'loopfactory.package-local@1': 'packageLocal'
 }
 export const sopLabel = (key: string) => i18n.t(sopLabels[key] ?? 'unknownSop')

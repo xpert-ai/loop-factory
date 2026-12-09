@@ -25,7 +25,7 @@ const stage = (s: Step) =>
     : s
 const subjects = { subject: { from: 'subject' } }
 // Persisted definitions are immutable, including their display labels.
-export const definitionVersion = '1.0.0'
+export const definitionVersion = '1.1.0'
 const input = (key: string) => ({
   from: 'node_output',
   nodeKey: key,

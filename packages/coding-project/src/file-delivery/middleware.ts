@@ -3,14 +3,16 @@ import { Injectable, HttpException } from '@nestjs/common'
 import { tool } from '@langchain/core/tools'
 import { AIMessage } from '@langchain/core/messages'
 import { z } from 'zod/v3'
-import { AgentMiddlewareStrategy, type AgentMiddleware, type IAgentMiddlewareStrategy,
+import { ProjectPipelineCommandsRuntimeCapability, AgentMiddlewareStrategy, type AgentMiddleware, type IAgentMiddlewareStrategy,
   type IAgentMiddlewareContext, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { FileDeliveryStore } from './store'
 import { FileDeliveryStages } from './stages'
 import { FileImplementation } from './implementation'
 import { FILE_DELIVERY, FILE_FEATURE, FileDeliveryError, runtimeScopeSchema } from './contracts'
-import { label } from '../constants'
+import { identity, label } from '../constants'
+import { startFailure } from './start-errors'
+import { emitFilePipelineCard } from './entry-card'
 
 export const fileRoleSchema = z.object({ role: z.enum(['entry', 'developer', 'verifier', 'delivery']) }).strict()
 type Options = z.output<typeof fileRoleSchema>
@@ -56,10 +58,24 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
     }
     const allowed: readonly string[] = fileToolAllowlist[role]
     const tools = [
-      tool(input => call(() => this.store.start(scope(), input.requestKey, input)), {
+      tool(async (input, config) => {
+        let expectedCaseId: string | undefined
+        try {
+          const c = scope()
+          expectedCaseId = identity(c.projectId, input.requestKey, 'package-local')
+          const commands = context.runtime.capabilities?.get(ProjectPipelineCommandsRuntimeCapability)
+          if (!commands) throw new FileDeliveryError('file_pipeline_runtime_unavailable')
+          const result = await this.store.start(c, input.requestKey, input, commands)
+          if (!result.instanceId) return JSON.stringify(result)
+          const entryCardSent = await emitFilePipelineCard(c.projectId,
+            { caseId: result.caseId, instanceId: result.instanceId }, input.title, config)
+          return JSON.stringify({ ...result, entryCardSent })
+        } catch (error) { return JSON.stringify(startFailure(error, input.requestKey, expectedCaseId)) }
+      }, {
         name: 'file_delivery_start', schema: z.object({ requestKey: z.string().min(1).max(200),
-          title: z.string().min(1).max(240), requirement: z.string().min(1).max(32000), bindingId: z.string().uuid().optional() }).strict(),
-        description: 'Start a local package pipeline for the authorized requirement. Keep requestKey stable on retries. One preconfigured binding with six independent roles is required. Return its case/instance IDs and finish; assigned roles own implementation and verification. Never duplicate its Project tasks.',
+          title: z.string().min(1).max(240), requirement: z.string().min(1).max(32000), bindingId: z.string().uuid().optional()
+            .describe('Optional. Omit to use the current Project\'s unique package-local binding. If selecting among multiple bindings, use an exact ID returned by loopfactory_preflight. Never fabricate a UUID or use a placeholder.') }).strict(),
+        description: 'Start a local package pipeline in the current Project for the authorized requirement. Omit bindingId when no explicit selection is needed: the service selects the unique configured package-local binding. Use loopfactory_preflight to discover actual bindings and prerequisites when needed. Keep requestKey stable on retries. Six independent roles are required. Read failure phase/outcome before correcting inputs; unknown outcomes require inspection. On success a resource card opens this pipeline; briefly confirm the start and finish, as assigned roles own execution. entryCardSent=false means only the display event failed, not the start; never replay work to resend a card. Never duplicate Project tasks.',
         metadata: { toolName: label('Start package delivery', '发起本地包交付') }
       }),
       tool(input => call(() => this.store.progress(scope(), input.caseId)), {
@@ -82,7 +98,7 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
         organizationId: context.organizationId, userId: context.userId, projectId: context.projectId, workspaceId: context.workspaceId,
         xpertId: context.xpertId, conversationId: context.conversationId, executionId: context.executionId, agentKey: context.agentKey }), input)), {
         name: 'file_delivery_register_task', schema: operation.extend({ taskId: z.string().uuid(), executionId: z.string().uuid() }),
-        description: 'Register the exact Project task execution already dispatched by this developer conversation to loopfactory-codex. Use returned execution IDs, never a runtime binding ID. Registration completes dispatch only; the platform waits for this original Invocation. Then finish this turn.',
+        description: 'Register the exact Project task execution already dispatched by this developer conversation to an authorized Runtime with the LoopFactory file-handoff contribution. Use returned execution IDs, never a runtime binding ID. Registration completes dispatch only; the platform waits for this original Invocation. Then finish this turn.',
         metadata: { toolName: label('Register implementation task', '登记真实实现任务') }
       }),
       tool(input => call(() => this.stages.submitVerification(scope(), context, input.operationId)), {

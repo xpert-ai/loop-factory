@@ -75,12 +75,15 @@ export class LoopFactoryCodex implements IAgentRuntimeStrategy {
       return { status: 'failed', handle, error: 'Coding account preparation was interrupted.', controlEvidence: completion(receipt, handle, 'failed') }
     const stopping = !!handle.metadata?.account && await this.accounts.stopRequested(accountActor(context.scope), context.invocationId)
     const state = stopping ? await sandbox.stop(receipt) : await sandbox.inspect(receipt)
-    if (state.state !== 'exited') return { status: state.state === 'running' ? 'running' : 'unknown', handle }
+    if (state.state !== 'exited' && state.state !== 'not_started') return { status: state.state === 'running' ? 'running' : 'unknown', handle }
     if (handle.metadata?.account) {
       try { await this.accounts.collect(accountActor(context.scope), context.invocationId, sandbox) }
       catch { return { status: 'unknown', handle, error: 'Coding account update awaits collection from the original process.' } }
     }
-    if (stopping) return { status: 'cancelled', handle, controlEvidence: completion(receipt, handle, 'cancelled') }
+    if (stopping || state.state === 'not_started' && state.reason === 'cancelled')
+      return { status: 'cancelled', handle, controlEvidence: completion(receipt, handle, 'cancelled') }
+    if (state.state === 'not_started') return { status: 'failed', handle,
+      controlEvidence: completion(receipt, handle, 'failed'), error: 'Coding process was rejected before launch. Check the execution environment capabilities.' }
     if (state.exitCode !== 0) return { status: 'failed', handle,
       controlEvidence: completion(receipt, handle, 'failed'), error: `Coding CLI exited with code ${state.exitCode}.` }
     const read = async (path: string, limit: number) => {
@@ -120,12 +123,19 @@ export class LoopFactoryCodex implements IAgentRuntimeStrategy {
     if (handle.metadata?.account && await this.accounts.abortUnstarted(accountActor(context.scope), context.invocationId, sandbox))
       return { status: 'cancelled', handle, controlEvidence: completion(receipt, handle, 'cancelled') }
     const state = await sandbox.stop(receipt)
-    if (state.state === 'exited' && handle.metadata?.account) {
+    if (state.state === 'unknown' && handle.metadata?.account) {
+      try {
+        if (await this.accounts.cancelQuiescent(accountActor(context.scope), context.invocationId, sandbox))
+          return { status: 'cancelled', handle, controlEvidence: completion(receipt, handle, 'cancelled') }
+      } catch { /* A live, starting, missing or inaccessible original attachment is not termination evidence. */ }
+    }
+    const settled = state.state === 'exited' || state.state === 'not_started'
+    if (settled && handle.metadata?.account) {
       try { await this.accounts.collect(accountActor(context.scope), context.invocationId, sandbox) }
       catch { return { status: 'cancelling', handle, error: 'Coding account update awaits collection from the original process.' } }
     }
-    return { status: state.state === 'exited' ? 'cancelled' : state.state === 'running' ? 'cancelling' : 'unknown', handle,
-      ...(state.state === 'exited' ? { controlEvidence: completion(receipt, handle, 'cancelled') } : {}) }
+    return { status: settled ? 'cancelled' : state.state === 'running' ? 'cancelling' : 'unknown', handle,
+      ...(settled ? { controlEvidence: completion(receipt, handle, 'cancelled') } : {}) }
   }
 }
 

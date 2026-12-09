@@ -1,12 +1,11 @@
-import { Column, Entity, Index, PrimaryColumn, CreateDateColumn, Unique } from 'typeorm'
+import { Column, Entity, Index, PrimaryColumn, CreateDateColumn, Unique, ForeignKey, Check } from 'typeorm'
 import { pluginArtifactTableName } from '@xpert-ai/plugin-sdk'
 import type { ReviewPipelineEvidenceContent, ReviewPipelineDeliveryReceipt } from './contract.js'
-import { NAMESPACE } from '../domain.js'
 
 @Entity(pluginArtifactTableName('loopfactory_code_review', 'pipeline_binding'))
 @Index(['tenantId', 'organizationId', 'projectId', 'userId'])
-@Index('code_review_pipeline_subject', ['tenantId', 'organizationId', 'projectId', 'sourceKey', 'savedBindingId'], { unique: true })
-@Unique('code_review_pipeline_binding_identity', ['id', 'tenantId', 'organizationId', 'projectId', 'userId'])
+@Index('plugin_loopfactory_code_review_pipeline_subject', ['tenantId', 'organizationId', 'projectId', 'sourceKey', 'savedBindingId'], { unique: true })
+@Unique('plugin_loopfactory_code_review_pipeline_binding_identity', ['id', 'tenantId', 'organizationId', 'projectId', 'userId'])
 export class ReviewPipelineBinding {
   @PrimaryColumn({ type: 'uuid' }) id!: string
   @Column({ type: 'varchar' }) tenantId!: string
@@ -23,7 +22,9 @@ export class ReviewPipelineBinding {
 }
 
 @Entity(pluginArtifactTableName('loopfactory_code_review', 'pipeline_evidence'))
-@Unique('code_review_pipeline_evidence_operation', ['tenantId', 'organizationId', 'projectId', 'operationId', 'port'])
+@Unique('plugin_loopfactory_code_review_pipeline_evidence_operation', ['tenantId', 'organizationId', 'projectId', 'operationId', 'port'])
+@ForeignKey(() => ReviewPipelineBinding, ['reviewId', 'tenantId', 'organizationId', 'projectId', 'userId'],
+  ['id', 'tenantId', 'organizationId', 'projectId', 'userId'], { name: 'plugin_loopfactory_code_review_pipeline_evidence_scope' })
 export class ReviewPipelineEvidence {
   @PrimaryColumn({ type: 'uuid' }) id!: string
   @Column({ type: 'varchar' }) tenantId!: string
@@ -40,7 +41,10 @@ export class ReviewPipelineEvidence {
 }
 
 @Entity(pluginArtifactTableName('loopfactory_code_review', 'pipeline_delivery'))
-@Unique('code_review_pipeline_delivery_operation', ['tenantId', 'organizationId', 'projectId', 'operationId'])
+@Unique('plugin_loopfactory_code_review_pipeline_delivery_operation', ['tenantId', 'organizationId', 'projectId', 'operationId'])
+@ForeignKey(() => ReviewPipelineBinding, ['reviewId', 'tenantId', 'organizationId', 'projectId', 'userId'],
+  ['id', 'tenantId', 'organizationId', 'projectId', 'userId'], { name: 'plugin_loopfactory_code_review_pipeline_delivery_scope' })
+@Check('plugin_loopfactory_code_review_pipeline_delivery_status', `"status" IN ('sending', 'unknown', 'confirmed')`)
 export class ReviewPipelineDelivery {
   @PrimaryColumn({ type: 'uuid' }) id!: string
   @Column({ type: 'varchar' }) tenantId!: string

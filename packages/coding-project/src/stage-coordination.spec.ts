@@ -4,6 +4,7 @@ import { ProjectTasksRuntimeCapability } from '@xpert-ai/plugin-sdk'
 import type { ProjectTaskGraph } from '@xpert-ai/contracts'
 import { deliveryFixture } from './delivery.fixture'
 import { checkStageCoordination } from './stage-coordination'
+import { CodingDeliveryWork } from './entities'
 
 describe('Coding stage coordination at the end of a model turn', () => {
   let f: Awaited<ReturnType<typeof deliveryFixture>>
@@ -77,6 +78,8 @@ describe('Coding stage coordination at the end of a model turn', () => {
     await expect(run([end()])).resolves.toBeUndefined()
   })
   it('gives an exact technical retry its prior conversation and leaves the old stage inactive', async () => {
+    // SQLite timestamps have second precision; give the earlier attempt an explicit chronology.
+    await f.db.getRepository(CodingDeliveryWork).update(f.context.work.operationId, { createdAt: new Date(0) })
     const retry = {
       ...f.context,
       work: { ...f.context.work, operationId: randomUUID() },

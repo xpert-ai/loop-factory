@@ -1,3 +1,5 @@
+import { FileDeliveryView, deliveryCards, DELIVERY_VIEW, DELIVERY_VIEW_KEY } from './delivery-view'
+import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
 import { randomUUID } from 'node:crypto'
 import { HttpException } from '@nestjs/common'
 import { checkProjectPipelineConfiguration, WorkflowNodeTypeEnum, type ProjectPipelineExtensionDescriptor } from '@xpert-ai/contracts'
@@ -20,7 +22,9 @@ describe('file delivery isolation and evidence', () => {
     const operationId = randomUUID(), root = `${operationRoot(f.row.id, operationId)}/candidate`
     const file = await f.files.put(f.scope, `${root}/files/package.tgz`, Buffer.from('exact-package-bytes'))
     const bundle = await f.files.putJson(f.scope, `${root}/review-bundle.json`, { baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), files: [], sources: [] })
-    const files = [{ ...file, kind: 'package' as const }]
+    const source = await f.files.put(f.scope, `${root}/files/index.js`, Buffer.from('export const answer = 42'))
+    const test = await f.files.put(f.scope, `${root}/files/index.test.js`, Buffer.from('test evidence'))
+    const files = [{ ...file, kind: 'package' as const }, { ...source, kind: 'source' as const }, { ...test, kind: 'test' as const }]
     return candidateSchema.parse({ schemaVersion: 1, operationId, invocationId: randomUUID(), decision: 'completed', summary: 'Fixture candidate',
       report: await f.files.put(f.scope, `${root}/report.md`, Buffer.from('CLI evidence')), files, bundle, candidateDigest: digest({ files, bundle }) })
   }
@@ -60,12 +64,13 @@ describe('file delivery isolation and evidence', () => {
     const middleware = new FileDeliveryMiddleware(f.store, f.stages, f.implementation).createMiddleware({ role: 'entry' }, {
       ...f.actor, projectId: f.projectId, conversationId: randomUUID(), xpertId: randomUUID(),
       node: { id: randomUUID(), key: 'files', type: WorkflowNodeTypeEnum.MIDDLEWARE, provider: 'loopfactory-file-delivery' },
-      tools: new Map(), runtime: { createModelClient: unexpected, wrapWorkflowNodeExecution: unexpected }
+      tools: new Map(), runtime: { capabilities: f.capabilities, createModelClient: unexpected, wrapWorkflowNodeExecution: unexpected }
     })
     jest.spyOn(f.store, 'start').mockRejectedValue(new HttpException({ code: 'PIPELINE_CLIENT_UPGRADE_REQUIRED' }, 409))
     const start = middleware.tools!.find(tool => tool.name === 'file_delivery_start')!
     expect(JSON.parse(await start.invoke({ requestKey: 'stable', title: 'Fixture', requirement: 'Fixture work' })))
-      .toMatchObject({ ok: false, code: 'PIPELINE_CLIENT_UPGRADE_REQUIRED', nextAction: 'report_blocker' })
+      .toMatchObject({ ok: false, code: 'PIPELINE_CLIENT_UPGRADE_REQUIRED', outcome: 'unknown',
+        nextAction: 'inspect_request_outcome', inspection: { tool: 'file_delivery_get' } })
     expect(middleware.tools!.map(tool => tool.name)).toEqual(['file_delivery_start', 'file_delivery_get', 'file_delivery_revise'])
   })
 
@@ -140,7 +145,25 @@ describe('file delivery isolation and evidence', () => {
     expect(output.sha256).toBe(value.files[0].sha256)
     expect((await f.files.verified(c, output)).equals(await f.files.verified(c, value.files[0]))).toBe(true)
     expect((await f.stages.export(c, c.executor, c.work.operationId, 'Retry')).outputs).toEqual(first.outputs)
-    expect(f.memory.has(`${operationRoot(f.row.id, c.work.operationId)}/delivery/code-review.json`)).toBe(true)
+    expect(f.memory.has(`${operationRoot(f.row.id, c.work.operationId)}/delivery/reports/code-review.json`)).toBe(true)
+  })
+  it('presents every sealed deliverable with authorized file handles and rejects tampering', async () => {
+    const { c, value } = await reviewed(); await f.stages.prepare(c, 'deliver')
+    const exported = await f.stages.export(c, c.executor, c.work.operationId, 'Ready to download')
+    expect(exported.receipt!.files.map(file => file.kind)).toEqual(['package', 'source', 'test', 'report', 'report'])
+    const cards = await deliveryCards(f.store, f.scope, c.work.operationId)
+    expect(cards[0].open).toEqual({ target: 'workbench.view', viewKey: DELIVERY_VIEW_KEY, selectionId: c.work.operationId })
+    const host = Object.assign({} as XpertResolvedViewHostContext, { ...f.actor, hostType: 'agent', hostId: c.executor.xpertId,
+      runtimeScope: { projectId: f.projectId } })
+    const view = new FileDeliveryView(f.store)
+    const request = { fileKey: 'delivery-file', targetId: `${c.work.operationId}:0`, purpose: 'download' as const }
+    const file = await view.resolveViewFile(host, DELIVERY_VIEW, request)
+    expect(file.size).toBe(value.files[0].bytes)
+    await expect(view.resolveViewFile({ ...host, runtimeScope: { ...host.runtimeScope!, projectId: randomUUID() } }, DELIVERY_VIEW, request)).rejects.toThrow()
+    f.memory.set(exported.receipt!.files[0].path, Buffer.alloc(exported.receipt!.files[0].bytes, 0))
+    await expect(view.resolveViewFile(host, DELIVERY_VIEW, request)).rejects.toMatchObject({ code: 'sealed_file_changed' })
+    f.revoke()
+    await expect(view.getViewData(host, DELIVERY_VIEW, { selectionId: c.work.operationId })).rejects.toThrow('project_denied')
   })
   it('requires a finished rework round and fences concurrent requirement revisions', async () => {
     const input = { caseId: f.row.id, expectedRevision: 1, requirement: 'Preserve original scope; fix reported bug.' }

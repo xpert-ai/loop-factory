@@ -54,7 +54,7 @@ const url = z
             u.hostname,
           )))
     )
-  }, 'Use HTTPS or a local Computer address')
+  }, 'Use HTTPS or a local execution-environment address')
 const slug = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/)
 export const targetSchema = z
   .object({

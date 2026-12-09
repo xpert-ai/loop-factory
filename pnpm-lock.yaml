@@ -163,7 +163,7 @@ importers:
         specifier: 4.20.6
         version: 4.20.6
       typeorm:
-        specifier: ^0.3.24
+        specifier: ^0.3.28
         version: 0.3.28(pg@8.18.0)(sql.js@1.13.0)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@22.20.7)(typescript@5.9.3))
       typescript:
         specifier: 5.9.3
@@ -3082,7 +3082,7 @@ packages:
       zod: ^3.25.0 || ^4.0.0
 
   '@xpert-ai/plugin-sdk@file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.40.0.tgz':
-    resolution: {integrity: sha512-3tVpl8DZAUQy119HS3v9tlftTPGo9nInukIsmcaJXTENAs0fmDD1NDcmvRYGvobgYKC07NQBcUMEnljyWoy87A==, tarball: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.40.0.tgz}
+    resolution: {integrity: sha512-Ld7OTQZl0k6JBdiel48ZWnJbvK+g9z7j7cM9wEahwb2Tb7evQ782HOXn1kAP76I6ZgdHsBik8J9t6s+EXs866w==, tarball: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.40.0.tgz}
     version: 3.40.0
     peerDependencies:
       '@langchain/core': '*'

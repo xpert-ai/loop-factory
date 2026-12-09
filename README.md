@@ -10,7 +10,7 @@ Bring implementation, testing, review and delivery into a shared Project. Coding
 
 This repository publishes **one complete Xpert plugin, `@xpert-ai/plugin-loopfactory`**: a shared workbench, Coding Agent runtime and accounts, with Coding Project, Code Review and Software Delivery as internal SOP modules.
 
-**Development preview.** The Codex + NsJail local-package path has passed local successful-delivery and rework checks on a paired development host. Full failure-path acceptance is still in progress, and its directory entry remains `pending-acceptance`. The unified plugin is not yet published. Internal modules are private; development currently uses source builds. See [compatibility and limits](#compatibility-and-limits).
+**Development preview.** The Codex + NsJail local-package path has passed local successful-delivery and rework checks on a paired development host. Full failure-path acceptance is still in progress. Catalog availability does not establish live execution readiness. The unified plugin is not yet published. Internal modules are private; development currently uses source builds. See [compatibility and limits](#compatibility-and-limits).
 
 ## What you can build
 
@@ -37,8 +37,8 @@ Start with **local package delivery** to exercise the complete Coding loop witho
 1. **Prepare a compatible Xpert host.** It must support Project Pipeline, Agent Runtime Providers, scoped sandbox processes, process-private files and background account operations. Use the paired SDK described in [development](#develop). Prepare the [Codex sandbox image](packages/coding-runtimes/images/nsjail-codex/README.md) and verify access to model and login services from inside the jail.
 2. **Build and install one plugin:** `@xpert-ai/plugin-loopfactory`. It registers the workbench, accounts, Runtime Provider, SOP tools, Views, Project types and role templates through the host system-plugin installation flow.
 3. **Configure models and a Coding account.** Initialize the LoopFactory Assistant with an available model. Configure `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY` as a protected, persistent Base64-encoded 32-byte server key. In **Coding Agent accounts**, add an account, complete Codex device login or enter an API key, and select a ready account as the default. See the [runtime guide](packages/coding-runtimes/README.md).
-4. **Create a Coding Project and publish its role Assistants.** The [package suite](packages/coding-project/docs/package-local.suite.json) defines the entry, developer, verifier and delivery Assistants. The [review suite](packages/code-review/docs/loopfactory-review.suite.json) supplies correctness, security and findings-verification roles. Select available models and publish the required Assistants.
-5. **Configure the Project pipeline.** Bind `loopfactory.package-local@1.0.0` to six distinct execution Assistants: developer, verifier, correctness reviewer, security reviewer, findings verifier and delivery. The entry Assistant starts and observes the case. The [SOP reference](docs/product-design/processes/package-local.md) explains the binding and file contract.
+4. **Initialize the role suite and create a Coding Project.** The native application initializer publishes the read-only entry and 14 independent scenario Assistants with the selected model. See [first-use setup](docs/implementation/unified-first-use.md).
+5. **Configure the Project pipeline.** Bind `loopfactory.package-local@1.0.0` to six distinct execution Assistants: developer, verifier, correctness reviewer, security reviewer, findings verifier and delivery. Use **Check configuration** in the SOP workbench to inspect the actual binding, published roles and account sources. The scenario entry Assistant starts and observes the case. The [SOP reference](docs/product-design/processes/package-local.md) explains the binding and file contract.
 6. **Start from the local-package entry Assistant in that Project**, then follow the native Pipeline view. Inspect the independent reports and exported package in Project files. If the pipeline requests rework, submit an explicit revised requirement to start a new round.
 
 For example:
@@ -55,7 +55,7 @@ For a review-only start, use a **Code Review Project**, import an immutable Git 
 | --- | --- | --- |
 | [loopfactory](packages/loopfactory) | SOP directory, entry Assistant and operations dashboard | `@xpert-ai/plugin-loopfactory` |
 | [coding-runtimes](packages/coding-runtimes) | Codex Runtime Provider, account storage and management View, extension contracts | `@loopfactory/runtimes (private)` |
-| [coding-project](packages/coding-project) | Coding Project type, local-package SOP, file coordinator and Computer delivery scenarios | `@loopfactory/coding-project (private)` |
+| [coding-project](packages/coding-project) | Coding Project type, local-package SOP, file coordinator and governed delivery scenarios | `@loopfactory/coding-project (private)` |
 | [code-review](packages/code-review) | Local/GitHub review, independent review roles, findings and review workbench | `@loopfactory/code-review (private)` |
 | [software-delivery](packages/software-delivery) | Repository delivery, approval, CI and release evidence workflows | `@loopfactory/software-delivery (private)` |
 | [shadcn-ui](packages/shadcn-ui) | Shared UI components, theming and localization | internal |
@@ -117,7 +117,7 @@ To edit the identity, update [`tools/brand.mjs`](tools/brand.mjs), run `corepack
 - **Current execution path:** Codex through the `loopfactory-codex` Runtime Provider and NsJail. Claude Code and additional external execution/authentication adapters are extension directions, not included implementations.
 - **Paired host required:** generic runtime, sandbox and recovery capabilities must be present. Installing a plugin or upgrading an SDK does not upgrade the server. See the [host capability/change record](docs/plans/platform-change-review.md).
 - **Preview SOPs:** local-package delivery has working local success and rework paths, with remaining exception cases tracked in the [acceptance record](docs/implementation/acceptance.md). The new file-based requirement-to-PR SOP is still planned. Directory visibility is not proof of readiness.
-- **Environment prerequisites:** Computer-based Coding Project and Software Delivery workflows require a compatible Computer capability and integrations. They are not the NsJail-based local-package path; LoopFactory core does not depend on those external products.
+- **Environment prerequisites:** default templates use authorized Runtime Bindings and public capabilities. Coding Project formal review/acceptance and Software Delivery CI/release requirements still apply; their complete NsJail execution paths need separate acceptance. Core does not require a particular external execution product.
 - **Separate model and CLI connections:** role Assistants need a working platform model; Codex needs its own valid account. Logging in to one does not configure the other. Account reuse stays within the existing user and organization scope.
 - **Bounded artifacts:** local-package candidates are limited to 24 MiB per file and 64 MiB total. Larger delivery artifacts require further work. An Agent's pass report does not approve a human gate or authorize external publication.
 

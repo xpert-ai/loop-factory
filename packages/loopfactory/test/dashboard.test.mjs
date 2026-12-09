@@ -88,7 +88,7 @@ test('dashboard activation follows catalog capability and only exposes navigatio
   assert(middleware.meta.features.includes(FEATURE))
   assert.deepEqual(manifests[0].clientCommands, [{ key: 'workbench.navigation.open' }])
   assert.equal(manifests[0].actions, undefined)
-  assert.deepEqual(middleware.getToolNames(), ['loopfactory_projects', 'loopfactory_sops', 'loopfactory_runs'])
+  assert.deepEqual(middleware.getToolNames(), ['loopfactory_projects', 'loopfactory_sops', 'loopfactory_runs', 'loopfactory_preflight'])
 })
 test('personal host scope stays personal without inventing an organization', async () => {
   let observed

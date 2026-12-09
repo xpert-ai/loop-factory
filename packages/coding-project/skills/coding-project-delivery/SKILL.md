@@ -1,6 +1,6 @@
 ---
 name: coding-project-delivery
-description: Develop and independently accept a Coding Project inside the cloud Computer, or run its full release Pipeline with human approval, authorized target verification and Git delivery.
+description: Develop and independently accept a Coding Project inside the authorized execution environment, or run its full release Pipeline with human approval, authorized target verification and Git delivery.
 ---
 
 # Coding Project delivery
@@ -23,14 +23,14 @@ ordinary Project task creation and dispatch without starting a delivery Pipeline
 Preflight a new request with `coding_delivery_targets` before planning or reading implementation manuals.
 Use its machine-readable `mode`, `ready` and `blockers`. The Project configuration
 `deliveryMode` defaults to `local`. The user can explicitly request `release`.
-Choose release for explicit delivery outside the Computer, and local for development
+Choose release for explicit delivery outside the execution environment, and local for development
 and testing confined to it. A no-push constraint alone does not change deployment scope.
 If the user requests external deployment but prohibits Git delivery, clarify that scope
 before starting the full release workflow. Do not guess scope from target names or invent a destination.
 
 - `local`: start `coding_delivery_start` with mode `local`. The native
   `coding_project.local@1.0.0` pipeline owns development, deployment inside the existing
-  cloud Computer, real functional tests, separate execution review and accepted artifact
+  authorized execution environment, real functional tests, separate execution review and accepted artifact
   delivery. Empty target/repository lists are normal. No external credential, Git remote,
   human release gate, host-platform installation, remote push or npm publication is needed.
   A local source commit and recoverable source archive or bundle are permitted.
@@ -48,7 +48,7 @@ Retries keep the original mode and destinations, and recheck their current autho
 Preflight checks workflow configuration only. Discovering a Coding runtime is not proof
 that its login, dependencies or development instance work. Delegate those checks and
 bounded recovery to the cloud CLI. `parsed_file_list` lists parsed attachments, not all
-files in the cloud Computer. Do not describe it as a machine filesystem inventory.
+files in the authorized execution environment. Do not describe it as a machine filesystem inventory.
 
 Once started, use the persisted operation mode even if Project defaults later change.
 Do not duplicate the platform scheduler or ask the user for another stage instruction.
@@ -75,7 +75,7 @@ quoted original requirement mentions it. Call `coding_delivery_context` with its
 JSON Schema, work identity, requirement, authorized target and candidate are authoritative.
 Read `cloud-project-delivery` for task delegation and independent execution review.
 Use program-specific environment/development skills; for Xpert plugins, use
-`xpert-plugin-development` and `xpert-platform-local-environment` in the existing Computer.
+`xpert-plugin-development` and `xpert-platform-local-environment` in the authorized execution environment.
 The coordinator reads the delegation/review procedure and stage schema, then assigns
 the task. First call `list_skills`; search the accessible catalog with
 `search_skill_repository` and install missing program-specific skills through
@@ -88,7 +88,7 @@ reviewer. Let them read relevant manuals there; names alone are not paths.
 Assistant coordination skills are not automatically CLI dependencies. For missing
 catalog entries report the concrete missing knowledge, not an invented path. On a technical retry, inspect and reuse existing
 tasks and evidence before creating another task. Do not mistake a Pipeline coordinator
-execution for a Computer task holding the workspace.
+execution for a runtime task holding the workspace.
 The stage context supplies `manifestContextPath`, a Project-relative file containing
 the host-prepared version, phase and exact work identity. It also supplies
 `manifestSchemaPath`, a separate Project file containing the complete JSON Schema.
@@ -114,7 +114,7 @@ registration conflict, not evidence that one supersedes the other.
 
 Development-service operations also belong to the Coding CLI. Follow the current
 `xpert-platform-local-environment` process-mode guide and inspect the checkout's
-supported commands. When `computer-service` is available and serviceLifecycle is
+supported commands. When a service manager is available and serviceLifecycle is
 `coordinator`, register the environment's foreground `supervise` command with that
 manager. Use finite `start/status/logs` commands for dependency order and readiness;
 do not register finite `start` as the persistent process. A detached supervisor is
@@ -172,7 +172,7 @@ branch for local work; export a complete local archive or Git bundle.
 
 After approval, `coding_delivery_materialize` restores the frozen artifacts into the
 Project workspace. For `deployment: current-instance`, the destination is the host Xpert running this
-pipeline, not the inner cloud Computer instance. Use the 1.1.0 pipeline. Its host
+pipeline, not the inner authorized execution environment instance. Use the 1.1.0 pipeline. Its host
 installation node runs after human approval and before your acceptance stage. Do not
 install, rebuild or repack the candidate. Read the saved host receipt using
 `coding_delivery_test_access` with `inspect`. For an MCP plugin, development declares

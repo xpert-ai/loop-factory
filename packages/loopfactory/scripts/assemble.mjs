@@ -4,21 +4,34 @@ import { readFile, writeFile, mkdir, cp, rm, readdir, stat } from 'node:fs/promi
 import { fileURLToPath } from 'node:url'
 import { join, relative, dirname } from 'node:path'
 const root = fileURLToPath(new URL('..', import.meta.url))
+const rootManifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 export const moduleNames = ['coding-runtimes', 'coding-project', 'code-review', 'software-delivery']
 const check = process.argv.includes('--check')
+const bundleManifest = JSON.stringify({ name: rootManifest.name, version: rootManifest.version, skills: './skills' }, null, 2) + '\n'
+if (check) {
+  if (await readFile(join(root, 'plugin.json'), 'utf8') !== bundleManifest) throw Error('Stale plugin bundle manifest')
+} else await writeFile(join(root, 'plugin.json'), bundleManifest)
 const replacements = []
+const formats = new Map()
 const comparisons = []
 const notices = ['# Bundled components', '', 'LoopFactory includes the following components under their existing licenses. See each module LICENSE and the source repository https://github.com/xpert-ai/loop-factory. No upstream component is relicensed.', '']
 if (!check) await rm(join(root, 'modules'), { recursive: true, force: true })
 for (const name of moduleNames) {
   const source = join(root, '..', name), destination = join(root, 'modules', name)
   const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'))
-  replacements.push([manifest.name, join(destination, manifest.main)])
+  formats.set(destination, manifest.type ?? 'commonjs')
+  replacements.push([manifest.name, { import: join(destination, manifest.main),
+    require: join(destination, manifest.main), types: join(destination, manifest.types ?? manifest.main) }])
   for (const [key, value] of Object.entries(manifest.exports ?? {})) {
-    if (key === '.' || typeof value !== 'object' || !value.types) continue
-    replacements.push([manifest.name + key.slice(1), join(destination, value.types)])
+    if (key === '.') continue
+    const entry = typeof value === 'string' ? { import: value, require: value, types: value } : value
+    if (!entry || typeof entry !== 'object') throw Error(`Unsupported module export: ${manifest.name}${key}`)
+    const runtime = entry.import ?? entry.default ?? entry.require
+    if (typeof runtime !== 'string' || /\.d\.(?:ts|mts|cts)$/.test(runtime)) throw Error(`Missing runtime export: ${manifest.name}${key}`)
+    replacements.push([manifest.name + key.slice(1), { import: join(destination, runtime),
+      require: join(destination, entry.require ?? entry.default ?? runtime), types: join(destination, entry.types ?? runtime) }])
   }
-  for (const resource of ['dist', 'assets', 'skills', 'migrations', 'scripts/export-local-review.mjs', 'bin', 'blueprints', 'LICENSE', 'README.md']) {
+  for (const resource of ['dist', 'assets', 'skills', 'scripts/export-local-review.mjs', 'bin', 'blueprints', 'LICENSE', 'README.md']) {
     try {
       const sourceFiles = (await stat(join(source, resource))).isFile() ? [join(source, resource)] : await files(join(source, resource))
       for (const file of sourceFiles) comparisons.push([file, join(destination, relative(source, file))])
@@ -31,7 +44,7 @@ for (const name of moduleNames) {
   } else {
     await mkdir(destination, { recursive: true })
     // Assets are relative to the original module's compiled entry; preserve their paths.
-    for (const path of ['dist', 'assets', 'skills', 'migrations', 'scripts/export-local-review.mjs', 'bin', 'blueprints', 'LICENSE', 'README.md']) {
+    for (const path of ['dist', 'assets', 'skills', 'scripts/export-local-review.mjs', 'bin', 'blueprints', 'LICENSE', 'README.md']) {
       try { await cp(join(source, path), join(destination, path), { recursive: true }) }
       catch (error) { if (error.code !== 'ENOENT') throw error }
     }
@@ -51,7 +64,10 @@ async function files(directory) {
   return result
 }
 function rewrite(source, path) {
-  for (const [name, target] of replacements) {
+  const format = [...formats].find(([directory]) => path.startsWith(directory + '/'))?.[1] ?? 'module'
+  const condition = /\.d\.(?:ts|mts|cts)$/.test(path) ? 'types' : path.endsWith('.cjs') || format === 'commonjs' ? 'require' : 'import'
+  for (const [name, targets] of replacements) {
+    const target = targets[condition]
     let entry = relative(dirname(path), target).split('\\').join('/')
     if (!entry.startsWith('.')) entry = './' + entry
     source = source.replaceAll(`'${name}'`, `'${entry}'`).replaceAll(`"${name}"`, `"${entry}"`)
@@ -59,7 +75,7 @@ function rewrite(source, path) {
   return source
 }
 for (const path of [...await files(join(root, 'dist')), ...await files(join(root, 'modules'))]) {
-  if (!/\.(?:js|ts)$/.test(path)) continue
+  if (!/\.(?:[cm]?js|[cm]?ts)$/.test(path)) continue
   let source = await readFile(path, 'utf8')
   source = rewrite(source, path)
   if (!check) await writeFile(path, source)
@@ -67,7 +83,7 @@ for (const path of [...await files(join(root, 'dist')), ...await files(join(root
 }
 if (check) for (const [source, destination] of comparisons) {
   let expected = await readFile(source)
-  if (/\.(?:js|ts)$/.test(source)) expected = Buffer.from(rewrite(expected.toString('utf8'), destination))
+  if (/\.(?:[cm]?js|[cm]?ts)$/.test(source)) expected = Buffer.from(rewrite(expected.toString('utf8'), destination))
   if (!expected.equals(await readFile(destination))) throw Error(`Stale bundled resource: ${relative(root, destination)}`)
 }
 // Host skill discovery starts at the installed plugin root.

@@ -13,6 +13,8 @@
 
 构建将四个 private 模块的编译结果、Views、Skills、资源及原始许可证复制到本包 `modules/`。Nest 装饰器元数据保留，SDK、Contracts、TypeORM 由宿主提供；Provider 在根模块完整声明以接受宿主归属和冲突预检。公开扩展入口为 `@xpert-ai/plugin-loopfactory/contracts` 与 `/extensions`。
 
-当前是源码预览，仍需要配对 SDK；尚未发布到 npm，也未将这次整合部署到已有验收环境。参见[开发与使用说明](https://github.com/xpert-ai/loop-factory#develop)和[发布指南](https://github.com/xpert-ai/loop-factory/blob/main/docs/development/releasing.md)。
+原生应用初始化会发布只读入口及 14 个独立场景助手。项目 SOP 看板提供绑定、角色和账号来源的只读配置检查；实际执行条件须另行验证。
+
+当前是源码预览，仍需要配对 SDK；已在本地配对环境安装和运行，尚未发布到 npm。参见[开发与使用说明](https://github.com/xpert-ai/loop-factory#develop)和[发布指南](https://github.com/xpert-ai/loop-factory/blob/main/docs/development/releasing.md)。
 
 组合包包含 MIT 和 AGPL-3.0 组件，各组件沿用原许可证，见 `THIRD-PARTY-NOTICES.md`、`licenses/` 和各模块的 `LICENSE`。

@@ -22,6 +22,12 @@ for (const pkg of packages.filter(pkg => !process.argv[3] || pkg.name === proces
   const directory = join(output, pkg.name.split('/').at(-1)); await mkdir(directory)
   run('tar', ['-xzf', archive, '-C', directory, '--strip-components=1'], output)
   const path = join(directory, 'package.json'), original = await readFile(path, 'utf8'), manifest = JSON.parse(original)
+  const bundle = JSON.parse(await readFile(join(directory, 'plugin.json'), 'utf8'))
+  assert.equal(bundle.name, manifest.name)
+  assert.equal(bundle.version, manifest.version)
+  assert.equal(bundle.skills, './skills')
+  for (const skill of ['coding-project-delivery', 'cloud-project-delivery'])
+    assert((await readFile(join(directory, bundle.skills, skill, 'SKILL.md'), 'utf8')).length > 0)
   // The host deliberately excludes dev and peer requirements from npm resolution.
   const runtime = Object.fromEntries(Object.entries(manifest).filter(([key]) => ['name', 'version', 'type', 'main', 'module', 'exports', 'bin', 'dependencies', 'optionalDependencies', 'overrides', 'engines', 'os', 'cpu'].includes(key)))
   await writeFile(path, JSON.stringify(runtime))

@@ -149,3 +149,26 @@ test('terminated invalid handoffs fail with evidence, while infrastructure error
   sandbox.readFile = async () => { throw Object.assign(Error('I/O temporarily unavailable'), { code: 'EIO' }) }
   await assert.rejects(f.provider.inspect(handleFor(f.receipt), f.context), /I\/O temporarily unavailable/)
 })
+
+test('unknown cancellation accepts only successful original-account quiescence and release', async () => {
+ const f=fixture(),handle=handleFor(f.receipt);handle.metadata.account={version:1,agent:'codex'}
+ f.state({state:'unknown'})
+ for(const result of ['denied',false,true]) {
+  f.provider.accounts.cancelQuiescent=async()=>{if(result==='denied')throw Error('original attachment unavailable');return result}
+  const outcome=await f.provider.cancel(handle,f.context)
+  assert.equal(outcome.status,result===true?'cancelled':'unknown')
+ }
+ assert(!f.calls.includes('start'))
+})
+
+test('definitive rejection and sealed cancellation settle without fabricated CLI exit or handoff files', async()=>{
+ const f=fixture(),handle=handleFor(f.receipt);handle.metadata.account={version:1,agent:'codex'}
+ f.state({state:'not_started',reason:'startup_rejected'})
+ const rejected=await f.provider.inspect(handle,f.context)
+ assert.equal(rejected.status,'failed');assert.match(rejected.error,/rejected before launch/)
+ assert.equal(rejected.controlEvidence.outcome,'failed')
+ f.state({state:'not_started',reason:'cancelled'})
+ assert.equal((await f.provider.inspect(handle,f.context)).status,'cancelled')
+ assert.equal((await f.provider.cancel(handle,f.context)).status,'cancelled')
+ assert(!f.calls.includes('start'));assert.equal(f.files.size,0)
+})

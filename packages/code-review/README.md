@@ -123,9 +123,9 @@ A PR trial verifies review execution, not webhook delivery or automatic triggeri
 
 Repository binding conflicts disclose a separate, read-only ownership summary after the platform's Assistant edit check and live GitHub write/admin and App installation checks pass. Within a tenant it includes the organization, original configurer, current maintainer, first configuration time and automation status. The bound Assistant is shown only after its own live access check. Other-tenant conflicts disclose only the verified repository name and guidance to contact a platform administrator. This does not grant access to rules, private review history, rebinding or migration across organizations.
 
-For upgrades, run `migrations/20261105-repository-conflict-labels.sql` against the host database to fill missing organization/actor display names in existing plugin audit snapshots. It is replayable, preserves recorded names and does not change bindings or execution revisions. New configuration audits capture the organization name automatically. Names are recorded labels, not a live directory; legacy records without audit evidence or deleted identities display their identifier with “Name not recorded” so an administrator can reconcile them. No cross-tenant identifiers or labels are returned.
+New configuration audits capture organization and actor names from trusted host context. Names are recorded labels, not a live directory; missing audit evidence or deleted identities display their identifier with ‘Name not recorded’. No host-directory backfill or cross-tenant disclosure is performed.
 
-After building, `node scripts/repository-conflict-acceptance.mjs` exercises the built iframe and bridge with synthetic organization, Assistant, tenant, legacy and denied-access conflicts, successful retry and context changes. Set `XPERT_TEST_CHROMIUM` to an installed Chromium executable when needed; `PREVIEW_LOCALE=en PREVIEW_THEME=dark` covers the English dark theme, and `XPERT_TEST_SCREENSHOTS` optionally saves screenshots. These fixtures do not call GitHub or replace deployment acceptance.
+After building, `node scripts/repository-conflict-acceptance.mjs` exercises the built iframe and bridge with synthetic organization, Assistant, tenant, missing-label and denied-access conflicts, successful retry and context changes. Set `XPERT_TEST_CHROMIUM` to an installed Chromium executable when needed; `PREVIEW_LOCALE=en PREVIEW_THEME=dark` covers the English dark theme, and `XPERT_TEST_SCREENSHOTS` optionally saves screenshots. These fixtures do not call GitHub or replace deployment acceptance.
 
 See [Automatic PR review](docs/automation.mdx) for publication behavior, queue requirements and failure recovery.
 
@@ -145,23 +145,15 @@ constraints for other Connectors, including API key methods. An active or pendin
 shared connection with different credentials must be resolved explicitly in the
 workspace Connector settings.
 
-## Upgrade from inline GitHub App configuration
+## New installation and repository binding
 
-1. Upgrade the platform (host configuration-read capability, system integration schema and host connection dialog), then GitHub Connector and Code Review. The new reference mode requires these host capabilities; upgrading only the plugins is insufficient.
-2. Before starting the upgraded plugin against an existing database, apply [`20261021-github-system-integration.sql`](migrations/20261021-github-system-integration.sql), or let the host synchronize the two nullable repository columns. The migration is idempotent and does not backfill an identity.
-3. Copy the legacy App values into the intended GitHub system integration, including the OAuth credentials for that **same App**. Select it in Code Review configuration. Saving the selection removes the legacy `githubApp` copy. Legacy configuration remains supported only until a reference is selected; an invalid reference never falls back to it.
-4. Reauthorize the shared Connector if prompted. The connector records the integration and OAuth Client ID from the actual authorization. Changing the integration's Client ID invalidates that proof even if its integration ID stays the same.
-5. Open each existing repository's rules and save with automation enabled to revalidate its installation and pin the integration and App ID. Pending runs from the previous policy revision are cancelled; trial/retry creates a run using the current binding. Changing App identity requires revalidation; switching to a different installation requires an explicit ownership migration.
-6. Redeliver a GitHub event and inspect the review inbox. The webhook endpoint and one-owner-per-installation/repository rule remain unchanged. Rotate webhook secrets in GitHub and System Integration together; events signed with the previous secret are rejected.
+Install the single LoopFactory plugin on a compatible host. The host initializes the registered entities; the Code Review module does not ship historical SQL upgrades or copy inline GitHub credentials. Pipeline evidence and delivery tables declare their scoped foreign keys, uniqueness and delivery-state checks in entity metadata. Every new repository policy uses the bound Assistant identity.
 
-For rollback, pause automatic reviews first, retain the additive database columns, and restore a compatible plugin configuration and Connector authorization. No automated migration or rollback copies secrets between tenants.
+Select a GitHub system integration and connect the workspace Connector for that same App. Creating a repository policy validates the installation and pins the integration and App ID. An App change requires explicit revalidation. Rebinding to a different Assistant pauses automation and preserves historical result visibility. Pending work from an earlier policy revision cannot publish under a new binding.
 
 ## Build and test
 
-Code Review requires published `@xpert-ai/contracts` and `@xpert-ai/plugin-sdk`
-3.26.1 or newer for the Project Pipeline API, host configuration reads and pinned integration connect contracts. Deploy the matching platform and GitHub Connector for reference mode. Development dependencies are pinned
-to 3.26.1 in the workspace lockfile. No adjacent platform checkout or local SDK
-link is required.
+Code Review is a private module of `@xpert-ai/plugin-loopfactory`. Build and test from the repository root with the pinned pnpm toolchain. The current source preview uses the paired host SDK archive; a public SDK version is not yet verified. See [release prerequisites](../../docs/development/releasing.md) before deployment or publication.
 
 From the repository's `xpertai/` directory:
 
@@ -193,8 +185,7 @@ The host binds it to the plugin installation scope, checks declared integration 
 and resolves system configuration in the Default tenant. Code Review supplies only the
 Integration ID and does not require configuration-tenant metadata in `PluginContext`.
 Upgrade the host before this plugin. If the capability is unavailable, configuration
-references fail closed; they never fall back to the legacy `read(id)` lookup. Legacy
-inline App configuration remains supported during migration.
+references fail closed; configuration must use the scoped host reader and an explicit integration reference. Inline App credentials are not supported.
 
 ## Repository pipeline routing
 
@@ -202,11 +193,11 @@ Repository rules explicitly select **Current Assistant** or **Project pipeline**
 
 For Assistant automation, configure authorized repositories and event filters in Code Review, then enable **GitHub events · Code review** in the Assistant's Automation tab. This subscription runs on the server independently of Bosi. It supports PR opened/reopened/ready/synchronize and failed or timed-out `workflow_run.completed` events. Workflow diagnosis additionally requires **Actions: Read** and the **Workflow run** event subscription on the GitHub App. No GitHub publication or code execution is performed by diagnosis tools.
 
-Apply `migrations/20261102-assistant-events.sql` after the existing migrations when schema synchronization is externally managed. It adds subscription/diagnosis records and request idempotency, preserves old pipeline policies, and does not change sharing or subscribe existing Assistants. See [setup, templates and migration](docs/automation.mdx).
+Subscription, diagnosis and idempotency records are registered in the current plugin entity metadata. New installation does not subscribe Assistants automatically. See [setup, templates and persistence](docs/automation.mdx).
 
 The new trigger status projection requires the matching host SDK/server change (`IWorkflowTriggerStrategy.assistantStatus` and trusted validation/publication scope). Development uses the exact host build as described below; publishing requires a released SDK containing those contracts. The existing registry range alone does not prove compatibility with these new host features.
 
-With a disposable `xpert_pipeline_test_*` PostgreSQL database, run `scripts/assistant-events-acceptance.mjs` in addition to the pipeline acceptance. It exercises signed ingestion, duplicate deliveries, private ownership, task finalizers, ambiguous dispatch recovery, workflow attempts, pause/revocation, PR-link idempotency and additive migration. GitHub and model transports are fixtures; real public ingress and provider permissions require separate deployment verification.
+With a disposable `xpert_pipeline_test_*` PostgreSQL database, run `scripts/assistant-events-acceptance.mjs` in addition to the pipeline acceptance. It exercises signed ingestion, duplicate deliveries, private ownership, task finalizers, ambiguous dispatch recovery, workflow attempts, pause/revocation, PR-link idempotency and fresh schema initialization. GitHub and model transports are fixtures; real public ingress and provider permissions require separate deployment verification.
 
 
 ### Personal App installation / 个人安装

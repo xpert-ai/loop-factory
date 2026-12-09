@@ -19,7 +19,7 @@
     "changeset": "changeset",
     "test:release": "node --test tools/release.test.mjs tools/versioning.test.mjs tools/ci-sdk.test.mjs",
     "release:version": "changeset version && corepack pnpm install --lockfile-only",
-    "release:publish": "corepack pnpm test:release && corepack pnpm test && corepack pnpm -r --workspace-concurrency=1 run typecheck && corepack pnpm verify && corepack pnpm pack:plugins && node tools/publish.mjs"
+    "release:publish": "corepack pnpm test:release && corepack pnpm test && corepack pnpm -r --workspace-concurrency=1 run typecheck && corepack pnpm verify && corepack pnpm pack:plugins && corepack pnpm test:archive packages/loopfactory && node tools/publish.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "2.31.1",

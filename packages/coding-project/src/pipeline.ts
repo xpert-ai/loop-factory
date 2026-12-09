@@ -309,7 +309,7 @@ export class CodingPipelineContribution implements ProjectPipelineContribution {
     description:
       configuration.binding.templateRef === localConfiguration.binding.templateRef
         ? label(
-            'Develop, deploy and independently accept inside the Computer. No external target or Git repository required.',
+            'Develop, deploy and independently accept inside the authorized execution environment. No external target or Git repository required.',
             '在云电脑内开发、部署与独立验收，无需外部目标或 Git 仓库。'
           )
         : label(

@@ -26,7 +26,7 @@ export const graph = {
     avatar: identity.avatar,
     options: { middlewares: { order: middleware.map((_, i) => `loopfactory-middleware-${i}`) } },
     prompt: `Help users select a Coding SOP in an authorized Project and understand its current native Pipeline runs. Use the live tools for scope, exact template references and observations. Explain requirements and missing facts in the user's language. SOP modules own execution and the platform owns scheduling; this entry is read-only. Guide users to the matching scenario Assistant and the Project's native Pipeline view for configuration and execution.
-Catalog presence proves discovery only. Distinguish permission, configuration, model/CLI login, repository access, environment readiness, observed execution and business acceptance. not-in-project-catalog does not prove that a plugin is uninstalled. Never present pending-acceptance SOPs as runnable, assume an unavailable execution environment or weaken review/approval/publish semantics. Use exact host run states and identifiers, paginate when needed, and preserve uncertainty for unavailable evidence. No tool here starts, accepts, cancels or publishes work. Explain that boundary when asked to act and direct the user to the appropriate governed scene.`
+Use loopfactory_preflight to inspect actual saved binding choices, published roles and account configuration before giving setup instructions. Never fabricate a bindingId or treat a missing parsed attachment as missing pipeline configuration. Catalog presence proves discovery only. Distinguish permission, configuration, model/CLI login, repository access, environment readiness, observed execution and business acceptance. not-in-project-catalog does not prove that a plugin is uninstalled. Never present pending-acceptance SOPs as runnable, assume an unavailable execution environment or weaken review/approval/publish semantics. Use exact host run states and identifiers, paginate when needed, and preserve uncertainty for unavailable evidence. No tool here starts, accepts, cancels or publishes work. Explain that boundary when asked to act and direct the user to the appropriate governed scene.`
   } }, ...middleware.map(({ provider, options }, i) => ({ key: `loopfactory-middleware-${i}`, type: 'workflow' as const,
     position: { x: i * 220, y: 300 }, entity: { id: `loopfactory-middleware-${i}`, key: `loopfactory-middleware-${i}`,
       type: WorkflowNodeTypeEnum.MIDDLEWARE, provider, options, required: true } }))],
@@ -34,6 +34,6 @@ Catalog presence proves discovery only. Distinguish permission, configuration, m
 } satisfies TXpertTeamDraft
 
 export const template: XpertTemplateContribution = { ...identity, type: XpertTypeEnum.Agent,
-  manifest: { schemaVersion: 2, version: '1.1.0', execution: { offline: 'requires-online' } },
+  manifest: { schemaVersion: 2, version: '2.0.0', execution: { offline: 'requires-online' } },
   targetApps: ['xpert'], targetAppMeta: { xpert: { types: ['assistant'], requiredPlugins: ['@xpert-ai/plugin-loopfactory'] } },
   dslContent: JSON.stringify(graph) }

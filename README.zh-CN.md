@@ -10,7 +10,7 @@
 
 本仓库只发布一个完整插件 **`@xpert-ai/plugin-loopfactory`**，内含共享工作台、Coding Agent 执行器和账号，以及 **Coding Project、Code Review、Software Delivery** 三个 SOP 模块。Xpert Platform 提供身份认证、项目权限、文件、Agent Invocation 和流程编排引擎。
 
-**当前为开发预览。** Codex + NsJail 的本地软件包流程已在配对开发宿主完成成功交付与返工验证；完整异常场景仍在验收，目录中保持 `pending-acceptance` 状态。统一插件尚未发布，当前使用源码构建；内部模块均为 private，不单独安装或发布。详见[宿主要求与当前边界](#宿主要求与当前边界)。
+**当前为开发预览。** Codex + NsJail 的本地软件包流程已在配对开发宿主完成成功交付与返工验证；完整异常场景仍在验收，目录可见不等于实际执行条件已经验证。统一插件尚未发布，当前使用源码构建；内部模块均为 private，不单独安装或发布。详见[宿主要求与当前边界](#宿主要求与当前边界)。
 
 ## 可以做什么
 
@@ -37,8 +37,8 @@ LoopFactory 借鉴 LoopForge 的角色与 SOP 组织方式，应用层建立在 
 1. **准备兼容的 Xpert 宿主。** 宿主需要支持 Project Pipeline、Agent Runtime Provider、按授权范围使用的沙箱进程、进程私有文件和后台账号操作。按[本地开发](#本地开发)准备配对 SDK，构建 [Codex 沙箱镜像](packages/coding-runtimes/images/nsjail-codex/README.md)，并从沙箱内部验证模型与登录服务的网络连接。
 2. **构建并安装一个插件**：`@xpert-ai/plugin-loopfactory`。统一安装会注册工作台、账号、Runtime、三个 SOP 的工具、Views、项目类型与角色模板；使用宿主的系统插件安装流程。
 3. **配置模型与 Coding 账号。** 使用可用模型初始化 LoopFactory 助手。在服务端受保护的环境中配置并持久保存 `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY`，值为 Base64 编码的 32 字节密钥。在 **Coding Agent 账号** View 新增账号，完成 Codex 设备登录或填写 API Key，再将就绪账号设为默认。详见[执行器指南](packages/coding-runtimes/README.md)。
-4. **创建 Coding Project，发布角色助手。** [软件包套件](packages/coding-project/docs/package-local.suite.json)定义入口、开发、验证和交付助手；[审查套件](packages/code-review/docs/loopfactory-review.suite.json)提供正确性、安全与问题复核角色。为所需助手选择可用模型并发布。
-5. **配置项目流水线。** 将 `loopfactory.package-local@1.0.0` 绑定到六个不同的执行助手：开发、验证、正确性审查、安全审查、问题复核、交付。入口助手负责发起和查询 Case。[SOP 说明](docs/product-design/processes/package-local.md)提供绑定与文件契约细节。
+4. **初始化角色套件并创建 Coding Project。** 原生应用初始化流程使用所选模型发布只读入口及 14 个独立场景助手。参见[首次使用与配置检查](docs/implementation/unified-first-use.md)。
+5. **配置项目流水线。** 将 `loopfactory.package-local@1.0.0` 绑定到六个不同的执行助手：开发、验证、正确性审查、安全审查、问题复核、交付。先在 SOP 工作台执行“检查配置”，核实真实绑定、已发布角色和账号来源。场景入口助手负责发起和查询 Case。[SOP 说明](docs/product-design/processes/package-local.md)提供绑定与文件契约细节。
 6. **在该项目的本地包入口助手中提交需求**，然后查看原生 Pipeline 进度。在项目文件中检查独立报告和交付包。若流程要求返工，显式提交完整的修订需求，进入新的轮次。
 
 示例需求：
@@ -55,7 +55,7 @@ LoopFactory 借鉴 LoopForge 的角色与 SOP 组织方式，应用层建立在 
 | --- | --- | --- |
 | [loopfactory](packages/loopfactory) | SOP 目录、统一入口助手、运行看板 | `@xpert-ai/plugin-loopfactory` |
 | [coding-runtimes](packages/coding-runtimes) | Codex Runtime Provider、账号存储与管理 View、扩展契约 | `@loopfactory/runtimes (private)` |
-| [coding-project](packages/coding-project) | Coding Project 类型、本地软件包 SOP、文件协调助手及Computer 交付场景 | `@loopfactory/coding-project (private)` |
+| [coding-project](packages/coding-project) | Coding Project 类型、本地软件包 SOP、文件协调助手及受控交付场景 | `@loopfactory/coding-project (private)` |
 | [code-review](packages/code-review) | 本地/GitHub 审查、独立审查角色、问题与审查工作台 | `@loopfactory/code-review (private)` |
 | [software-delivery](packages/software-delivery) | 仓库交付、审批、CI 与发布证据流程 | `@loopfactory/software-delivery (private)` |
 | [shadcn-ui](packages/shadcn-ui) | 共享 UI、主题与多语言组件 | 内部包 |
@@ -117,7 +117,7 @@ corepack pnpm test:archive /absolute/path/to/compatible-xpert
 - **当前执行路径**：通过 `loopfactory-codex` Runtime Provider 在 NsJail 中运行 Codex。Claude Code 及其他外部执行环境、认证适配器是后续扩展方向，尚未包含实现。
 - **需要配对宿主**：通用执行器、沙箱与恢复能力必须就绪，安装插件或升级 SDK 不会自动升级服务端。参见[宿主能力与改造记录](docs/plans/platform-change-review.md)。
 - **预览 SOP**：本地软件包已跑通成功和返工路径，剩余异常场景见[验收记录](docs/implementation/acceptance.md)；新的文件交接“需求到 PR”SOP 仍在规划中。目录可见不等于可以运行。
-- **执行环境前提**：基于 Computer 的 Coding Project 和 Software Delivery 流程需要兼容的 Computer 能力及相关集成。这些流程与 NsJail 本地软件包路径不同，LoopFactory 核心不依赖这些外部产品。
+- **执行环境前提**：默认模板使用已授权 Runtime Binding 和公开能力。Coding Project 的正式评审/接受、Software Delivery 的 CI/发布要求继续保留，这些场景的完整 NsJail 路径仍需独立验收；核心不以具体外部执行产品为前置。
 - **模型与 CLI 分别连接**：角色助手需要可用的平台模型，Codex 需要独立有效账号。登录其中一方不会配置另一方；账号复用遵守现有用户与组织范围。
 - **有界产物**：本地软件包候选单文件上限 24 MiB、总量上限 64 MiB，更大产物需要后续支持。Agent 的通过报告不会批准人工节点，也不授予对外发布权限。
 

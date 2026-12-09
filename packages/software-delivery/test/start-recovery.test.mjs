@@ -52,13 +52,13 @@ function fixture() {
     assert.equal(token, ProjectPipelineCommandsRuntimeCapability)
     return commands
   } }, destinations)
-  return { c, coordinator, key, state, store, records, runs, definitions, target, access, destinations }
+  return { c, coordinator, key, state, store, commands, records, runs, definitions, target, access, destinations }
 }
 
 test('a released definition keeps its digest; changing labels requires a new version', async () => {
   const published = JSON.parse(await readFile(new URL('./fixtures/pipeline-definition-digests.json', import.meta.url)))
   const current = configuration()
-  assert.equal(definitionVersion, '1.0.0')
+  assert.equal(definitionVersion, '1.1.0')
   assert.equal(current.binding.templateRef, current.template.key + '@' + definitionVersion)
   assert.equal(digest(current.template), published[definitionVersion], 'Publish a new definition version when its content changes')
   assert.equal(digest(configuration(randomUUID(), randomUUID(), randomUUID()).template), published[definitionVersion])
@@ -92,7 +92,7 @@ test('definition conflict returns its code and saved identity; recovery retains 
   assert.ok(!Object.hasOwn(f.state.startRequests[0], 'objectKey'))
   assert.equal(f.records.get(f.key).brief, 'Original full requirement')
   assert.equal(f.definitions.get('0.1.0'), 'original-definition')
-  assert.ok(f.definitions.has('1.0.0'))
+  assert.ok(f.definitions.has(definitionVersion))
 })
 
 test('recovery revalidates requester, coordinator, scope, roles and target before using the original key', async () => {
@@ -135,7 +135,11 @@ test('the sole intake tool requires a business ID and recovers across different 
   const schema = descriptor.tools.find(t => t.options.name === 'delivery_start').options.inputSchema
   assert.equal(schema.safeParse({ requirement: 'New requirement without business identity' }).success, false)
   assert.equal(schema.safeParse({ requestId: f.key }).success, true)
-  const context = () => ({ projectId: f.c.projectId, ...f.c.actor, principal: { id: f.c.actor.userId }, xpertId: f.coordinator, executionId: randomUUID() })
+  const context = () => ({ projectId: f.c.projectId, ...f.c.actor, principal: { id: f.c.actor.userId }, xpertId: f.coordinator, executionId: randomUUID(),
+    capabilities: { get(token) { assert.equal(token, ProjectPipelineCommandsRuntimeCapability); return f.commands } } })
+  await assert.rejects(tools.start({ requestId: f.key, requirement: 'Retain this exact business requirement' },
+    { ...context(), capabilities: undefined }), /delivery_pipeline_runtime_unavailable/)
+  assert.equal(f.records.size, 0)
   f.state.failConfigure = true
   const failed = await tools.start({ requestId: f.key, requirement: 'Retain this exact business requirement' }, context())
   f.state.failConfigure = false
