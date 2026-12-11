@@ -1,0 +1,21 @@
+a5500f925fc7d6ab192ad69536bce2abd9f6325e 2026-11-16T16:18:44+08:00 perf(spaces): paginate library and improve sidebar navigation
+92b05a6419706a6e0a85b97cf64f44a017ec11e1 2026-11-13T13:35:31+08:00 Merge main into develop and reconcile Live Dashboard changes
+dcb272a581b3cc255803085bbf07d93f63328d71 2026-11-12T12:52:53+08:00 Fix Live Dashboard saving, status and sharing
+9a678350c35629186e6603c2450337a23067ac3a 2026-11-08T21:21:20+08:00 feat(live-dashboard): connect resource directory views
+fbd270821a94fc27d40a54efba644511bc4caebd 2026-11-05T09:08:49+08:00 feat(live-dashboard): add source inspection and portable archives
+4ff06b7f3fd95f9889f62b2ba2e7905e233ad9f0 2026-10-27T04:36:46Z chore(release): version xpertai packages
+2996bac9a6359ca9b11c5d280dc7f2afdcda7780 2026-10-27T12:03:43+08:00 Merge main and align content plugins with published SDK 3.28.0
+8117ba652eb1a41bb68019af9617a809cd8fd050 2026-10-26T15:06:02+08:00 feat(spaces): integrate extensible content types and project workbooks
+dffd31f472b3b2fa9f1d302e31c65da42d6a3bc9 2026-10-25T03:06:57Z chore(release): version xpertai packages
+90bd390fa3cfca84b68bc0ef575b613df18858c5 2026-10-24T23:02:52+08:00 feat(plugins): add project spaces and collaborative content editors
+3b5eaabd8ca894ba787e541a4a85454ce607a253 2026-09-06T17:23:08+08:00 app: material identity governance
+abda60754fc7039c99aa834fb61059d2668bf622 2026-08-22T23:55:36+08:00 plugin: valve ontology
+fec6813847c7c7445dff452fc6671ca7e01548be 2026-08-11T23:29:35+08:00 story: updates
+50c4db347d8e78783bcf828c2bbd68fbf77d3032 2026-07-13T11:33:08+08:00 fix: presentation studio inline bundle react19
+5d89d5566ff2531f4b0da2a043fb324e0c648819 2026-07-12T23:17:25+08:00 Updates
+b4a453010443d4177c8f6cf5904ffb97e3a48d3d 2026-07-11T14:28:31+08:00 feat: shadcn ui components
+9a070a5401efd8965de699c114539635bd34dd9a 2026-07-01T17:29:45+08:00 plugin: wechat managed queue
+25cd1129392564ae97f18a9c54a8563eba01c69a 2026-06-19T00:35:31+08:00 plugin: excalidraw tools
+a7107b948920e9859ce23117d2f5a715247defd8 2026-06-17T21:35:18+08:00 crm
+392ce0d41e882c925e37b472010886d6033af450 2026-06-15T19:57:10+08:00 fix private of shadcn
+086836d965419866b0d787fb9f108f4255dc7cf9 2026-06-15T19:33:48+08:00 feat: wechat

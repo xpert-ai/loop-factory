@@ -1,5 +1,7 @@
 # LoopFactory
 
+> 功能文档: [中文](docs/features/zh-CN/index.md) · [English](docs/features/en/index.md) · [剩余计划](docs/plans/2026-12-09-remaining-work.md).
+
 **基于 Xpert 的开源 Coding SOP：让 Coding Agent 实现需求，通过独立验证与代码审查，交付可检查的软件。**
 
 [English](README.md) · [快速开始](#运行第一条流水线) · [工作原理](#工作原理) · [本地开发](#本地开发) · [品牌资源](assets/branding/README.md)
@@ -17,7 +19,7 @@
 - **交付本地软件包**：提出范围明确的需求，委派 Codex 实现，独立验证固定软件包、审查源码，导出原始包与证据。
 - **编排代码审查**：对不可变的本地 Git 快照或 GitHub PR，分别进行正确性、安全审查和问题复核；通过审查工作台查看发现并控制外部提交。
 - **管理项目交付**：使用 Software Delivery 和 Coding Project SOP，连接已配置的仓库、CI、审批与交付目标。这些场景需要额外的集成和执行环境。
-- **统一查看运行情况**：浏览有权访问的项目和 SOP，查看原生运行记录，进入对应项目流水线。目录为只读入口，实际任务由场景助手发起。
+- **统一查看运行情况**：浏览有权访问的项目和 SOP，查看原生运行记录，进入对应项目流水线。目录工具保持只读；总 Assistant 可以编写 SOP 文件，通过平台工具发布、配置和启动获准流水线。
 - **复用 Coding Agent 账号**：在专用 View 中新增具名 Codex 账号、登录并设为默认。同一租户、组织和用户范围内的新调用复用默认账号，运行中的任务保留原账号。
 
 ## 为什么基于 Xpert
@@ -37,7 +39,7 @@ LoopFactory 借鉴 LoopForge 的角色与 SOP 组织方式，应用层建立在 
 1. **准备兼容的 Xpert 宿主。** 宿主需要支持 Project Pipeline、Agent Runtime Provider、按授权范围使用的沙箱进程、进程私有文件和后台账号操作。按[本地开发](#本地开发)准备配对 SDK，构建 [Codex 沙箱镜像](packages/coding-runtimes/images/nsjail-codex/README.md)，并从沙箱内部验证模型与登录服务的网络连接。
 2. **构建并安装一个插件**：`@xpert-ai/plugin-loopfactory`。统一安装会注册工作台、账号、Runtime、三个 SOP 的工具、Views、项目类型与角色模板；使用宿主的系统插件安装流程。
 3. **配置模型与 Coding 账号。** 使用可用模型初始化 LoopFactory 助手。在服务端受保护的环境中配置并持久保存 `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY`，值为 Base64 编码的 32 字节密钥。在 **Coding Agent 账号** View 新增账号，完成 Codex 设备登录或填写 API Key，再将就绪账号设为默认。详见[执行器指南](packages/coding-runtimes/README.md)。
-4. **初始化角色套件并创建 Coding Project。** 原生应用初始化流程使用所选模型发布只读入口及 14 个独立场景助手。参见[首次使用与配置检查](docs/implementation/unified-first-use.md)。
+4. **初始化角色套件并创建 Coding Project。** 原生应用初始化流程使用所选模型发布总协调入口及 14 个独立场景助手。参见[首次使用与配置检查](docs/implementation/unified-first-use.md)。
 5. **配置项目流水线。** 将 `loopfactory.package-local@1.0.0` 绑定到六个不同的执行助手：开发、验证、正确性审查、安全审查、问题复核、交付。先在 SOP 工作台执行“检查配置”，核实真实绑定、已发布角色和账号来源。场景入口助手负责发起和查询 Case。[SOP 说明](docs/product-design/processes/package-local.md)提供绑定与文件契约细节。
 6. **在该项目的本地包入口助手中提交需求**，然后查看原生 Pipeline 进度。在项目文件中检查独立报告和交付包。若流程要求返工，显式提交完整的修订需求，进入新的轮次。
 

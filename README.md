@@ -1,5 +1,7 @@
 # LoopFactory
 
+> Feature documentation: [中文](docs/features/zh-CN/index.md) · [English](docs/features/en/index.md) · [Remaining work](docs/plans/2026-12-09-remaining-work-en.md).
+
 **Open-source Coding SOPs for Xpert: turn requirements into software with Coding Agents, independent verification and code review.**
 
 [简体中文](README.zh-CN.md) · [Quick start](#try-your-first-pipeline) · [Architecture](#how-it-works) · [Development](#develop) · [Brand assets](assets/branding/README.md)
@@ -17,7 +19,7 @@ This repository publishes **one complete Xpert plugin, `@xpert-ai/plugin-loopfac
 - **Local software packages:** start from a bounded requirement, delegate to Codex, verify the fixed package independently, review its source and export the original package with evidence.
 - **Code review workflows:** review immutable local Git snapshots or GitHub pull requests with correctness, security and findings-verification roles. Use the review workbench to inspect findings and control external submission.
 - **Project-level delivery:** use the Software Delivery and Coding Project SOPs for configured repositories, CI, approval and delivery targets. These scenarios have additional integration and execution prerequisites.
-- **A shared operations workbench:** browse authorized projects and SOPs, inspect native runs, then open the relevant project's pipeline. The directory is read-only; scenario Assistants initiate work.
+- **A shared operations workbench:** browse authorized projects and SOPs, inspect native runs, then open the relevant project's pipeline. The catalog remains read-only; the coordinating Assistant can author SOP files and use platform tools to publish, configure and start authorized pipelines.
 - **Reusable Coding Agent accounts:** add named Codex accounts, log in from a dedicated View and select a default. New invocations reuse it within the same tenant, organization and user scope; running work keeps its original account.
 
 ## Why LoopFactory on Xpert
@@ -37,7 +39,7 @@ Start with **local package delivery** to exercise the complete Coding loop witho
 1. **Prepare a compatible Xpert host.** It must support Project Pipeline, Agent Runtime Providers, scoped sandbox processes, process-private files and background account operations. Use the paired SDK described in [development](#develop). Prepare the [Codex sandbox image](packages/coding-runtimes/images/nsjail-codex/README.md) and verify access to model and login services from inside the jail.
 2. **Build and install one plugin:** `@xpert-ai/plugin-loopfactory`. It registers the workbench, accounts, Runtime Provider, SOP tools, Views, Project types and role templates through the host system-plugin installation flow.
 3. **Configure models and a Coding account.** Initialize the LoopFactory Assistant with an available model. Configure `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY` as a protected, persistent Base64-encoded 32-byte server key. In **Coding Agent accounts**, add an account, complete Codex device login or enter an API key, and select a ready account as the default. See the [runtime guide](packages/coding-runtimes/README.md).
-4. **Initialize the role suite and create a Coding Project.** The native application initializer publishes the read-only entry and 14 independent scenario Assistants with the selected model. See [first-use setup](docs/implementation/unified-first-use.md).
+4. **Initialize the role suite and create a Coding Project.** The native application initializer publishes the coordinating entry and 14 independent scenario Assistants with the selected model. See [first-use setup](docs/implementation/unified-first-use.md).
 5. **Configure the Project pipeline.** Bind `loopfactory.package-local@1.0.0` to six distinct execution Assistants: developer, verifier, correctness reviewer, security reviewer, findings verifier and delivery. Use **Check configuration** in the SOP workbench to inspect the actual binding, published roles and account sources. The scenario entry Assistant starts and observes the case. The [SOP reference](docs/product-design/processes/package-local.md) explains the binding and file contract.
 6. **Start from the local-package entry Assistant in that Project**, then follow the native Pipeline view. Inspect the independent reports and exported package in Project files. If the pipeline requests rework, submit an explicit revised requirement to start a new round.
 

@@ -1,0 +1,60 @@
+f32a001baa61deefbaf144314438fb03f182a020 2026-12-06T03:16:53-08:00 fix(code-review): use pipeline context input
+a1305435ace77b25d2c097368be78a68d584fa47 2026-11-23T02:49:50Z chore(release): version xpertai packages
+4d7bc9516aa28c4498777ac2dd4f699506486654 2026-11-23T10:36:18+08:00 Merge origin/main into develop
+ac070967460ce4917503c715b967798e7da4b4bd 2026-11-23T10:28:46+08:00 build(event-inbox): replace SDK snapshots with published 3.38.0 packages
+0da7ea080a5686074f5f13aad2f889350ebb1631 2026-11-21T18:16:17+08:00 fix(event-inbox): align decision snapshots and Lark timeout recovery
+61949bdbe104938ac93b2af711a928b7cebab7dd 2026-11-17T00:09:22+08:00 feat(plugins): publish procurement and review outputs and deliver Feishu notifications
+bd7c39a5f235d1f4844ba04a4f7674b4e1e2cf13 2026-11-16T04:09:40Z chore(release): version xpertai packages
+ea5eede826e35a12c663c676d97c18d678ba8f73 2026-11-16T12:07:52+08:00 Merge pull request #874 from xpert-ai/develop
+e3885620123f31f58af0181cd400779b4ad334bd 2026-11-16T12:01:30+08:00 chore: adopt SDK 3.36.0 and remove deprecated file memory
+c20e086b007b105a0b7270649fe85de4b9e1fa8e 2026-11-16T08:57:35+08:00 feat(event-inbox): integrate code review, procurement and Lark sources
+19fa14d3032f6c9ab8ae2719688a70b29764e6d6 2026-11-14T09:36:13Z chore(release): version xpertai packages
+a1aa012dd3c70464fccdeeb8c8d8f8088326c007 2026-11-14T16:58:30+08:00 feat(code-review): configure PR comment publication and verify workflow diagnosis citations
+4de702b7e883ed3c0d9d067881ffb2666309f08b 2026-11-06T03:04:57Z chore(release): version xpertai packages
+68502312abfe1e2f26785ebde474158b8e890631 2026-11-06T11:03:12+08:00 Merge pull request #852 from xpert-ai/develop
+9fbe3181ee3d8b286ec529aa2622bdc8eed06559 2026-11-05T17:29:34-08:00 fix(code-review): read live GitHub configuration on demand
+cc6a9e48628da53f6b00fbd32dae28f51a2be84a 2026-11-05T14:37:09Z chore(release): version xpertai packages
+55a03ea6da6bbdba3a575b6870736e6be0cbf3d4 2026-11-05T22:35:13+08:00 Merge pull request #845 from xpert-ai/develop
+bdea451db846d16f2c97e1afdff02409b705334f 2026-11-05T05:42:12-08:00 fix(code-review): split automation into recoverable short jobs
+db3872ff9618d09f1649e7fc9257a2784c97828f 2026-11-05T05:46:06Z chore(release): version xpertai packages
+2ebe2f4a3c6f528fc043a227f04b26bcad61d970 2026-11-05T13:44:27+08:00 Merge pull request #842 from xpert-ai/develop
+6fc3fe99427a5a17441c1a0d10771c9f1f3c8546 2026-11-04T21:20:49-08:00 fix(code-review): disclose authorized repository binding ownership
+85c576d130023386e27a9029a246c18c347feddb 2026-11-05T02:22:53Z chore(release): version xpertai packages
+1cbbf53541d874d524dc6ac0450b901c79cd8a61 2026-11-05T09:42:20+08:00 fix(plugins): build Assistant reviews and DataXpert against published SDKs
+14a1ea219fb0ce5ab0bf810edc2d95e0b25c6ab7 2026-11-05T09:28:35+08:00 fix(code-review): keep snapshots and saved marks available when reports fail
+ac0d5aa01ddee3d9463301b31a71db2f0f216dca 2026-11-05T09:10:12+08:00 fix(code-review): show the selected PR run and its pipeline report
+0db16d3ccf8da25be3858bdb599d25895153c6ab 2026-11-04T23:18:37+08:00 fix(code-review): run workflow diagnostics alongside PR pipelines
+51559cf097df7cf0c2e638b62444a2712f455b8a 2026-11-04T14:01:49+08:00 feat(code-review): run automation with Assistant accounts
+5fa073f0249aea263002351dc4345e0715ac6160 2026-11-03T10:54:54+08:00 docs(code-review): update GitHub event setup guide
+cddc09d54a47453336240eeb2c13e172b8d0ea30 2026-11-03T10:37:42+08:00 fix(code-review): align navigation and restore workbench scrolling
+5fbd73dbfbe4d381b49b2d1e412251621a670d74 2026-11-03T10:10:25+08:00 feat(code-review): add Assistant GitHub event automation
+c722cfaebfb91cc726ed167c6c2a84a2f4f63d11 2026-10-25T11:21:40+08:00 fix(release): align content plugins with published SDK 3.27
+dffd31f472b3b2fa9f1d302e31c65da42d6a3bc9 2026-10-25T03:06:57Z chore(release): version xpertai packages
+d4743124faf888cd93f5eaffa88229d5aed99789 2026-10-25T11:05:19+08:00 Merge pull request #773 from xpert-ai/develop
+e3c176841707beecfe6ec21fa3bb4e1d51de293c 2026-10-24T21:38:26+08:00 feat(apps): enable personal installs for Code Review and Docx
+2498d74d3cb2b8e5ea019fdebe0149c840376c79 2026-10-23T09:20:24+08:00 chore(release): publish code review 0.3.3
+e69244972586e413364f866f71fe4ef623df4fc4 2026-10-23T09:14:05+08:00 fix(code-review): declare compatible project types
+de1f9b0a7fcac98a213c04b8c8c2c53ca2863fdf 2026-10-22T14:44:22+08:00 Merge remote-tracking branch 'origin/develop' into develop
+578b9225076f949dc0ba97325e4a10cb3d37e399 2026-10-22T14:42:08+08:00 feat(code-review): unify review workbench and pipeline template setup
+23871f751995c564d2124f2a0bec79e7c828b2e3 2026-10-21T15:44:35Z chore(release): version xpertai packages
+e5ad5d78d756a50c718236ad412467ba4eda7b99 2026-10-21T23:42:48+08:00 Merge pull request #767 from xpert-ai/develop
+f1b700de17929308e705af86656a2eaa5437bc8d 2026-10-21T23:17:05+08:00 fix(plugins): adopt published SDK 3.26.1 contracts
+ab498ed0634cc10c19c84ea001fac0f13dc99272 2026-10-21T18:34:00+08:00 fix(code-review): preserve project scope and resolve workbench entries
+5ca09a3d48f204084536f189852d0680840d6710 2026-10-21T09:37:03Z chore(release): version xpertai packages
+2742a85ad35ae1ffaf13d39237a803ac5bca540c 2026-10-21T17:35:19+08:00 Merge pull request #765 from xpert-ai/develop
+9dae0b7bf60ae67852fa3fcac4add74ffd6ac253 2026-10-21T14:34:23+08:00 refactor(code-review): reuse the GitHub system integration
+258f24758b99fcf225e830819f02ce829e2dc9d9 2026-10-21T02:52:14Z chore(release): version xpertai packages
+3cf6f30a59a3d5954be740e4a0d51ff2a25aa37b 2026-10-21T10:34:58+08:00 feat(code-review): make webhook secret optional in configuration
+b166e12504b529b02dc6aedb008845afd1c14a55 2026-10-21T02:12:37Z chore(release): version xpertai packages
+3e4ab68b03861a003ea2e4669a578ddfb7922541 2026-10-21T10:06:41+08:00 Merge main into develop and resolve database workbench conflicts
+1858d4b495cef4722d194174454c201bbe61044b 2026-10-21T09:51:50+08:00 docs(code-review): document automatic review setup
+a19f02d2c5480bd243adee060a92e6da8f5228ab 2026-10-20T18:33:00+08:00 fix(code-review): preserve connector runtime authorization scope
+d08af69894c507c18419048894c944285e26c3e8 2026-10-20T15:16:51+08:00 feat(code-review): add project pipelines and local Git reviews
+e2b2839ef00409fb2ac92049f3169165423ed984 2026-10-17T17:45:06+08:00 fix(code-review): clarify connector errors and align authorization timeout
+1767d364d08dee2e40ee763f3777aae1c254dbce 2026-10-17T08:09:12Z chore(release): version xpertai packages
+e0e1b6526ac195e7edb028cac35cf10462010b59 2026-10-17T16:07:40+08:00 Merge pull request #749 from xpert-ai/develop
+eba0b4be91463f0a7c78921e165cf08836ad8f67 2026-10-17T16:02:13+08:00 fix(code-review): declare repository for npm provenance
+4dfa111dd28e47771953353c413abddefa27f2ab 2026-10-17T07:51:02Z chore(release): version xpertai packages
+d257389ed272a442b08ad53a59810cf2cab714b8 2026-10-17T14:54:49+08:00 feat(code-review): add marketplace cover and bundled assets
+0921f13047ea4e5d1517ef076e64bc41f41c9250 2026-10-13T00:10:21+08:00 Merge origin/develop into develop
+be6213bd1e57458252ee64a8cf24a2b859ff79cd 2026-10-12T23:04:31+08:00 feat(apps): add code review automation and Sites workbench

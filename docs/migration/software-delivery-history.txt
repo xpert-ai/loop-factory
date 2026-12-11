@@ -1,0 +1,9 @@
+79ce69fd12805ff4b4fc876e6c39a05d06f7a71a 2026-12-06T04:06:39-08:00 Merge origin/develop and retain pipeline context on start recovery
+a70f7c1bf4eadf98010886f91e1a25a38510c8bc 2026-12-06T03:12:51-08:00 fix(software-delivery): use pipeline context input
+ba566877b0b99c614c89dbe35bede1a6d2b61753 2026-12-05T18:16:47+08:00 fix(software-delivery): recover starts and validate delivery evidence
+9fa615c76bdb438e0a4b0db8e65ecabd6c6cca35 2026-12-04T23:47:30+08:00 Merge origin/develop and reconcile agent runtime compatibility
+eec5b4ebe254aea2915586e32b5a6f3c0dddc4e7 2026-12-04T20:30:54+08:00 fix(software-delivery): share React instance in view bundle
+dee687f488eb95941f7bee963bc035e80b622e5e 2026-12-04T20:30:54+08:00 fix(software-delivery): review substantive acceptance requirements
+2121ffc366b26d03cf2245eb2e574cdf4589ef3f 2026-12-04T16:51:47+08:00 fix(software-delivery): localize display text and default to English
+c3fca3d7bd23677622236292c3f030ad5b03201c 2026-11-30T23:03:57-08:00 chore(deps): require Xpert SDK and contracts 3.40.0
+9cdbf07bda5437fa9747028ff2f81c733d0ac994 2026-11-30T15:45:53+08:00 feat(software-delivery): add project delivery pipeline plugin

@@ -1,0 +1,30 @@
+# 既有交付模块与实现边界
+
+[中文](../zh-CN/existing-delivery.md) · [English](../en/existing-delivery.md) · [Index](index.md)
+
+核对日期：2026-12-09。以下验收结论引用既有记录，本次文档审核未重新运行业务验收。
+
+## Coding Project
+
+现有 `coding_project.delivery@1.0.0`、`@1.1.0` 与 `coding_project.local@1.0.0` 模板包含实现任务、独立执行评审、正式接受和受控交付相关逻辑。使用时须提供支持这些语义的授权 Runtime；本地包文件 SOP 的报告通过不能替代这些条件。
+
+## Software Delivery
+
+现有目录引用 `software_delivery.delivery@1.1.0`。模块实现需求评估与人工关口、开发任务及固定 PR 自测回执、独立源码审查、CI/分支保护检查、合并及精确提交发布证据、在线版本核对与结果视图。Gitea 集成、项目仓库配置及原回执恢复代码已存在。
+
+实现将审查结论、自测、CI、合并和在线版本作为不同证据；候选 SHA 改变必须重新审查。不确定远端结果先回读，不能用技术重试伪装业务新轮次。实际写入受对应授权与治理策略约束。
+
+## 可声明的范围
+
+以上属于已有源码能力和继承的场景模块，不等于单插件/NsJail 环境中完整 PR→CI→合并→发布已验收。模块 README 仍包含抽离前版本与 Computer 部署叙述，应作为历史参考；当前统一入口以目录源码和本组文档为准。
+
+通用文件型 `feature-pr` 仍只有目录占位（`refs: []`）。bugfix、frontend、design、release 专用 SOP 也未完成；不能因现有模块含 PR 或发布代码就将它们标为已实现。
+
+## 源码与验收依据
+
+- [Current template references](../../../packages/loopfactory/src/catalog.ts)
+- [Coding delivery](../../../packages/coding-project/src/delivery.service.ts)
+- [Software pipeline](../../../packages/software-delivery/src/pipeline.ts)
+- [Software runtime](../../../packages/software-delivery/src/runtime.ts)
+- [Forge integration](../../../packages/software-delivery/src/forge.ts)
+- [Detailed module behavior](../../../packages/software-delivery/docs/delivery.md)

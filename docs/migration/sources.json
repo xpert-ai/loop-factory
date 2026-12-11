@@ -1,0 +1,42 @@
+[
+  {
+    "repository": "xpert-plugins",
+    "commit": "79ce69fd12805ff4b4fc876e6c39a05d06f7a71a",
+    "source": "community/apps/software-delivery",
+    "destination": "packages/software-delivery",
+    "files": 59,
+    "history": "docs/migration/software-delivery-history.txt"
+  },
+  {
+    "repository": "xpert-plugins",
+    "commit": "79ce69fd12805ff4b4fc876e6c39a05d06f7a71a",
+    "source": "xpertai/apps/code-review",
+    "destination": "packages/code-review",
+    "files": 146,
+    "history": "docs/migration/code-review-history.txt"
+  },
+  {
+    "repository": "xpert",
+    "commit": "de2c261b8285bbed77daaab430bbba20f0e27921",
+    "source": "packages/plugins/coding-project",
+    "destination": "packages/coding-project",
+    "files": 51,
+    "history": "docs/migration/coding-project-history.txt"
+  },
+  {
+    "repository": "xpert-plugins",
+    "commit": "79ce69fd12805ff4b4fc876e6c39a05d06f7a71a",
+    "source": "packages/shadcn-ui",
+    "destination": "packages/shadcn-ui",
+    "files": 47,
+    "history": "docs/migration/shadcn-ui-history.txt"
+  },
+  {
+    "repository": "xpert-data",
+    "commit": "6fff00f22b21ae779fa336c200ff965780310555",
+    "source": "tools/plugin-dev-harness",
+    "destination": "tools/plugin-dev-harness",
+    "files": 7,
+    "history": "docs/migration/plugin-dev-harness-history.txt"
+  }
+]

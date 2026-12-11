@@ -1,5 +1,7 @@
 > **Internal LoopFactory module (private).** Install and configure `@xpert-ai/plugin-loopfactory`; this module is bundled in that single plugin and is not published independently. See the [repository guide](../../README.md).
 
+> 2026-12-09：本页保留模块历史版本与部署说明。当前单插件功能和验收边界见[中文](../../docs/features/zh-CN/existing-delivery.md) / [English](../../docs/features/en/existing-delivery.md)；旧 Computer 接线不是统一插件的必选环境。
+
 # Coding Projects
 
 Built-in system plugin: `@loopfactory/coding-project`.

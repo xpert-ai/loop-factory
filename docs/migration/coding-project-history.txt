@@ -1,0 +1,34 @@
+0306bda679f96f8f668ea7018f8c280f64e4fa36 2026-12-05T03:03:38-08:00 refactor(pipeline): pass generic context through managed runs
+007ad1fc3eb3beccf090dbd7c02a4b11b450b843 2026-11-26T07:20:42Z chore: version packages
+44a2bbf5bae1899f1ca19f7835de7b689d0f2078 2026-11-26T00:31:32+08:00 feat(project): add authorized pipeline recovery
+195f7df36fbf658e81d66b936e189a284e7c2748 2026-11-25T23:10:49+08:00 feat(notifications): deliver project human action notifications
+372dfa656c3a2133e9f09b5f212a27403d430c67 2026-11-25T14:03:42+08:00 fix(coding-project): validate delivery at submission
+7674b71ccf4681b959d7cd3dbd1f317c78714eeb 2026-11-24T01:02:10-08:00 fix(coding-project): pin stage manifests and constrain rework
+4bda3f8cb60e0ad3fc4eccd9844f7820923dd9c6 2026-11-21T01:12:13-08:00 fix(coding-project): align plugin manifest with package version
+5e40bdb08944464533f9bfb795848b17a9b9eafd 2026-11-21T01:07:56-08:00 fix(coding-project): verify stage delegation and recover technical retries
+32290dc96623181df0beea45536469080aa55f46 2026-11-21T01:03:49-08:00 fix(coding-project): clarify runtime and task handoff instructions
+2d9d549fc6a59f431be13df9755e6cbbe7024d74 2026-11-21T00:39:03-08:00 fix(coding-project): preserve manifest identity across persisted retries
+42c4c0915bc18b7a2d3cc134822f9d7f50e1f648 2026-11-19T02:25:29-08:00 Merge origin/develop before publishing reviewed coding changes
+a99bb399eea56e64d40862238979a0ce6f39c7a4 2026-11-19T02:07:22-08:00 feat(skills): bind browser test evidence to executed inputs
+d454e7f90fd1f48c92334453c5d03bf3a12fc7d8 2026-11-19T00:13:52-08:00 feat(coding-project): coordinate development service lifecycle
+6f282239c68c8dec9c31873197aac64b010fa083 2026-11-19T09:35:39+08:00 Merge pull request #1416 from xpert-ai/develop
+d9db461e2d4d66ba6a0d5b4dab93923e14a7bb58 2026-11-18T07:22:05-08:00 fix(coding-project): prepare exact stage identity for resumable delivery
+bbcd89f8cf94cf78e8df6467280f457810a8ad9a 2026-11-17T18:45:27+08:00 Merge pull request #1410 from xpert-ai/develop
+2d43bbdcadaad2fb60c80d8b7590d6311e4e368b 2026-11-16T22:01:41-08:00 docs(coding-project): clarify task context and concise delivery evidence
+6ed4bcdff033198adb2d38626acf7b27d5eaf395 2026-11-16T21:02:09-08:00 fix(pipeline): separate inherited budget defaults from configuration ceilings
+4ec6065ec017c13b3673febbca1dc14f0d708866 2026-11-16T02:20:44Z chore: version packages
+6889e737607ce04a0e55bee38b18bd5a8c805e96 2026-11-15T03:24:44-08:00 fix(coding-project): streamline review coordination and runtime timing
+e4cdb75866969f7f857172bb152594a7c28699b1 2026-11-15T02:07:41-08:00 fix(local-environment): reuse setup and preserve in-flight startup
+5cf5dd0bb5012a17d2dc7934dc14f8e6b9ece2b1 2026-11-15T01:03:26-08:00 fix(coding-project): validate delivery materials within submission
+2d24ee931f44740e4127945cdd4b47f4b4689493 2026-11-14T21:55:25-08:00 feat(project): persist discovered skills and simplify task acceptance
+4a9bad9f4fd7657f31707e4f00909366d0a250c2 2026-11-14T06:49:13-08:00 feat(tasks): simplify result reports and recover optional delivery
+678e9847e23b820ba9eb14977469d8fbb4788510 2026-11-13T20:49:33-08:00 Merge reviewed coding delivery changes into updated develop
+f4e6a7f41b3cceee9f8be8bd875bbd9bb1da7ce4 2026-11-13T20:10:00-08:00 feat(coding-project): separate local acceptance from release delivery
+543d723668ee6bc44a1973c00df3dd694ead4d0c 2026-11-13T19:32:15-08:00 fix(dev): let coding tasks manage local development services
+18746cd8bcf32ca1e2fc063a22a17a79c58715b7 2026-11-13T19:07:05+08:00 Merge Bosi assistant pagination and coding deployment fix into develop
+cf2b2442bdf2a2a47671f01b3faa17618c598b92 2026-11-13T19:03:13+08:00 fix(coding-project): compare deployment request receipts directly
+4eed97af907f3bde1b705b33dd8cf368804f817e 2026-11-12T09:07:55Z chore: version packages
+4520b53b70dce1c3eb0dbc4df4414dc8884f03e4 2026-11-11T18:34:50-08:00 docs(coding-project): document delivery and acceptance workflow
+5a4ac30f4221b9633f24c94b31dfc990d4e7ad48 2026-11-10T16:51:44-08:00 fix(coding-project): preserve template executor bindings on startup
+8a639bbf1a7db9dade61846a5d5ba3751d16cee3 2026-11-10T08:15:56-08:00 feat(project): expose scoped task acceptance through project tasks API
+2ae6a770c895e928c30537d69583ca1e7efcee8f 2026-11-10T07:24:32-08:00 feat(project): add canonical coding project delivery plugin
