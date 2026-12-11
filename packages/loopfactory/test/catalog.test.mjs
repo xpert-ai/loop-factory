@@ -56,16 +56,25 @@ test('does not turn a host capability error into an empty successful catalog', a
   registry.register(ProjectPipelineCatalogRuntimeCapability, { async list() { throw new Error('host unavailable') } })
   await assert.rejects(new LoopFactoryCatalog(registry).catalog({ projectId: 'p', actor: {} }), /host unavailable/)
 })
-test('entry graph has direct baseline middleware and no execution authority', () => {
+test('coordinating entry composes platform authoring and execution without a second scheduler', () => {
   assert.deepEqual(JSON.parse(template.dslContent), graph)
   assert.equal(graph.team.name, template.key)
   assert.equal(graph.team.title, template.title.zh_Hans)
   assert.deepEqual(graph.team.features.opener.questions, template.startPrompts)
   const nodes = graph.nodes.filter(n => n.type === 'workflow')
-  assert.deepEqual(nodes.map(n => n.entity.provider), ['ContextCompressionMiddleware', 'todoListMiddleware', 'loopfactory-catalog', 'loopfactory_runtimes-account-management'])
+  assert.deepEqual(nodes.map(n => n.entity.provider), ['ContextCompressionMiddleware', 'todoListMiddleware', 'loopfactory-catalog', 'loopfactory_runtimes-account-management', 'SandboxFile', 'pipeline-authoring', 'project-tasks'])
   for (const node of nodes) {
     assert.equal(node.entity.required, true)
     assert(graph.connections.some(c => c.from === graph.team.agent.key && c.to === node.key && c.required))
   }
-  assert.equal(graph.team.features.sandbox, undefined)
+  assert.equal(graph.team.features.sandbox.enabled, true)
+  assert.equal(template.manifest.version, '9.0.0')
+  const taskTools = nodes.find(n => n.entity.provider === 'project-tasks').entity.options.tools
+  assert(taskTools.includes('project_start_pipeline'))
+  assert(taskTools.includes('project_get_pipeline'))
+  for (const name of ['project_create_tasks', 'project_dispatch_task', 'project_decide_task', 'project_control_task_execution']) assert(!taskTools.includes(name))
+  const agent = graph.nodes.find(node => node.type === 'agent').entity
+  assert(agent.prompt.includes('formal task acceptance'))
+  assert(agent.prompt.includes('original publication request'))
+  assert(!agent.prompt.includes('this entry is read-only'))
 })
