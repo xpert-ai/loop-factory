@@ -14,7 +14,7 @@ Use the **Coding Agent accounts** View to add a named account, then sign in with
 
 Every new `loopfactory-codex` invocation uses the selected default account. Changing the default leaves running invocations pinned to their original accounts. Account use is reserved durably before credential delivery; another simultaneous invocation receives a busy result. The original CLI's refreshed file is saved before its attachment is released. Cancellation keeps the account. Signout blocks new calls immediately and, when a program is active, waits for the existing Invocation lifecycle to stop and collect it before erasing credentials. Uncertain execution cannot be silently replaced.
 
-The old plugin-wide `authentication`/`apiKey` fields remain readable for configuration compatibility but are not injected into new invocations or silently copied into personal accounts. Existing handles without the new account marker remain observable through the legacy receipt path.
+Current strict runtime configuration does not accept plugin-wide `authentication`/`apiKey` fields. Configure credentials through the account View; they are not silently copied from plugin configuration.
 
 ## Private execution files
 
@@ -26,9 +26,11 @@ Credentials given to the CLI can also be reached by code running inside that sam
 
 Input and delivery remain `task.md`, `report.md`, `result.json` and `last-message.md` under `.agent-invocations/<invocationId>`. The Agent chooses implementation, verification and repair. A successful report is not formal ProjectTask acceptance. Process recovery observes the original pinned environment without replay.
 
+Codex also consumes standard `delivery`: selected invocation-relative files become immutable Artifact versions through public platform APIs, with top-level `artifacts` and `export` receipts. File-stage summaries require those references. The provider declares files/report/recovery capabilities; it does not implement host-generated archives. A CLI-generated `.tgz` can be selected as a file. Limits are 4 MiB per file, 24 MiB total and 30 uniquely named files. Delivery failures preserve the Coding execution outcome. Recovery reads the original sandbox without acquiring an account or starting a process, reuses version keys after lost responses, and rejects changed source bytes. See the [approved supplement](../../docs/plans/2026-12-10-coding-sop-delivery-en.md).
+
 ## Extension contract
 
-Import type contracts and capability keys from `@loopfactory/runtimes/contracts`; import `CodingContributionProvider` from `/extensions`. The contracts entry supports ESM and CJS without loading ORM entities. The decorator registers through the existing lifecycle and shared StrategyBus; it does not create an execution registry.
+Import type contracts and capability keys from `@xpert-ai/plugin-loopfactory/contracts`; import `CodingContributionProvider` from `/extensions`. The contracts entry supports ESM and CJS without loading ORM entities. The decorator registers through the existing lifecycle and shared StrategyBus; it does not create an execution registry.
 
 A trusted contribution provides `descriptor`, `status(actor)` and `handoff(invocation)`. Execution remains an ordinary Xpert Runtime Provider. `management.viewKey` is the public host-namespaced View key, opened through `workbench.navigation.open`. External credentials stay with their original source. Core imports no external environment product packages and offers no generic token export.
 

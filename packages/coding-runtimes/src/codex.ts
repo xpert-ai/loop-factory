@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { AgentRuntimeStrategy, AgentSandboxProcessCapability,
+  agentOutputDeliverySchema, type AgentRuntimeDeliveryRecovery,
   type IAgentRuntimeStrategy, type AgentRuntimeContext, type AgentRuntimeStart,
   type AgentRuntimeHandle, type AgentRuntimeObservation, type AgentInvocationScope,
   type AgentRuntimeDeploymentSpec, type ManagedAgentRuntimeProfile } from '@xpert-ai/plugin-sdk'
+import { CodingOutputDelivery } from './delivery.js'
 import { CONFIG, codexScript, proxyEnvironment, type Config } from './config.js'
 import { CodingAccountSessions } from './accounts/sessions.js'
 import type { CodingActor } from './contracts.js'
@@ -18,11 +20,12 @@ export const CODEX_PROVIDER = 'loopfactory-codex'
 export class LoopFactoryCodex implements IAgentRuntimeStrategy {
   // Recovery observes the durable sandbox process receipt; it does not resume a native graph checkpoint.
   readonly capabilities = { recovery: 'session' as const, background: true, completionEvidence: 1 as const,
+    delivery: { modes: ['files' as const], report: true, recovery: true },
     cancellation: true, interactions: false, idempotentCancellation: true }
   readonly managedProfiles: readonly ManagedAgentRuntimeProfile[] = [{ reference: 'codex-sandbox', version: '1',
     title: 'LoopFactory Codex · Sandbox', toolName: 'delegate_loopfactory_codex', environment: 'sandbox',
     description: 'Delegate a coding task through files in the authorized project sandbox.' }]
-  constructor(@Inject(CONFIG) private readonly readConfig: () => Promise<Config>, private readonly accounts: CodingAccountSessions) {}
+  constructor(@Inject(CONFIG) private readonly readConfig: () => Promise<Config>, private readonly accounts: CodingAccountSessions, private readonly delivery: CodingOutputDelivery) {}
 
   async resolveManagedDeployment(reference: string, scope: Readonly<AgentInvocationScope>): Promise<AgentRuntimeDeploymentSpec | undefined> {
     const config = await this.readConfig()
@@ -38,8 +41,9 @@ export class LoopFactoryCodex implements IAgentRuntimeStrategy {
     const sandbox = context.capabilities.get(AgentSandboxProcessCapability)
     if (!sandbox) return rejectedLaunch(context.invocationId)
     const receipt = await sandbox.prepare(context.invocationId), handle = handleFor(receipt)
-    handle.metadata = { ...handle.metadata, account: { version: 1, agent: 'codex' } }
-    const task = Buffer.from(taskFile(request.input.prompt, receipt))
+    handle.metadata = { ...handle.metadata, account: { version: 1, agent: 'codex' },
+      ...(request.input.delivery ? { delivery: agentOutputDeliverySchema.parse(request.input.delivery) } : {}) }
+    const task = Buffer.from(taskFile(request.input.prompt, receipt, request.input.delivery))
     try { await sandbox.writeFile(receipt, 'task.md', task, null) }
     catch (error) {
       // A worker may stop after writing input but before persisting its handle.
@@ -105,15 +109,22 @@ export class LoopFactoryCodex implements IAgentRuntimeStrategy {
         const file = await read(path, 256 * 1024)
         artifacts.push({ path, sha256: file.sha256, bytes: file.buffer.byteLength })
       }
-      return { status: 'succeeded', handle, controlEvidence: completion(receipt, handle, 'succeeded'),
-        result: { text: Buffer.from(report.buffer).toString('utf8'),
+      const output = { text: Buffer.from(report.buffer).toString('utf8'),
         data: { executionDirectory: receipt.executionDirectory, reportSha256: report.sha256,
-          resultSha256: resultFile.sha256, ...result, artifacts, acceptance: 'agent-report-only' } } }
+          resultSha256: resultFile.sha256, ...result, artifacts, acceptance: 'agent-report-only' } }
+      const exported = handle.metadata?.delivery ? await this.delivery.collect(handle, {
+        delivery: agentOutputDeliverySchema.parse(handle.metadata.delivery), result: output }, context) : {}
+      return { status: 'succeeded', handle, controlEvidence: completion(receipt, handle, 'succeeded'),
+        result: { ...output, ...exported } }
     } catch (error) {
       // Process termination is known. Invalid delivery is a failure, while authorization/transport errors retain their cause.
       if (!(error instanceof HandoffError)) throw error
       return { status: 'failed', handle, controlEvidence: completion(receipt, handle, 'failed'), error: error.message }
     }
+  }
+  recoverDelivery(handle: AgentRuntimeHandle, request: AgentRuntimeDeliveryRecovery,
+    context: Pick<AgentRuntimeContext, 'invocationId' | 'scope' | 'capabilities' | 'signal'>) {
+    return this.delivery.collect(handle, request, context)
   }
   async cancel(handle: AgentRuntimeHandle, context: AgentRuntimeContext): Promise<AgentRuntimeObservation> {
     const rejection = rejectionObservation(handle, context.invocationId, 'cancelled')

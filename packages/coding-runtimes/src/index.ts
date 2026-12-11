@@ -2,6 +2,7 @@ import 'reflect-metadata'
 import { createRequire } from 'node:module'
 import { XpertServerPlugin, type XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { configSchema, configForm, CONFIG } from './config.js'
+import { CodingOutputDelivery } from './delivery.js'
 import { LoopFactoryCodex } from './codex.js'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { CODING_CONTRIBUTIONS } from './contracts.js'
@@ -18,7 +19,7 @@ import { brandIcons } from './brand.js'
 const manifest = createRequire(import.meta.url)('../package.json')
 export const entities = [CodingAgentAccount, CodingAccountDefault]
 @XpertServerPlugin({ imports: [TypeOrmModule.forFeature([CodingAgentAccount, CodingAccountDefault])], entities: [CodingAgentAccount, CodingAccountDefault],
-  providers: [LoopFactoryCodex, AccountCipher, CodingAccountStore, CodingAgentAccountService, CodingAccountSessions, CodingAccountView,
+  providers: [LoopFactoryCodex, CodingOutputDelivery, AccountCipher, CodingAccountStore, CodingAgentAccountService, CodingAccountSessions, CodingAccountView,
     CodingAccountMiddleware, CodingIntegrations, { provide: CODING_CONTRIBUTIONS, useExisting: CodingIntegrations }, CodexFileContribution],
   exports: [CodingAgentAccountService, CodingIntegrations, CODING_CONTRIBUTIONS] })
 export class CodingRuntimesModule {}

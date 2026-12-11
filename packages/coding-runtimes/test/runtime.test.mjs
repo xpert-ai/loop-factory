@@ -22,10 +22,27 @@ function fixture() {
   const context = { invocationId: id, scope: { projectId: randomUUID() },
     capabilities: new DefaultRuntimeCapabilityRegistry().register(AgentSandboxProcessCapability, sandbox),
     async checkpoint() { calls.push('checkpoint') } }
-  const provider = new LoopFactoryCodex(async () => configSchema.parse({ enabled: true, model: 'test-model' }), {attach:async()=>({directory:'/private'}),stopRequested:async()=>false,collect:async()=>undefined,abortUnstarted:async()=>false})
+  const deliveries = []
+  const delivery = { async collect(handle, request, context) {
+    deliveries.push({handle,request,context})
+    return {text:request.result.text,export:{mode:'files',status:'completed'},artifacts:[{id:'committed',versionId:'immutable',name:'implement.md'}]}
+  } }
+  const provider = new LoopFactoryCodex(async () => configSchema.parse({ enabled: true, model: 'test-model' }), {attach:async()=>({directory:'/private'}),stopRequested:async()=>false,collect:async()=>undefined,abortUnstarted:async()=>false}, delivery)
   const request = { operationId: id, target: {}, input: { prompt: 'Implement the bounded task.' } }
-  return { provider, context, request, receipt, calls, files, state: (next) => { state = next } }
+  return { provider, context, request, receipt, calls, files, deliveries, state: (next) => { state = next } }
 }
+
+test('handoff describes the actual project and delivery roots without assuming a mount prefix', () => {
+  const f = fixture()
+  const receipt = { ...f.receipt, workspacePath: '/mounted/project-alpha',
+    executionDirectory: '/mounted/project-alpha/.agent-invocations/execution-alpha' }
+  const text = taskFile('Read .agent-project/runs/example/implement/index.js', receipt,
+    { mode: 'files', paths: ['verification-report.md'] })
+  assert.ok(text.includes(`Resolve every Project-relative path from ${receipt.workspacePath}`))
+  assert.ok(text.includes(`evidence paths from ${receipt.executionDirectory}`))
+  assert.ok(text.includes('Artifact export does not copy files to Project stage paths'))
+  assert.ok(!text.includes('/workspace'))
+})
 
 test('provider resolves only an explicitly configured project sandbox deployment', async () => {
   const f = fixture()
@@ -171,4 +188,22 @@ test('definitive rejection and sealed cancellation settle without fabricated CLI
  assert.equal((await f.provider.inspect(handle,f.context)).status,'cancelled')
  assert.equal((await f.provider.cancel(handle,f.context)).status,'cancelled')
  assert(!f.calls.includes('start'));assert.equal(f.files.size,0)
+})
+
+test('provider pins standard delivery in its receipt and commits exports without losing the legacy handoff', async () => {
+  const f = fixture()
+  f.request.input.delivery = { mode: 'files', paths: ['implement.md'] }
+  const started = await f.provider.start(f.request, f.context)
+  assert.deepEqual(started.handle.metadata.delivery, f.request.input.delivery)
+  assert(Buffer.from(f.files.get('task.md')).toString().includes('implement.md'))
+  f.state({state:'exited',exitCode:0})
+  f.files.set('report.md', Buffer.from('Implemented'))
+  f.files.set('result.json', Buffer.from(JSON.stringify({schemaVersion:1,invocationId:f.receipt.invocationId,decision:'completed',summary:'Done',evidence:[]})))
+  const result = await f.provider.inspect(started.handle, f.context)
+  assert.equal(result.status,'succeeded')
+  assert.equal(result.result.export.status,'completed')
+  assert.equal(result.result.artifacts[0].versionId,'immutable')
+  assert.equal(result.result.data.acceptance,'agent-report-only')
+  assert.deepEqual(f.deliveries[0].request.delivery,f.request.input.delivery)
+  assert.equal(f.calls.filter(c=>c==='start').length,1)
 })
