@@ -12,7 +12,7 @@ it('keeps portable identity and opener aligned across contribution and graph', (
 it('requires the baseline and scoped Project Tasks without a Pro Computer dependency', () => {
   const primary = graph.team.agent!.key
   const capabilities = graph.nodes.filter(node => node.type === 'workflow')
-  expect(capabilities.map(node => node.entity.provider)).toEqual(['ContextCompressionMiddleware', 'todoListMiddleware', 'project-tasks'])
+  expect(capabilities.map(node => node.entity.provider)).toEqual(['ContextCompressionMiddleware', 'todoListMiddleware', 'SandboxFile', 'project-tasks'])
   for (const node of capabilities) {
     expect(node.entity.required).toBe(true)
     expect(graph.connections).toContainEqual(expect.objectContaining({ from: primary, to: node.key, type: 'workflow', required: true }))
