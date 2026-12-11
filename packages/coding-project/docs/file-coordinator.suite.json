@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "xpert-assistant-suite@1",
+  "key": "loopfactory-file-coordinator",
+  "plugin": { "name": "@xpert-ai/plugin-loopfactory" },
+  "roles": [],
+  "orchestrator": {
+    "key": "coordinator",
+    "templateKey": "loopfactory-file-coordinator",
+    "name": "loopfactory-file-coordinator",
+    "title": "文件交付助手",
+    "primaryAgentKey": "loopfactory-file-coordinator",
+    "externalRoleKeys": []
+  }
+}

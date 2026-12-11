@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "xpert-assistant-suite@1",
+  "key": "loopfactory-package-suite",
+  "plugin": { "name": "@xpert-ai/plugin-loopfactory" },
+  "roles": [
+    { "key": "developer", "templateKey": "loopfactory-package-developer", "name": "loopfactory-package-developer", "title": "实现协调", "primaryAgentKey": "loopfactory-package-developer" },
+    { "key": "verifier", "templateKey": "loopfactory-package-verifier", "name": "loopfactory-package-verifier", "title": "独立执行验证", "primaryAgentKey": "loopfactory-package-verifier" },
+    { "key": "delivery", "templateKey": "loopfactory-package-delivery", "name": "loopfactory-package-delivery", "title": "本地包交付", "primaryAgentKey": "loopfactory-package-delivery" }
+  ],
+  "orchestrator": { "key": "entry", "templateKey": "loopfactory-package-entry", "name": "loopfactory-package-entry", "title": "本地包工作台", "primaryAgentKey": "loopfactory-package-entry", "externalRoleKeys": [] }
+}

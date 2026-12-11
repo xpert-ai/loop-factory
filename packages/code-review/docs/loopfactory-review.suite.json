@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "xpert-assistant-suite@1", "key": "loopfactory-review-suite",
+  "plugin": { "name": "@xpert-ai/plugin-loopfactory" },
+  "roles": [
+    { "key": "correctness", "templateKey": "loopfactory-review-correctness", "name": "loopfactory-review-correctness", "title": "正确性审查", "primaryAgentKey": "loopfactory-review-correctness" },
+    { "key": "security", "templateKey": "loopfactory-review-security", "name": "loopfactory-review-security", "title": "安全审查", "primaryAgentKey": "loopfactory-review-security" },
+    { "key": "verifier", "templateKey": "loopfactory-review-verifier", "name": "loopfactory-review-verifier", "title": "审查复核", "primaryAgentKey": "loopfactory-review-verifier" }
+  ],
+  "orchestrator": { "key": "entry", "templateKey": "loopfactory-review-entry", "name": "loopfactory-review-entry", "title": "代码审查工作台", "primaryAgentKey": "loopfactory-review-entry", "externalRoleKeys": [] }
+}

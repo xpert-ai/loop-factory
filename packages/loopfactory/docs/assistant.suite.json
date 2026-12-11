@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "xpert-assistant-suite@1", "key": "loopfactory-entry",
+  "plugin": { "name": "@xpert-ai/plugin-loopfactory" }, "roles": [],
+  "orchestrator": { "key": "entry", "templateKey": "loopfactory-assistant", "name": "loopfactory-assistant",
+    "title": "编程工作台", "primaryAgentKey": "loopfactory-assistant", "externalRoleKeys": [] }
+}
