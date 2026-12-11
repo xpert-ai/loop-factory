@@ -2,7 +2,7 @@
 
 # LoopFactory Runtimes
 
-Private development preview. Requires the approved P1/P5 platform changes and the paired local SDK build. An npm version declaration alone does not establish compatibility. Business execution uses the existing Runtime Provider/Invocation lifecycle; it never falls back to the API host shell.
+Private development preview. Requires the approved platform changes and paired Contracts/SDK archives built from the immutable upstream commit in [`tools/host-sdk-source.json`](../../tools/host-sdk-source.json). CI builds and verifies the same archives; a published npm version alone does not establish compatibility. Business execution uses the existing Runtime Provider/Invocation lifecycle; it never falls back to the API host shell.
 
 ## Account setup and reuse
 

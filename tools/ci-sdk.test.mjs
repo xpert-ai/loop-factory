@@ -1,12 +1,40 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { previewArchive, verifyArchive } from './ci-sdk.mjs'
-test('preview SDK download is locked to reviewed bytes, never arbitrary replacements', () => {
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { previewArchives, verifyArchive, verifyPreviewArchives } from './ci-sdk.mjs'
+import { assertSource } from './prepare-host-sdk.mjs'
+test('paired SDK archives are locked to reviewed bytes, never arbitrary replacements', () => {
   const bytes = Buffer.from('reviewed archive'), integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64')
-  const archive = previewArchive(`    resolution: {integrity: ${integrity}, tarball: file:artifacts/host-sdk/sdk.tgz}`)
+  const lock = `    resolution: {integrity: ${integrity}, tarball: file:artifacts/host-sdk/sdk.tgz}`
+  const [archive, contracts] = previewArchives(`${lock}\n${lock.replace('sdk.tgz', 'contracts.tgz')}`)
   assert.equal(archive.path, 'artifacts/host-sdk/sdk.tgz')
+  assert.equal(contracts.path, 'artifacts/host-sdk/contracts.tgz')
   verifyArchive(bytes, archive)
   assert.throws(() => verifyArchive(Buffer.from('other'), archive), /integrity/)
-  assert.equal(previewArchive('resolution: {integrity: sha512-public}'), null)
+  assert.deepEqual(previewArchives('resolution: {integrity: sha512-public}'), [])
+  assert.throws(() => previewArchives(`${lock}\n${lock}`), /Duplicate/)
+})
+test('missing or stale source-built archives fail before dependency installation', async t => {
+  const workspace = await mkdtemp(join(tmpdir(), 'loopfactory-ci-sdk-'))
+  t.after(() => rm(workspace, { recursive: true, force: true }))
+  const bytes = Buffer.from('reviewed SDK'), integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64')
+  await writeFile(join(workspace, 'pnpm-lock.yaml'),
+    `resolution: {integrity: ${integrity}, tarball: file:artifacts/host-sdk/sdk.tgz}`)
+  await assert.rejects(verifyPreviewArchives(workspace), /prepare-host-sdk/)
+  await mkdir(join(workspace, 'artifacts/host-sdk'), { recursive: true })
+  await writeFile(join(workspace, 'artifacts/host-sdk/sdk.tgz'), 'stale build')
+  await assert.rejects(verifyPreviewArchives(workspace), /integrity/)
+  await writeFile(join(workspace, 'artifacts/host-sdk/sdk.tgz'), bytes)
+  assert.equal(await verifyPreviewArchives(workspace), 1)
+})
+test('host SDK builds reject a different revision or modified sources', () => {
+  const pin = { repository: 'xpert-ai/xpert', commit: 'a'.repeat(40), version: '3.42.0' }
+  assertSource(pin, pin.commit, '')
+  assert.throws(() => assertSource(pin, 'b'.repeat(40), ''), /pinned commit/)
+  assert.throws(() => assertSource(pin, pin.commit, ' M packages/plugin-sdk/src/index.ts'), /source changes/)
+  assert.throws(() => assertSource(pin, pin.commit, '?? packages/plugin-sdk/src/extra.ts'), /source changes/)
+  assert.throws(() => assertSource({ ...pin, commit: 'main' }, 'main', ''), /source pin/)
 })

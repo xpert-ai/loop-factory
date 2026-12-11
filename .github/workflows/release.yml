@@ -38,13 +38,13 @@ jobs:
         with:
           node-version: 24.14.1
       - run: corepack enable
-      - name: Prepare pinned preview SDK if required
-        run: node tools/ci-sdk.mjs
-        env:
-          LOOPFACTORY_PREVIEW_SDK_URL: ${{ vars.LOOPFACTORY_PREVIEW_SDK_URL }}
+      - name: Prepare pinned host SDK
+        id: sdk
+        uses: ./.github/actions/prepare-sdk
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm test:release
       - uses: changesets/action@v1
+        if: steps.sdk.outputs.preview != 'true'
         with:
           version: corepack pnpm release:version
           publish: corepack pnpm release:publish
@@ -54,6 +54,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
           NPM_CONFIG_PROVENANCE: 'true'
+      - name: Explain preview publication gate
+        if: steps.sdk.outputs.preview == 'true'
+        run: echo 'Paired preview SDK verified. Version PRs and npm publication remain disabled until a tested public SDK is pinned.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -94,23 +94,23 @@ Use **Node.js 22.14+** and the exact pnpm version declared in [`package.json`](p
 
 This repository uses pnpm workspaces and native recursive scripts. Builds follow workspace dependency order with one package at a time. Root `test` and `typecheck` build the workspace first so they also work without pre-existing `dist` output.
 
-The Runtime package currently depends on an ignored local SDK archive. First build the SDK in the compatible Xpert checkout using that checkout's documented build process, then prepare the archive **before** installing this workspace:
+This preview uses paired Contracts and SDK archives built from the immutable Xpert commit in [`tools/host-sdk-source.json`](tools/host-sdk-source.json). Use a separate, clean checkout at that exact commit, then prepare both archives **before** installing this workspace. The script runs upstream's locked install and existing SDK build; it does not modify a running host:
 
 ```sh
-# In this repository, after building the compatible host SDK:
-node tools/prepare-host-sdk.mjs /absolute/path/to/compatible-xpert
+node tools/prepare-host-sdk.mjs /absolute/path/to/pinned-xpert
+node tools/ci-sdk.mjs
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
 corepack pnpm typecheck
 corepack pnpm test
 corepack pnpm verify
 corepack pnpm pack:plugins
-corepack pnpm test:archive /absolute/path/to/compatible-xpert
+corepack pnpm test:archive packages/loopfactory
 ```
 
-`prepare-host-sdk` records the SDK archive's source commit and digest. `verify` checks brand generation, metadata, plugin lifecycles and built View assets. `pack:plugins` writes plugin tarballs and a SHA-256 manifest under ignored `artifacts/`; it does not publish packages or install them in a host. `test:archive` checks isolated imports of the packaged plugins.
+`prepare-host-sdk` records both archives' source commit and digests; `ci-sdk` verifies their SHA-512 against the lockfile. CI uses the same fixed-source build and verifies cached archives too, without a manually hosted SDK URL. `verify` checks brand generation, metadata, plugin lifecycles and built View assets. `pack:plugins` writes plugin tarballs and a SHA-256 manifest under ignored `artifacts/`; it does not publish packages or install them in a host. `test:archive` checks isolated imports using this workspace's tested host dependencies; a compatible host checkout can also be supplied.
 
-The local SDK archive must match the file dependency in [`coding-runtimes/package.json`](packages/coding-runtimes/package.json) and the lockfile. A clean clone cannot complete installation without it. The other scenario packages use public SDK/Contracts **3.41.0**, but that version alone does not establish the host capabilities needed by this preview.
+Both local archives must match the workspace file dependencies and lockfile. The Contracts override keeps the SDK and all consumers on the same source revision. Their upstream version is **3.42.0**, but these source builds are not the public npm release of that version. Public SDK **3.43.0** still lacks the required Provider delivery-recovery contract as of 2026-12-11. Version ranges alone do not establish host compatibility.
 
 To edit the identity, update [`tools/brand.mjs`](tools/brand.mjs), run `corepack pnpm brand:generate`, and inspect [`assets/branding/preview.html`](assets/branding/preview.html). Generated SVGs and per-package modules are committed source assets; they need no CDN or shared runtime package.
 
@@ -135,4 +135,4 @@ The aggregate package includes MIT and AGPL-3.0 components. Existing component l
 
 ## Release automation
 
-[CI](.github/workflows/ci.yml) validates and packs one plugin. [Release](.github/workflows/release.yml) uses Changesets and npm OIDC to publish the verified archive. Public publication requires a tested released SDK; the current paired-source preview cannot be published. See the [release guide](docs/development/releasing.md).
+[CI](.github/workflows/ci.yml) validates and packs one plugin. [Release](.github/workflows/release.yml) verifies the paired SDK but explicitly skips version PRs and npm publication while preview archives are pinned. Changesets and npm OIDC remain available after migration to a tested public SDK. See the [release guide](docs/development/releasing.md).

@@ -30,8 +30,8 @@
     }
   },
   "peerDependencies": {
-    "@xpert-ai/contracts": "^3.41.0",
-    "@xpert-ai/plugin-sdk": "^3.41.0",
+    "@xpert-ai/contracts": "^3.42.0",
+    "@xpert-ai/plugin-sdk": "^3.42.0",
     "@nestjs/typeorm": "^11.0.0",
     "typeorm": "^0.3.28"
   },
@@ -52,8 +52,8 @@
     "@types/node": "20.19.9",
     "@types/react": "18.3.32",
     "@types/react-dom": "18.3.7",
-    "@xpert-ai/contracts": "3.41.0",
-    "@xpert-ai/plugin-sdk": "file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.40.0.tgz",
+    "@xpert-ai/contracts": "file:../../artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz",
+    "@xpert-ai/plugin-sdk": "file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz",
     "@xpert-ai/plugin-shadcn-ui": "workspace:*",
     "echarts": "6.0.0",
     "esbuild": "0.28.1",

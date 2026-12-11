@@ -34,10 +34,8 @@ jobs:
         with:
           node-version: 24.14.1
       - run: corepack enable
-      - name: Prepare pinned preview SDK if required
-        run: node tools/ci-sdk.mjs
-        env:
-          LOOPFACTORY_PREVIEW_SDK_URL: ${{ vars.LOOPFACTORY_PREVIEW_SDK_URL }}
+      - name: Prepare pinned host SDK
+        uses: ./.github/actions/prepare-sdk
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm test:release
       - run: corepack pnpm test

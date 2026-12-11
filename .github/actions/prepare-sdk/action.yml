@@ -1,0 +1,32 @@
+name: Prepare pinned host SDK
+description: Build the paired preview from immutable upstream source and verify the lockfile digests.
+outputs:
+  preview:
+    description: Whether npm publication must remain disabled.
+    value: ${{ steps.source.outputs.preview }}
+runs:
+  using: composite
+  steps:
+    - id: source
+      shell: bash
+      run: node tools/prepare-host-sdk.mjs --source >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      if: steps.source.outputs.preview == 'true'
+      id: archives
+      with:
+        path: artifacts/host-sdk
+        key: host-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/host-sdk-source.json', 'tools/prepare-host-sdk.mjs', 'pnpm-lock.yaml') }}
+    - uses: actions/checkout@v4
+      if: steps.source.outputs.preview == 'true' && steps.archives.outputs.cache-hit != 'true'
+      with:
+        repository: ${{ steps.source.outputs.repository }}
+        ref: ${{ steps.source.outputs.commit }}
+        path: .host-sdk-source
+        persist-credentials: false
+    - name: Build paired Contracts and SDK
+      if: steps.source.outputs.preview == 'true' && steps.archives.outputs.cache-hit != 'true'
+      shell: bash
+      run: node tools/prepare-host-sdk.mjs .host-sdk-source
+    - name: Verify reviewed archive digests
+      shell: bash
+      run: node tools/ci-sdk.mjs

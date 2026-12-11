@@ -94,23 +94,23 @@ flowchart LR
 
 本仓库使用 pnpm workspace 和原生递归脚本，按工作区依赖顺序逐包构建。根目录的 `test` 和 `typecheck` 会先构建工作区，不依赖已有的 `dist` 产物。
 
-Runtime 包当前依赖不入库的本地 SDK 归档。先按兼容 Xpert 源码目录自身的构建说明生成 SDK，再**准备归档并安装本仓库依赖**：
+当前预览使用配对的 Contracts 与 SDK 归档，来源固定在 [`tools/host-sdk-source.json`](tools/host-sdk-source.json) 的 Xpert 提交。准备该提交的独立、干净检出目录，再**构建归档并安装本仓库依赖**。脚本使用上游锁文件和已有构建方式，不修改运行中的宿主：
 
 ```sh
-# 已构建兼容宿主 SDK 后，在本仓库执行：
-node tools/prepare-host-sdk.mjs /absolute/path/to/compatible-xpert
+node tools/prepare-host-sdk.mjs /absolute/path/to/pinned-xpert
+node tools/ci-sdk.mjs
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
 corepack pnpm typecheck
 corepack pnpm test
 corepack pnpm verify
 corepack pnpm pack:plugins
-corepack pnpm test:archive /absolute/path/to/compatible-xpert
+corepack pnpm test:archive packages/loopfactory
 ```
 
-`prepare-host-sdk` 记录 SDK 归档对应的源码提交与摘要。`verify` 校验品牌生成结果、插件元数据、生命周期和 View 构建产物。`pack:plugins` 在忽略的 `artifacts/` 目录生成插件 tarball 和 SHA-256 清单，不会发布包或安装到宿主；`test:archive` 验证归档中的插件可以隔离导入。
+`prepare-host-sdk` 记录两个归档的源码提交与摘要，`ci-sdk` 对照锁文件校验 SHA-512。CI 使用相同固定源码构建，并校验缓存命中的归档，不再依赖人工提供 SDK 下载地址。`verify` 校验品牌生成结果、插件元数据、生命周期和 View 构建产物。`pack:plugins` 在忽略的 `artifacts/` 目录生成插件 tarball 和 SHA-256 清单，不会发布包或安装到宿主；`test:archive` 使用本工作区已测试的宿主依赖验证隔离导入，也可传入兼容宿主目录。
 
-本地 SDK 归档必须与 [`coding-runtimes/package.json`](packages/coding-runtimes/package.json) 的文件依赖和锁文件一致，缺少它时，干净克隆无法完成依赖安装。其他内部模块使用公开的 SDK/Contracts **3.41.0**，但版本号本身不能证明宿主具备预览所需能力。
+两个归档必须与工作区文件依赖和锁文件一致；Contracts override 保证 SDK 与所有消费者使用同一来源。上游版本号为 **3.42.0**，但配对源码构建不等同于该版本的公开 npm 包。截至 2026-12-11，公开 SDK **3.43.0** 仍缺少所需的 Provider 交付恢复契约，不能仅按版本号判断宿主兼容性。
 
 修改品牌时，编辑 [`tools/brand.mjs`](tools/brand.mjs)，运行 `corepack pnpm brand:generate`，再打开 [`assets/branding/preview.html`](assets/branding/preview.html) 检查。生成的 SVG 与各包的模块作为源码资产入库，不需要 CDN 或共享运行时包。
 
@@ -135,4 +135,4 @@ corepack pnpm test:archive /absolute/path/to/compatible-xpert
 
 ## 发布流程
 
-[CI](.github/workflows/ci.yml) 验证并打包一个插件；[Release](.github/workflows/release.yml) 使用 Changesets 与 npm OIDC 发布已校验归档。当前配对 SDK 仅供开发预览，正式发布需先升级到经测试的公开 SDK。详见[发布指南](docs/development/releasing.md)。
+[CI](.github/workflows/ci.yml) 验证并打包一个插件；[Release](.github/workflows/release.yml) 校验配对 SDK，在锁定预览归档期间明确跳过版本 PR 和 npm 发布。切换到经过测试的公共 SDK 后，才启用 Changesets 与 npm OIDC 发布。详见[发布指南](docs/development/releasing.md)。

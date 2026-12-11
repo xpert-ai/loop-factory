@@ -15,6 +15,6 @@
 
 原生应用初始化会发布总协调入口及 14 个独立场景助手。项目 SOP 看板提供绑定、角色和账号来源的只读配置检查；实际执行条件须另行验证。
 
-当前是源码预览，仍需要配对 SDK；已在本地配对环境安装和运行，尚未发布到 npm。参见[开发与使用说明](https://github.com/xpert-ai/loop-factory#develop)和[发布指南](https://github.com/xpert-ai/loop-factory/blob/main/docs/development/releasing.md)。
+当前是源码预览，使用固定平台提交构建的配对 Contracts/SDK；CI 自动构建并校验锁定摘要，不依赖人工提供下载地址。已在本地配对环境安装和运行，尚未发布到 npm；预览期间版本 PR 和 npm 发布保持关闭。参见[开发与使用说明](https://github.com/xpert-ai/loop-factory#develop)和[发布指南](https://github.com/xpert-ai/loop-factory/blob/main/docs/development/releasing.md)。
 
 组合包包含 MIT 和 AGPL-3.0 组件，各组件沿用原许可证，见 `THIRD-PARTY-NOTICES.md`、`licenses/` 和各模块的 `LICENSE`。
