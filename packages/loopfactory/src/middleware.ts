@@ -69,7 +69,7 @@ export class LoopFactoryMiddleware implements IAgentMiddlewareStrategy<Options> 
       tool(async ({ projectId }) => JSON.stringify(await this.catalog.catalog(project(projectId))), {
         metadata: { toolName: localizedText('tools.sops') },
         name: 'loopfactory_sops', schema: z.object({ projectId }).strict(),
-        description: 'Read the current Project native pipeline catalog and exact Coding scenario template references. This is read-only and never configures or starts a run. not-in-project-catalog can mean a different project type or missing contribution; it does not prove an uninstalled plugin. pending-acceptance entries cannot be started. Preserve formal acceptance, approvals and external delivery requirements.'
+        description: 'Read the current Project pipeline catalog and exact Coding SOP template references. This is read-only and never configures or starts a run. not-in-project-catalog can mean a different project type or a missing declaration import; it does not prove an uninstalled native plugin. declarative-template entries are portable SOP file packages: use the platform pipeline catalog to read the complete source and author a custom copy with its own package identity. Availability is not runtime or remote-delivery acceptance. Preserve formal acceptance, approvals and external delivery requirements.'
       }),
       preflight,
       tool(async ({ projectId, after }) => JSON.stringify(await this.catalog.runs(project(projectId), after)), {

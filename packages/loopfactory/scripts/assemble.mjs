@@ -87,13 +87,19 @@ if (check) for (const [source, destination] of comparisons) {
   if (!expected.equals(await readFile(destination))) throw Error(`Stale bundled resource: ${relative(root, destination)}`)
 }
 // Host skill discovery starts at the installed plugin root.
-const skillSource = join(root, '../coding-project/skills'), skillDestination = join(root, 'skills')
-if (!check) {
-  await rm(skillDestination, { recursive: true, force: true })
-  await cp(skillSource, skillDestination, { recursive: true })
-} else for (const path of await files(skillSource)) {
-  if (!(await readFile(path)).equals(await readFile(join(skillDestination, relative(skillSource, path)))))
-    throw Error(`Stale bundled skill: ${relative(skillSource, path)}`)
+const skillSources = [join(root, '../coding-project/skills'), join(root, 'skill-packages')]
+const skillDestination = join(root, 'skills')
+if (!check) await rm(skillDestination, { recursive: true, force: true })
+for (const skillSource of skillSources) {
+  for (const path of await files(skillSource)) {
+    const destination = join(skillDestination, relative(skillSource, path))
+    if (!check) {
+      await mkdir(dirname(destination), { recursive: true })
+      await cp(path, destination, { force: false, errorOnExist: true })
+    } else if (!(await readFile(path)).equals(await readFile(destination))) {
+      throw Error(`Stale bundled skill: ${relative(skillSource, path)}`)
+    }
+  }
 }
 if (!check) {
   await mkdir(join(root, 'licenses'), { recursive: true })

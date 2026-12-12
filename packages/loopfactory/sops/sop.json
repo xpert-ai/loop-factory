@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "key": "feature-pr",
+  "version": "1.0.0",
+  "title": {
+    "en_US": "Feature to PR",
+    "zh_Hans": "需求到 PR"
+  },
+  "description": {
+    "en_US": "Standard editable file SOP with independent verification, review and explicit human PR approval. Remote delivery requires separate acceptance.",
+    "zh_Hans": "可改编的标准文件 SOP，包含独立验证、审查和显式人工 PR 审批；远端交付闭环须另行验收。"
+  },
+  "projectTypes": [
+    {
+      "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+      "projectTypeKey": "coding"
+    }
+  ],
+  "pipeline": "pipeline.json",
+  "form": "form.json",
+  "stages": {
+    "define_requirements": {
+      "instructions": {
+        "en_US": "stages/en_US/requirements.md",
+        "zh_Hans": "stages/requirements.md"
+      },
+      "files": [
+        "requirements.md",
+        "request.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "implement": {
+      "instructions": {
+        "en_US": "stages/en_US/implementation.md",
+        "zh_Hans": "stages/implementation.md"
+      },
+      "files": [
+        "candidate.tar.gz",
+        "candidate.json",
+        "implementation-report.md",
+        "test-output.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "verify": {
+      "instructions": {
+        "en_US": "stages/en_US/verification.md",
+        "zh_Hans": "stages/verification.md"
+      },
+      "files": [
+        "verification-report.md",
+        "verification.json",
+        "verification-output.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "review_code": {
+      "instructions": {
+        "en_US": "stages/en_US/review.md",
+        "zh_Hans": "stages/review.md"
+      },
+      "files": [
+        "review-report.md",
+        "approval-request.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "create_pr": {
+      "instructions": {
+        "en_US": "stages/en_US/pr_creation.md",
+        "zh_Hans": "stages/pr_creation.md"
+      },
+      "files": [
+        "pr-receipt.json",
+        "ci-report.json",
+        "pr-report.md"
+      ],
+      "requireExecutionReview": false
+    },
+    "deliver_receipt": {
+      "instructions": {
+        "en_US": "stages/en_US/delivery.md",
+        "zh_Hans": "stages/delivery.md"
+      },
+      "files": [
+        "delivery-receipt.json",
+        "delivery-report.md"
+      ],
+      "requireExecutionReview": false
+    }
+  },
+  "resources": [
+    "README.md"
+  ],
+  "dependencies": [
+    "platform.document-subject@1",
+    "platform.file-stage-start@1",
+    "platform.file-stage@1",
+    "platform.file-stage-completion@1",
+    "platform.file-stage-approval@1",
+    "platform.file-stage-evidence-schema@1",
+    "platform.human-decision@1"
+  ]
+}

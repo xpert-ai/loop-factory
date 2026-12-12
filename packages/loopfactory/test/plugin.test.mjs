@@ -2,12 +2,82 @@ import 'reflect-metadata'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFile } from 'node:fs/promises'
+import { parse as parseYaml } from 'yaml'
 import { getMetadataArgsStorage } from 'typeorm'
 import { MODULE_METADATA } from '@nestjs/common/constants.js'
 import plugin from '../dist/index.js'
 import { entities, moduleContext } from '../dist/modules.js'
+import {
+  agentPipelineTemplateSchema, projectPipelineConfigurationDeclarationSchema,
+  projectPipelineConfigurationFormSchema, validateProjectPipelineConfigurationForm,
+  validateProjectPipelineDefinition
+} from '@xpert-ai/contracts'
 
 const context = () => ({ config: plugin.config.schema.parse({}), resolve() { throw Error('not used') } })
+const sopRoot = new URL('../sops/', import.meta.url)
+const sopJson = async path => JSON.parse(await readFile(new URL(path, sopRoot), 'utf8'))
+
+test('bundled SOP is a complete portable declaration with real file-stage contracts', async () => {
+  const manifest = await sopJson('plugin.json')
+  const [entry] = manifest.extensions.xpertai.pipelineTemplates
+  const declaration = agentPipelineTemplateSchema.parse(await sopJson(entry.path))
+  const configuration = projectPipelineConfigurationDeclarationSchema.parse(await sopJson(declaration.pipeline))
+  const form = projectPipelineConfigurationFormSchema.parse(await sopJson(declaration.form))
+  validateProjectPipelineConfigurationForm(configuration, form)
+  assert.deepEqual(validateProjectPipelineDefinition(configuration.template), [])
+  assert.equal(configuration.template.key, `agent-plugin:${manifest.name}:${declaration.key}`)
+  assert.equal(configuration.template.version, declaration.version)
+  assert.deepEqual(configuration.template.projectTypes, declaration.projectTypes)
+  const work = configuration.template.nodes.filter(node => node.kind === 'work')
+  assert.deepEqual(Object.keys(declaration.stages).sort(), work.map(node => node.key).sort())
+  for (const node of work) {
+    const stage = declaration.stages[node.key]
+    assert.equal(node.completionRef, 'platform.file-stage-completion@1')
+    assert.deepEqual(node.inputBindings.requirement, { from: 'subject' })
+    if (node.operationRef === 'platform.file-stage@1')
+      assert.equal(node.inputBindings.previous.from, 'node_output')
+    assert(stage.files.length > 0)
+    const instructionPath = typeof stage.instructions === 'string' ? stage.instructions : stage.instructions.zh_Hans
+    const instructions = await readFile(new URL(instructionPath, sopRoot), 'utf8')
+    for (const file of stage.files) {
+      assert(!file.includes('/'), 'Required delivery files are filenames, not instruction paths')
+      assert(instructions.includes(file), `Missing delivery instructions for ${file}`)
+    }
+  }
+  for (const path of declaration.resources) assert((await readFile(new URL(path, sopRoot))).length > 0)
+})
+
+test('PR and successful delivery are unreachable without the explicit sealed-review approval', async () => {
+  const { template, binding } = await sopJson('pipeline.json')
+  const declaration = await sopJson('sop.json')
+  const gate = template.nodes.find(node => node.kind === 'human_gate')
+  assert.equal(gate.policyRef, 'platform.file-stage-approval@1')
+  assert.equal(binding.roleBindings[gate.candidateRoleKey].selectionKey, 'project-approver')
+  assert.deepEqual(binding.roleBindings[gate.candidateRoleKey].approval, { projectRoles: ['owner', 'manager'] })
+  const previous = gate.inputBindings.previous
+  assert.equal(previous.from, 'node_output')
+  assert(declaration.stages[previous.nodeKey].files.includes('approval-request.json'))
+  const reachable = outcome => {
+    const seen = new Set(), pending = [template.roundPolicy.entryNodeKey]
+    while (pending.length) {
+      const key = pending.pop()
+      if (seen.has(key)) continue
+      seen.add(key)
+      pending.push(...template.edges.filter(edge => edge.from === key &&
+        (key !== gate.key || edge.outcome === outcome)).map(edge => edge.to))
+    }
+    return seen
+  }
+  for (const outcome of [undefined, 'rework', 'cancelled']) {
+    const seen = reachable(outcome)
+    assert(!seen.has('create_pr'))
+    assert(!seen.has('deliver_receipt'))
+    assert(!seen.has('delivered'))
+  }
+  assert(reachable('approved').has('delivered'))
+  const rework = template.nodes.find(node => node.key === 'rework')
+  assert.equal(rework.disposition, 'await_new_subject')
+})
 test('installable bundle declares the skills required by its templates', async () => {
   const bundle = JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8'))
   assert.equal(bundle.name, plugin.meta.name)
@@ -21,6 +91,32 @@ test('installable bundle declares the skills required by its templates', async (
       assert((await readFile(new URL(skill.componentKey + '/SKILL.md', skillRoot), 'utf8')).length > 0)
     }
   }
+})
+test('coordinating Assistant can discover and load its bundled SOP authoring Skill', async () => {
+  const resolved = await plugin.templates.resolveTemplate(context(), 'loopfactory-assistant')
+  const graph = JSON.parse(resolved.dslContent)
+  const dependency = resolved.dependencies.skills.find(skill => skill.componentKey === 'sop-authoring')
+  assert.equal(dependency.pluginName, plugin.meta.name)
+  assert.equal(dependency.targetAgentKey, graph.team.agent.key)
+  const loader = graph.nodes.find(node => node.entity.provider === 'skillsMiddleware')
+  assert(loader.entity.options.autoDiscovery.enabled)
+  assert(graph.nodes.find(node => node.key === dependency.targetAgentKey).entity.options.middlewares.order.includes(loader.key))
+  assert(graph.connections.some(edge => edge.from === dependency.targetAgentKey && edge.to === loader.key && edge.required))
+  const bundle = JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8'))
+  const document = await readFile(new URL(`../${bundle.skills}/${dependency.componentKey}/SKILL.md`, import.meta.url), 'utf8')
+  const frontmatter = document.match(/^---\n([\s\S]*?)\n---\n/)
+  assert(frontmatter, 'Skill discovery requires YAML frontmatter')
+  const metadata = parseYaml(frontmatter[1])
+  assert.equal(metadata.name, dependency.componentKey)
+  assert(metadata.description.length > 0)
+  const fragment = JSON.parse(document.match(/```json\n([\s\S]*?)\n```/)[1])
+  const { template, binding } = await sopJson('pipeline.json')
+  const source = template.nodes.find(node => node.kind === 'work')
+  const successor = template.nodes.find(node => node.kind === 'work' && node.operationRef === 'platform.file-stage@1')
+  successor.inputBindings = fragment.inputBindings
+  successor.inputBindings.previous.nodeKey = source.key
+  assert.deepEqual(validateProjectPipelineDefinition(template), [])
+  assert(binding.executorBindings[successor.executorSlot])
 })
 test('single root declares all entities and providers for host ownership/preflight', () => {
   const root = plugin.register(context())

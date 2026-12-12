@@ -69,13 +69,13 @@ test('access, account revocation and configuration are rechecked on every read',
   await assert.rejects(f.service.preflight(f.context, { sopKey }), /not readable/)
   assert.equal(f.state.sourceReads, reads)
 })
-test('missing or unpublished roles and an unimplemented SOP produce concrete blockers', async () => {
+test('missing roles and a standard SOP that has not been imported produce concrete blockers', async () => {
   const f = fixture(); f.state.assistants = []
   const report = await f.service.preflight(f.context, { sopKey })
   assert.equal(report.checks.find(item => item.key === 'roles').code, 'roles_unavailable')
-  const future = await f.service.preflight(f.context, { sopKey: 'loopfactory.feature-pr@1' })
-  assert.equal(future.checks[0].code, 'sop_not_implemented')
-  assert.equal(future.state, 'blocked')
+  const standard = await f.service.preflight(f.context, { sopKey: 'loopfactory.feature-pr@1' })
+  assert.equal(standard.checks[0].code, 'template_not_in_project')
+  assert.equal(standard.state, 'blocked')
 })
 
 test('implemented package SOP is discoverable without inventing a formal-accept gate, while live execution remains unverified', async () => {
@@ -83,6 +83,6 @@ test('implemented package SOP is discoverable without inventing a formal-accept 
   const local = catalog.sops.find(item => item.key === sopKey)
   assert.equal(local.status, 'scenario-adapter')
   assert.equal(local.availability, 'in-project-catalog')
-  assert.equal(catalog.sops.find(item => item.key === 'loopfactory.feature-pr@1').status, 'pending-acceptance')
+  assert.equal(catalog.sops.find(item => item.key === 'loopfactory.feature-pr@1').status, 'declarative-template')
   assert.equal((await f.service.preflight(f.context, { sopKey })).state, 'needs_verification')
 })

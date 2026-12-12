@@ -16,10 +16,19 @@ test('maps exact persisted refs and does not infer availability from a title or 
   assert.equal(review.templates.length, 1)
   assert.equal(review.availability, 'in-project-catalog')
   assert.equal(review.readiness, 'not-verified')
-  const future = result.find(s => s.key === 'loopfactory.feature-pr@1')
-  assert.equal(future.status, 'pending-acceptance')
-  assert.equal(future.canConfigure, false)
-  assert.deepEqual(future.templates, [])
+  const standard = result.find(s => s.key === 'loopfactory.feature-pr@1')
+  assert.equal(standard.status, 'declarative-template')
+  assert.equal(standard.canConfigure, false)
+  assert.deepEqual(standard.templates, [])
+})
+test('discovers the imported standard SOP without mistaking a custom copy for the builtin', () => {
+  const ref = 'agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0'
+  const result = projectSops(catalog([
+    item(ref, 'Feature PR'), item('agent-plugin:my-feature-pr:feature-pr@1.0.0', 'Feature PR')
+  ])).find(s => s.key === 'loopfactory.feature-pr@1')
+  assert.deepEqual(result.templates.map(template => template.templateRef), [ref])
+  assert.equal(result.canConfigure, true)
+  assert.equal(result.readiness, 'not-verified')
 })
 test('missing configuration, management or command permission cannot imply readiness', () => {
   assert.equal(projectSops(catalog([]))[0].availability, 'not-in-project-catalog')
@@ -62,13 +71,13 @@ test('coordinating entry composes platform authoring and execution without a sec
   assert.equal(graph.team.title, template.title.zh_Hans)
   assert.deepEqual(graph.team.features.opener.questions, template.startPrompts)
   const nodes = graph.nodes.filter(n => n.type === 'workflow')
-  assert.deepEqual(nodes.map(n => n.entity.provider), ['ContextCompressionMiddleware', 'todoListMiddleware', 'loopfactory-catalog', 'loopfactory_runtimes-account-management', 'SandboxFile', 'pipeline-authoring', 'project-tasks'])
+  assert.deepEqual(nodes.map(n => n.entity.provider), ['ContextCompressionMiddleware', 'todoListMiddleware', 'loopfactory-catalog', 'loopfactory_runtimes-account-management', 'SandboxFile', 'pipeline-authoring', 'project-tasks', 'skillsMiddleware'])
   for (const node of nodes) {
     assert.equal(node.entity.required, true)
     assert(graph.connections.some(c => c.from === graph.team.agent.key && c.to === node.key && c.required))
   }
   assert.equal(graph.team.features.sandbox.enabled, true)
-  assert.equal(template.manifest.version, '9.0.0')
+  assert.equal(template.manifest.version, '11.0.0')
   const taskTools = nodes.find(n => n.entity.provider === 'project-tasks').entity.options.tools
   assert(taskTools.includes('project_start_pipeline'))
   assert(taskTools.includes('project_get_pipeline'))

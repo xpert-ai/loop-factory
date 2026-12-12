@@ -112,7 +112,7 @@ function Dashboard() {
         <p className="text-sm text-muted-foreground">{i18n.t('discoveryOnly')}</p>
         {result.catalog?.status === 'unavailable' && <p role="alert">{i18n.t('catalogUnavailable')}</p>}
         {result.catalog?.status === 'ready' && <ul className="divide-y">{result.catalog.value.sops.map(sop => <li key={sop.key} className="py-4 space-y-2">
-          <div className="flex flex-wrap justify-between gap-2"><h2 className="font-medium">{sopLabel(sop.key)}</h2><Badge variant="secondary">{i18n.t(sop.status === 'pending-acceptance' ? 'pending' : sop.availability === 'in-project-catalog' ? 'available' : 'notAvailable')}</Badge></div>
+          <div className="flex flex-wrap justify-between gap-2"><h2 className="font-medium">{sopLabel(sop.key)}</h2><Badge variant="secondary">{i18n.t(sop.availability === 'in-project-catalog' ? 'available' : 'notAvailable')}</Badge></div>
           <div className="text-xs text-muted-foreground break-all">{sop.templates.map(template => template.templateRef).join(' · ') || sop.key}</div>
           <Button variant="outline" size="sm" onClick={() => void select({ preflightSop: sop.key, bindingId: undefined })}>{i18n.t('checkSetup')}</Button>
           {selection.preflightSop === sop.key && <SetupPanel report={result.preflight} bindingId={selection.bindingId} onBinding={bindingId => void select({ bindingId })} onError={() => setNavError(true)} />}

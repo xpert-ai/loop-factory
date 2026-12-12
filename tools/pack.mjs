@@ -1,5 +1,5 @@
 import { plugins, root, run } from './packages.mjs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 const output = join(root, 'artifacts')
 await mkdir(output, { recursive: true })
 const packages = []
+const sops = []
 for (const { directory, manifest } of await plugins()) {
   run('corepack', ['pnpm', 'pack', '--pack-destination', output], directory)
   const file = join(output, `${manifest.name.replace('@', '').replace('/', '-')}-${manifest.version}.tgz`)
@@ -25,6 +26,26 @@ for (const { directory, manifest } of await plugins()) {
     'modules/coding-project/dist/src/file-delivery/pipeline.js'])
     if (!entries.includes(`package/${resource}`)) throw Error(`Missing bundled resource: ${resource}`)
   packages.push({ name: manifest.name, version: manifest.version, file: relative(root, file), sha256: createHash('sha256').update(await readFile(file)).digest('hex') })
+  const sopRoot = join(directory, 'sops')
+  const sopManifest = JSON.parse(await readFile(join(sopRoot, 'plugin.json'), 'utf8'))
+  const files = []
+  async function collect(prefix = '') {
+    for (const entry of await readdir(join(sopRoot, prefix), { withFileTypes: true })) {
+      const path = [prefix, entry.name].filter(Boolean).join('/')
+      if (entry.isDirectory()) await collect(path)
+      else if (entry.isFile()) files.push(path)
+      else throw Error(`Unsupported SOP resource: ${path}`)
+    }
+  }
+  await collect()
+  for (const path of files) {
+    if (!entries.includes(`package/sops/${path}`)) throw Error(`Missing bundled SOP resource: ${path}`)
+  }
+  const archive = join(output, `${sopManifest.name}-${sopManifest.version}.zip`)
+  await rm(archive, { force: true })
+  execFileSync('zip', ['-X', '-q', archive, ...files.sort()], { cwd: sopRoot })
+  sops.push({ name: sopManifest.name, version: sopManifest.version, file: relative(root, archive),
+    sha256: createHash('sha256').update(await readFile(archive)).digest('hex') })
 }
-await writeFile(join(output, 'manifest.json'), JSON.stringify({ packages }, null, 2) + '\n')
-console.log(`Packed ${packages.length} plugins with SHA-256 receipts.`)
+await writeFile(join(output, 'manifest.json'), JSON.stringify({ packages, sops }, null, 2) + '\n')
+console.log(`Packed ${packages.length} plugins and ${sops.length} SOP bundles with SHA-256 receipts.`)

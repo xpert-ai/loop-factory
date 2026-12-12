@@ -1,0 +1,516 @@
+{
+  "schemaVersion": 1,
+  "template": {
+    "key": "agent-plugin:loopfactory-standard-sops:feature-pr",
+    "version": "1.0.0",
+    "title": {
+      "en_US": "LoopFactory Standard SOP: Requirement to PR",
+      "zh_Hans": "LoopFactory 标准 SOP：需求到 PR"
+    },
+    "executionAuthority": "platform",
+    "projectTypes": [
+      {
+        "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+        "projectTypeKey": "coding"
+      }
+    ],
+    "subjectResolverRef": "platform.document-subject@1",
+    "topology": {
+      "source": "definition"
+    },
+    "hostRequirements": {
+      "protocol": 1,
+      "features": {
+        "pipeline.core": 1,
+        "pipeline.managed": 1
+      }
+    },
+    "roles": [
+      {
+        "key": "coordinator",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "implementer",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "verifier",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "reviewer",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "approver",
+        "allowedKinds": [
+          "human"
+        ]
+      },
+      {
+        "key": "pr_executor",
+        "allowedKinds": [
+          "assistant"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "key": "coordinator",
+        "roleKey": "coordinator",
+        "label": {
+          "en_US": "Coordinator Assistant",
+          "zh_Hans": "协调助手"
+        },
+        "order": 0
+      },
+      {
+        "key": "implementation",
+        "roleKey": "implementer",
+        "label": {
+          "en_US": "Implementer Assistant",
+          "zh_Hans": "实现助手"
+        },
+        "order": 1
+      },
+      {
+        "key": "verification",
+        "roleKey": "verifier",
+        "label": {
+          "en_US": "Independent Verification Assistant",
+          "zh_Hans": "独立验证助手"
+        },
+        "order": 2
+      },
+      {
+        "key": "review",
+        "roleKey": "reviewer",
+        "label": {
+          "en_US": "Code Review Assistant",
+          "zh_Hans": "代码审查助手"
+        },
+        "order": 3
+      },
+      {
+        "key": "approval",
+        "roleKey": "approver",
+        "label": {
+          "en_US": "Human Approver",
+          "zh_Hans": "人工审批人"
+        },
+        "order": 4
+      },
+      {
+        "key": "pr_execution",
+        "roleKey": "pr_executor",
+        "label": {
+          "en_US": "PR Execution Assistant",
+          "zh_Hans": "PR 执行助手"
+        },
+        "order": 5
+      }
+    ],
+    "stages": [
+      {
+        "key": "requirements",
+        "label": {
+          "en_US": "Requirements and acceptance criteria",
+          "zh_Hans": "需求与验收标准"
+        },
+        "icon": "file-text",
+        "order": 0
+      },
+      {
+        "key": "implementation",
+        "label": {
+          "en_US": "Implementation and candidate freeze",
+          "zh_Hans": "实现与封存候选"
+        },
+        "icon": "code",
+        "order": 1
+      },
+      {
+        "key": "verification",
+        "label": {
+          "en_US": "Independent verification",
+          "zh_Hans": "独立验证"
+        },
+        "icon": "test-tube",
+        "order": 2
+      },
+      {
+        "key": "review",
+        "label": {
+          "en_US": "Code review",
+          "zh_Hans": "代码审查"
+        },
+        "icon": "search",
+        "order": 3
+      },
+      {
+        "key": "approval",
+        "label": {
+          "en_US": "Human PR authorization",
+          "zh_Hans": "人工授权 PR"
+        },
+        "icon": "shield-check",
+        "order": 4
+      },
+      {
+        "key": "pr_creation",
+        "label": {
+          "en_US": "Create PR and check CI",
+          "zh_Hans": "创建 PR 并检查 CI"
+        },
+        "icon": "git-pull-request",
+        "order": 5
+      },
+      {
+        "key": "delivery",
+        "label": {
+          "en_US": "Delivery receipt",
+          "zh_Hans": "交付回执"
+        },
+        "icon": "clipboard-check",
+        "order": 6
+      }
+    ],
+    "presentation": {
+      "views": [
+        "tasks",
+        "pipeline",
+        "agent_timeline"
+      ],
+      "evidenceTypes": [
+        "platform.file-stage-evidence-schema@1",
+        "platform.human-decision@1"
+      ]
+    },
+    "nodes": [
+      {
+        "key": "define_requirements",
+        "label": {
+          "en_US": "Define requirements and acceptance criteria",
+          "zh_Hans": "明确需求与验收标准"
+        },
+        "stageKey": "requirements",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "coordinator",
+        "operationRef": "platform.file-stage-start@1",
+        "executorSlot": "coordinator",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "implement",
+        "label": {
+          "en_US": "Implement and freeze candidate",
+          "zh_Hans": "实现并固定候选"
+        },
+        "stageKey": "implementation",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "define_requirements",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "implementation",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "implementer",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "verify",
+        "label": {
+          "en_US": "Verify candidate independently",
+          "zh_Hans": "独立验证候选"
+        },
+        "stageKey": "verification",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "implement",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "verification",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "verifier",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "review_code",
+        "label": {
+          "en_US": "Review code independently",
+          "zh_Hans": "独立代码审查"
+        },
+        "stageKey": "review",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "verify",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "review",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "reviewer",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "human_approval",
+        "label": {
+          "en_US": "Explicit human PR authorization",
+          "zh_Hans": "显式人工授权 PR"
+        },
+        "stageKey": "approval",
+        "inputBindings": {
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "review_code",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "decision": "platform.human-decision@1"
+        },
+        "kind": "human_gate",
+        "laneKey": "approval",
+        "policyRef": "platform.file-stage-approval@1",
+        "candidateRoleKey": "approver",
+        "outcomes": [
+          "approved",
+          "rework",
+          "cancelled"
+        ],
+        "outcomeLabels": {
+          "approved": {
+            "en_US": "Approve PR creation",
+            "zh_Hans": "批准创建 PR"
+          },
+          "rework": {
+            "en_US": "Return for revision",
+            "zh_Hans": "退回修改"
+          },
+          "cancelled": {
+            "en_US": "Cancel this PR",
+            "zh_Hans": "取消本次 PR"
+          }
+        }
+      },
+      {
+        "key": "create_pr",
+        "label": {
+          "en_US": "Create or update PR and check CI",
+          "zh_Hans": "创建或更新 PR 并检查 CI"
+        },
+        "stageKey": "pr_creation",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "review_code",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "pr_execution",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "pr_executor",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "deliver_receipt",
+        "label": {
+          "en_US": "Generate delivery receipt",
+          "zh_Hans": "生成交付回执"
+        },
+        "stageKey": "delivery",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "create_pr",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "coordinator",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "coordinator",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "delivered",
+        "stageKey": "delivery",
+        "kind": "terminal",
+        "outcome": "delivered"
+      },
+      {
+        "key": "rework",
+        "stageKey": "approval",
+        "kind": "terminal",
+        "outcome": "rework",
+        "disposition": "await_new_subject"
+      },
+      {
+        "key": "cancelled",
+        "stageKey": "approval",
+        "kind": "terminal",
+        "outcome": "cancelled"
+      }
+    ],
+    "edges": [
+      {
+        "from": "define_requirements",
+        "to": "implement"
+      },
+      {
+        "from": "implement",
+        "to": "verify"
+      },
+      {
+        "from": "verify",
+        "to": "review_code"
+      },
+      {
+        "from": "review_code",
+        "to": "human_approval"
+      },
+      {
+        "from": "human_approval",
+        "to": "create_pr",
+        "outcome": "approved"
+      },
+      {
+        "from": "human_approval",
+        "to": "rework",
+        "outcome": "rework"
+      },
+      {
+        "from": "human_approval",
+        "to": "cancelled",
+        "outcome": "cancelled"
+      },
+      {
+        "from": "create_pr",
+        "to": "deliver_receipt"
+      },
+      {
+        "from": "deliver_receipt",
+        "to": "delivered"
+      }
+    ],
+    "roundPolicy": {
+      "entryNodeKey": "define_requirements",
+      "maxRounds": 10,
+      "onRework": "await_new_subject_then_next_round",
+      "onLimit": "attention",
+      "newVersionWhileActive": "supersede_round",
+      "terminalOutcomes": [
+        "delivered",
+        "rework",
+        "cancelled"
+      ]
+    },
+    "failurePolicy": {
+      "requiredNodeFailure": "block_and_attention",
+      "unknownExecution": "inspect_without_replay"
+    }
+  },
+  "binding": {
+    "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0",
+    "roleBindings": {
+      "approver": {
+        "kind": "human",
+        "selectionKey": "project-approver",
+        "approval": {
+          "projectRoles": [
+            "owner",
+            "manager"
+          ]
+        }
+      }
+    },
+    "executorBindings": {
+      "coordinator": {
+        "kind": "assistant",
+        "selectionKey": "configure-coordinator",
+        "roleKey": "coordinator"
+      },
+      "implementer": {
+        "kind": "assistant",
+        "selectionKey": "configure-implementer",
+        "roleKey": "implementer"
+      },
+      "verifier": {
+        "kind": "assistant",
+        "selectionKey": "configure-verifier",
+        "roleKey": "verifier"
+      },
+      "reviewer": {
+        "kind": "assistant",
+        "selectionKey": "configure-reviewer",
+        "roleKey": "reviewer"
+      },
+      "pr_executor": {
+        "kind": "assistant",
+        "selectionKey": "configure-pr-executor",
+        "roleKey": "pr_executor"
+      }
+    },
+    "parameters": {},
+    "limits": {
+      "maxConcurrentExecutions": 1,
+      "maxTechnicalAttemptsPerNode": 3
+    }
+  }
+}

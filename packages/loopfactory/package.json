@@ -15,7 +15,8 @@
     "THIRD-PARTY-NOTICES.md",
     "licenses",
     "plugin.json",
-    "skills"
+    "skills",
+    "sops"
   ],
   "scripts": {
     "build": "node scripts/build.mjs && tsc -p tsconfig.json && node scripts/assemble.mjs",

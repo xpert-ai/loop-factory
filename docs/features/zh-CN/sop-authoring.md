@@ -4,18 +4,55 @@
 
 LoopFactory 总 Assistant 可在选定项目中规划 SOP、编辑 workarea 文件，并调用 Xpert Platform 的 `pipeline-authoring` 工具校验、发布和配置流水线。平台负责声明资源、权限、不可变版本和调度；LoopFactory 提供 Coding 能力与规划指导。
 
+## 模板与项目身份
+
+`AgentPipelineTemplate` 是从 Agent Plugin 文件包中解析出的组件，包含可移植 SOP 声明、原生 Pipeline 图声明、表单、引用文件和内容摘要。它作为插件资源发布并按不可变版本管理。
+
+`configuration.template` 中的原生图会成为 Project Pipeline 定义。项目填写声明的 Assistant/Runtime 槽位和参数后，Xpert 生成具体的 `ProjectPipelineConfiguration` 及项目配置绑定。这个绑定负责项目配置、授权、调度和执行，与已发布的插件资源分开管理。
+
+`AgentPipelineTemplateReference` 通过 binding ID、版本、包摘要、组件 key 和内容摘要指向精确的已发布资源。`configuration.binding.templateRef` 是版本化模板身份；资源引用和项目绑定 ID 指向不同对象，不能互换。当前 API 没有独立的 `ProjectPipelineTemplate` 类型：文件包组件使用 `AgentPipelineTemplate`，项目中的具体配置使用 `ProjectPipelineConfiguration` 或项目绑定表示。
+
 ## 使用方式
 
 1. 在总 Assistant 对话中选择有管理权限的 Coding 项目。未选择项目时，可查询目录；编写与执行需要明确项目。
 2. 描述目标、输入输出、审核要求与交付范围。Assistant 从实际目录发现模板、适配器及可用 Assistant/Runtime，再选择复用或编写文件包。
 3. 声明使用 Agent Plugins 扩展版本 4 的 `pipelineTemplates`。在项目文件中编辑 `plugin.json`、SOP 声明、native pipeline、form 以及阶段说明；自定义副本使用自己的包名。
+
+所有用户可见的 SOP 文本都支持 `en_US`/`zh_Hans`/`zh_Hant` 多语言对象，同时兼容旧的单字符串。标准模板已本地化 Pipeline 标题、泳道/阶段/节点标签、人工门结果标签和阶段 Markdown 路径；解析器会把全部语言文件纳入摘要，运行时按当前用户语言选择，缺少首选语言时回退英文。`key`、`ref`、节点类型和 outcome code 等机器数据保持稳定，不随语言变化。
 4. 发布生成固定内容的版本与持久回执。配置选择具体版本及表单字段，启动是独立操作。未知发布结果先查询原请求；不因丢失响应重复发布或执行。
 5. 在平台 **插件 → Agent 插件 → 流水线模板** 中查看来源、版本、依赖、可见项目、文件和差异，也可复制完整包、校验、发布、查询回执及停用来源。
 6. 在项目 Pipeline 配置中包含历史文件版本，选择旧版创建新绑定。旧运行及证据保留原引用。
 
+## 内置标准案例：feature-pr
+
+仓库随原生插件分发 [`loopfactory-standard-sops`](../../../packages/loopfactory/sops/README.md) 文件包，首个组件为 `feature-pr@1.0.0`。它由总 Assistant 使用 SOP Tools 生成，经工程校对后通过平台通用校验与发布；使用普通声明、阶段文件和平台调度，不新增专用服务或流程入口。
+
+运行 `corepack pnpm pack:plugins` 可同时得到原生插件归档和标准 SOP ZIP。在 **插件 → Agent 插件** 导入 `loopfactory-standard-sops-1.0.0.zip`，或通过项目 workarea 发布完整文件包。原生插件安装与声明资源发布是不同操作，不隐式授予发布权限。
+
+用户改编流程：
+
+1. 在 **流水线模板** 中选择官方 `feature-pr` 版本，将完整包复制到获准项目的独立目录。
+2. 请总 Assistant 基于副本调整阶段、说明、交付文件或审批规则。使用自己的包名；同步修改原生 `template.key`、`binding.templateRef`、`form.templateRef`，更新包和组件版本。
+3. 通过同一套 SOP Tools 校验、发布，再按返回的精确资源引用绑定项目。不能覆盖官方同版本内容，也不能把资源绑定 ID 当项目流水线绑定 ID。
+4. 选择已发布的阶段助手和真实 Runtime；默认人工审批由项目 owner/manager 负责。确认本次执行与远端操作授权后才能启动。
+
+标准流程为需求、实现、独立验证、代码审查、人工 PR 授权、PR/CI 与交付回执。未知或失败的 CI 不能表示交付成功，拒绝审批不能走成功分支。当前模板的生成、校验、分发及改编不代表 GitHub/CI 完整业务闭环验收；本轮没有真实推送、PR、合并或发布。
+
+2026-12-11 本地验证：35 项入口测试、构建、类型检查和分发检查通过；ZIP 的 11 个文件与平台标准版本逐项摘要一致。总 Assistant 基于完整复制的标准包，独立发布了 `team-feature-pr-example@1.0.0`：审批收紧为 owner，审查增加 compatibility.md，原图与门禁保留。原版摘要未变，冲突复制返回 409 且未覆盖改动；重启 API 后两个版本仍在项目目录中。首次从空目录生成两次失败及后续工程校对如实保留。本次没有启动业务 Pipeline，也不代替各阶段的真实 Coding/PR/CI 验收。
+
 ## 接入与权限
 
-总 Assistant 模板版本为 `9`，manifest 为 `9.0.0`。它配置上下文压缩、待办、LoopFactory 目录、账号管理以及平台 `SandboxFile`、`pipeline-authoring`、`project-tasks` middleware。工具由模型根据实际观察选择，没有代码固定调用顺序。已有 Assistant 需要通过平台模板同步并发布；仅更新插件不会自动改写已安装 Assistant。
+总 Assistant 模板版本为 `11`，manifest 为 `11.0.0`。它配置上下文压缩、待办、LoopFactory 目录、账号管理以及平台 `SandboxFile`、`pipeline-authoring`、`project-tasks`、`skillsMiddleware` middleware。工具由模型根据实际观察选择，没有代码固定调用顺序。已有 Assistant 需要通过平台模板同步并发布；仅更新插件不会自动改写已安装 Assistant。
+
+模板依赖会为总 Agent 安装随包提供的 [`sop-authoring` Skill](../../../packages/loopfactory/skill-packages/sop-authoring/SKILL.md)，涵盖准确来源目录、实时 DSL schema、身份一致性、文件阶段输入契约及按诊断修复。构建将它复制到安装包根 `skills/`，由 Skills 工具发现和读取，不是只在提示词里提及。用户给出现有目录时直接检查该包，不用同名目录项替代；返回 digest 和 preview 但 `valid:false` 仍然阻断。语法/类型诊断标出文件、行列与字段；输入诊断说明节点、operation、期望 schema/数量类型和实际来源。
+
+模板 `11` 明确要求在检查和诊断 SOP 时读取 Skill，包括只读请求，不再仅要求“编辑前读取”。技能目录只提供元数据与路径，不是全文；启用技能或文件投影成功不能证明 Agent 已读取它。这仍是模型指导，不新增工具拦截器，也不把读取指导视为修改文件的授权。
+
+只读验收首次未达到读取技能的标准：模板 `10` 已提供选中的 Skill 和路径，但 Agent 直接校验、查询能力，没有读取 Skill。将模板 `11` 发布为 Assistant 实例 `15` 后，在独立对话中复用用户原话及同一 `qwen3.7-plus` 选择，实际调用为 `read_skill_file` → `sandbox_list_dir` → `project_pipeline_validate`；工具返回的技能全文与当前源码一致，草稿摘要不变。这证明该只读触发案例通过，不代表自主修复已验收或所有模型每次都会遵循。
+
+2026-12-11 本地接入：重启 API，并将验收用总 Assistant 从模板 `10` 同步发布为实例版本 `14`。宿主发现并安装 Skill 依赖，运行能力目录默认启用它，读取的文档与源码逐字节一致；模型选择和归档的上一版 Assistant 图保持不变。只读复验两个原失败草稿，内容摘要均未变化，但已能返回准确语法位置与输入期望/实际契约，并验证了中文诊断。未替用户修复草稿，也未启动业务 Pipeline；Agent 自主修复仍需新对话验收。
+
+验证通过 36 项插件测试、插件构建/类型/分发检查、平台库构建、54 项解析/目录回归，以及独立临时 PostgreSQL 数据库中的 18 项发布测试（1 项可选外部包案例跳过）。另 7 项工具入口运行测试在本次命令临时排除 Jest 于未修改的会话控制模块触发的 TS2589 后通过；未修改仓库配置掩盖或宣称修复该测试配置问题。
 
 总 Assistant 的 `project-tasks.tools` 配置仅暴露流水线启动及只读查询；阶段助手负责子任务派发和正式接受。阶段完成需要接受原 summary，单独接受子任务不会推进流水线。
 

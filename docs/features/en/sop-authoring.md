@@ -4,18 +4,55 @@
 
 The general LoopFactory Assistant can plan SOPs in a selected project, edit workarea files and use Xpert Platform's `pipeline-authoring` tools to validate, publish and configure pipelines. The platform owns declarations, authorization, immutable versions and scheduling. LoopFactory supplies Coding capabilities and planning guidance.
 
+## Template and project identities
+
+An `AgentPipelineTemplate` is the component parsed from an Agent Plugin file package. It contains the portable SOP declaration, the native Pipeline graph declaration, its form, referenced files and content digest. It is published and versioned as a plugin resource.
+
+The native graph in `configuration.template` becomes a Project Pipeline definition. After the project fills the declared Assistant/Runtime slots and parameters, Xpert creates a concrete `ProjectPipelineConfiguration` and a project binding. That binding controls project configuration, authorization, scheduling and execution; it is separate from the published plugin resource.
+
+`AgentPipelineTemplateReference` points to the exact published resource by binding ID, version, package digest, component key and content digest. `configuration.binding.templateRef` is the versioned template identity, while the resource reference and the project binding ID identify different objects. The current API has no separate `ProjectPipelineTemplate` type; use `AgentPipelineTemplate` for the package component and `ProjectPipelineConfiguration` or project binding for the configured project object.
+
 ## Workflow
 
 1. Select a Coding project you can manage. Without a project, the Assistant can discover resources; authoring and execution require an explicit project.
 2. Describe objectives, inputs, outputs, review requirements and delivery scope. The Assistant discovers actual templates, adapters and available Assistant/Runtime targets, then chooses whether to reuse or author a package.
 3. Use Agent Plugins extension version 4 with `pipelineTemplates`. Edit `plugin.json`, the SOP declaration, native pipeline, form and stage instructions in Project Files. Give a custom copy its own package identity.
+
+User-visible SOP text accepts the `en_US`/`zh_Hans`/`zh_Hant` locale-map form while keeping legacy strings valid. The standard template localizes the pipeline title, lane/stage/node labels, human-gate outcomes and stage Markdown paths. The parser includes every locale file in the content digest, and runtime selects the current language with an English fallback. Keys, refs, node kinds and outcome codes remain stable machine data.
 4. Publication creates an immutable resource version and durable receipt. Configuration selects that version and declared form values; starting remains a separate action. Query the original request after an uncertain publication outcome instead of duplicating side effects.
 5. Open **Plugins → Agent Plugins → Pipeline templates** to inspect sources, versions, dependencies, visible project usage, files and differences. Copy a complete package, validate, publish, inspect receipts or disable its source there.
 6. Include historical file versions in the project Pipeline configuration dialog to create a new binding from an older version. Existing runs and evidence keep their original references.
 
+## Built-in standard example: feature-pr
+
+The native package includes the portable [`loopfactory-standard-sops`](../../../packages/loopfactory/sops/README.md) resource bundle, initially providing `feature-pr@1.0.0`. The coordinating Assistant generated it through SOP Tools; engineering corrections were followed by the same generic platform validation and publication. It uses ordinary declarations, stage files and platform scheduling, not a dedicated service or workflow entry point.
+
+`corepack pnpm pack:plugins` produces both the native plugin archive and `loopfactory-standard-sops-1.0.0.zip`. Import the ZIP under **Plugins → Agent Plugins**, or publish the complete directory from an authorized Project workarea. Native installation and declaration publication are separate operations; installation does not grant resource publishing permission.
+
+To customize it:
+
+1. Select the official version under **Pipeline templates** and copy the complete package into a separate directory in an authorized Project.
+2. Ask the coordinating Assistant to adapt stages, instructions, required files or approval rules. Use a new package name and keep the native `template.key`, `binding.templateRef` and `form.templateRef` consistent, with explicit package and component versions.
+3. Validate and publish through the same SOP Tools, then bind the exact returned resource. Do not overwrite an official immutable version or confuse its resource binding ID with a configured Project pipeline binding ID.
+4. Select published stage Assistants and real Runtimes. Human approval defaults to current Project owners/managers. Starting work and performing remote operations require their respective authorization.
+
+The flow covers requirements, implementation, independent verification, review, human PR authorization, PR/CI and a delivery receipt. Unknown or failed CI is not success; rejection cannot take the successful path. Generation, validation, distribution and customization do not establish end-to-end GitHub/CI acceptance. No real push, PR, merge or release was performed in this work.
+
+Local verification on 2026-12-11 passed 35 entry-package tests, build, type-check and distribution checks. All 11 ZIP files matched the published standard version by digest. Starting from a complete platform copy, the Assistant independently published `team-feature-pr-example@1.0.0` with owner-only approval and an additional compatibility.md review deliverable, preserving the graph and gates. The original digest stayed unchanged; conflicting copy returned 409 without overwriting edits. Both versions remained in the project catalog after API restart. Two failed initial from-scratch generations and subsequent engineering corrections are recorded honestly. No business Pipeline was started; this does not replace real Coding, PR or CI acceptance.
+
 ## Integration and permissions
 
-The general Assistant template is version `9`, with manifest `9.0.0`. It includes context compression, todos, the LoopFactory catalog, account management and platform `SandboxFile`, `pipeline-authoring` and `project-tasks` middleware. The model chooses tools from observations; no fixed call sequence is coded. Existing Assistants need explicit platform template synchronization and publication; a plugin update alone does not rewrite them.
+The general Assistant template is version `11`, with manifest `11.0.0`. It includes context compression, todos, the LoopFactory catalog, account management and platform `SandboxFile`, `pipeline-authoring`, `project-tasks` and `skillsMiddleware` middleware. The model chooses tools from observations; no fixed call sequence is coded. Existing Assistants need explicit platform template synchronization and publication; a plugin update alone does not rewrite them.
+
+Its template dependency installs the bundled [`sop-authoring` Skill](../../../packages/loopfactory/skill-packages/sop-authoring/SKILL.md) for the coordinating Agent. The Skill covers exact source-directory selection, live DSL schemas, identity consistency, file-stage input contracts and diagnosis-driven repair. It is copied into the installable plugin's `skills/` root, discovered and read through Skills tools, not merely mentioned in a prompt. A named existing directory is inspected directly; a similarly titled catalog entry cannot substitute for it. `valid:false` remains blocking even when a digest and preview are returned. Syntax/type diagnostics identify the file, line/column and field; input diagnostics explain the node, operation, expected schema/cardinality and actual source.
+
+Template `11` explicitly instructs the Agent to read the Skill for inspection and diagnosis, including read-only requests, not only before editing. The Skill catalog supplies metadata and a path, not the full instructions; an enabled Skill or a successful file projection alone does not establish that the Agent read it. This remains model guidance, not a tool interceptor or automatic permission to repair files.
+
+Read-only acceptance initially failed the Skill-reading criterion: template `10` exposed the selected Skill and its path, but the Agent called validation and capability discovery without reading it. After publishing template `11` as Assistant version `15`, a separate conversation repeated the exact original request with the same `qwen3.7-plus` selection. Its calls were `read_skill_file` → `sandbox_list_dir` → `project_pipeline_validate`; the returned Skill text matched the current source, and the draft digest remained unchanged. This verifies that read-only trigger case, not autonomous repair or universal model compliance.
+
+Local activation on 2026-12-11 restarted the API and synchronized/published the acceptance Assistant as version `14` from template `10`. The host discovered the Skill, installed its dependency and exposed it as a default-enabled runtime capability; its served document matched the source bytes. Model selections and the archived previous Assistant graph were preserved. Read-only validation of the two existing failed drafts retained their exact digests while returning precise syntax locations and expected/actual input contracts, including Chinese diagnostics. The drafts were not repaired and no business Pipeline was started; autonomous Agent repair still requires fresh conversational acceptance.
+
+Verification passed 36 plugin tests, plugin build/type-check/distribution checks, the platform library build, 54 parser/catalog regressions and 18 publication tests in a disposable PostgreSQL database (one optional external-package fixture skipped). Seven tool-entry runtime tests passed with a command-local exclusion of Jest's TS2589 in the unchanged conversation-control module; that test-configuration issue was not fixed or hidden in repository configuration.
 
 The general Assistant configures `project-tasks.tools` for pipeline startup and read-only queries only; stage Assistants dispatch children and make formal decisions. Stage completion requires acceptance of the original summary; accepting only a child does not advance the pipeline.
 

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "loopfactory-standard-sops",
+  "version": "1.0.0",
+  "description": "LoopFactory official standard SOP: feature-to-PR workflow template",
+  "extensions": {
+    "xpertai": {
+      "version": 4,
+      "pipelineTemplates": [
+        {
+          "key": "feature-pr",
+          "path": "sop.json"
+        }
+      ]
+    }
+  }
+}
