@@ -6,6 +6,7 @@ includeWorkspaceRoot: false
 
 overrides:
   '@xpert-ai/contracts': file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz
+  '@xpert-ai/plugin-sdk': file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
 
 minimumReleaseAgeExclude:
   - '@xpert-ai/*'

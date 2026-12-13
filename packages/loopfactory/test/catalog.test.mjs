@@ -77,7 +77,9 @@ test('coordinating entry composes platform authoring and execution without a sec
     assert(graph.connections.some(c => c.from === graph.team.agent.key && c.to === node.key && c.required))
   }
   assert.equal(graph.team.features.sandbox.enabled, true)
-  assert.equal(template.manifest.version, '11.0.0')
+  assert.equal(template.manifest.version, '12.0.0')
+  assert.equal(graph.team.version, template.manifest.version.split('.')[0])
+  assert.equal(graph.team.agentConfig.recursionLimit, 512)
   const taskTools = nodes.find(n => n.entity.provider === 'project-tasks').entity.options.tools
   assert(taskTools.includes('project_start_pipeline'))
   assert(taskTools.includes('project_get_pipeline'))

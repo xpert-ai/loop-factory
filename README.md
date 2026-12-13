@@ -94,7 +94,7 @@ Use **Node.js 22.14+** and the exact pnpm version declared in [`package.json`](p
 
 This repository uses pnpm workspaces and native recursive scripts. Builds follow workspace dependency order with one package at a time. Root `test` and `typecheck` build the workspace first so they also work without pre-existing `dist` output.
 
-This preview uses paired Contracts and SDK archives built from the immutable Xpert commit in [`tools/host-sdk-source.json`](tools/host-sdk-source.json). Use a separate, clean checkout at that exact commit, then prepare both archives **before** installing this workspace. The script runs upstream's locked install and existing SDK build; it does not modify a running host:
+This preview builds Contracts and the Plugin SDK together from the Xpert commit in [`tools/host-sdk-source.json`](tools/host-sdk-source.json) and the [localized declaration and form patch](tools/host-sdk-i18n.patch). Use a clean checkout at that commit. The script checks the patch SHA-256, applies it to a temporary copy and verifies both archive digests against the lockfile before replacing the local preview. The source checkout stays clean. Prepare the pair before installing this workspace.
 
 ```sh
 node tools/prepare-host-sdk.mjs /absolute/path/to/pinned-xpert
@@ -110,7 +110,7 @@ corepack pnpm test:archive packages/loopfactory
 
 `prepare-host-sdk` records both archives' source commit and digests; `ci-sdk` verifies their SHA-512 against the lockfile. CI uses the same fixed-source build and verifies cached archives too, without a manually hosted SDK URL. `verify` checks brand generation, metadata, plugin lifecycles and built View assets. `pack:plugins` writes plugin tarballs and a SHA-256 manifest under ignored `artifacts/`; it does not publish packages or install them in a host. `test:archive` checks isolated imports using this workspace's tested host dependencies; a compatible host checkout can also be supplied.
 
-Both local archives must match the workspace file dependencies and lockfile. The Contracts override keeps the SDK and all consumers on the same source revision. Their upstream version is **3.42.0**, but these source builds are not the public npm release of that version. Public SDK **3.43.0** still lacks the required Provider delivery-recovery contract as of 2026-12-11. Version ranges alone do not establish host compatibility.
+Both local archives must match the workspace file dependencies and lockfile. Workspace overrides pin Contracts and the Plugin SDK for all consumers, including automatically installed peers. Their upstream version is **3.42.0**, but these source builds are not the public npm release of that version. Public SDK **3.43.0** still lacks the required Provider delivery-recovery contract as of 2026-12-11. Version ranges alone do not establish host compatibility.
 
 To edit the identity, update [`tools/brand.mjs`](tools/brand.mjs), run `corepack pnpm brand:generate`, and inspect [`assets/branding/preview.html`](assets/branding/preview.html). Generated SVGs and per-package modules are committed source assets; they need no CDN or shared runtime package.
 

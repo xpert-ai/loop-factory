@@ -1,11 +1,31 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { previewArchives, verifyArchive, verifyPreviewArchives } from './ci-sdk.mjs'
-import { assertSource } from './prepare-host-sdk.mjs'
+import { assertSource, verifyContractsPatch } from './prepare-host-sdk.mjs'
+test('preview workspace resolves every Contracts and Plugin SDK peer from the pinned pair', async t => {
+  const lock = await readFile(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8')
+  const archives = previewArchives(lock)
+  if (!archives.length) return t.skip('Workspace uses published packages')
+  // pnpm may generate multiple peer snapshots for the same archive.
+  const resolutions = [...lock.matchAll(/^  '(@xpert-ai\/(?:contracts|plugin-sdk))@([^'(]+)/gm)]
+  for (const name of ['contracts', 'plugin-sdk']) {
+    const archive = archives.find(item => item.path.startsWith(`artifacts/host-sdk/xpert-ai-${name}-`))
+    assert.ok(archive, `Missing pinned ${name} archive`)
+    const sources = resolutions.filter(([, pkg]) => pkg === `@xpert-ai/${name}`).map(([, , source]) => source)
+    assert.deepEqual(new Set(sources), new Set([`file:${archive.path}`]), name)
+  }
+})
+test('preview Contracts patch must match its pinned digest', () => {
+  const patch = Buffer.from('reviewed patch')
+  const pin = { contractsPatchSha256: createHash('sha256').update(patch).digest('hex') }
+  verifyContractsPatch(pin, patch)
+  assert.throws(() => verifyContractsPatch(pin, Buffer.from('changed patch')), /source pin/)
+  assert.throws(() => verifyContractsPatch({}, patch), /source pin/)
+})
 test('paired SDK archives are locked to reviewed bytes, never arbitrary replacements', () => {
   const bytes = Buffer.from('reviewed archive'), integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64')
   const lock = `    resolution: {integrity: ${integrity}, tarball: file:artifacts/host-sdk/sdk.tgz}`

@@ -10,7 +10,7 @@ import { entities, moduleContext } from '../dist/modules.js'
 import {
   agentPipelineTemplateSchema, projectPipelineConfigurationDeclarationSchema,
   projectPipelineConfigurationFormSchema, validateProjectPipelineConfigurationForm,
-  validateProjectPipelineDefinition
+  validateProjectPipelineDefinition, resolveI18nText
 } from '@xpert-ai/contracts'
 
 const context = () => ({ config: plugin.config.schema.parse({}), resolve() { throw Error('not used') } })
@@ -37,11 +37,16 @@ test('bundled SOP is a complete portable declaration with real file-stage contra
     if (node.operationRef === 'platform.file-stage@1')
       assert.equal(node.inputBindings.previous.from, 'node_output')
     assert(stage.files.length > 0)
-    const instructionPath = typeof stage.instructions === 'string' ? stage.instructions : stage.instructions.zh_Hans
-    const instructions = await readFile(new URL(instructionPath, sopRoot), 'utf8')
-    for (const file of stage.files) {
-      assert(!file.includes('/'), 'Required delivery files are filenames, not instruction paths')
-      assert(instructions.includes(file), `Missing delivery instructions for ${file}`)
+    assert.equal(typeof stage.instructions, 'object')
+    const paths = ['en', 'zh-Hans'].map(language => resolveI18nText(stage.instructions, language))
+    assert.equal(new Set(paths).size, 2, `Missing localized instructions for ${node.key}`)
+    assert.equal(resolveI18nText(stage.instructions, 'fr-FR'), stage.instructions.en_US)
+    for (const path of paths) {
+      const instructions = await readFile(new URL(path, sopRoot), 'utf8')
+      for (const file of stage.files) {
+        assert(!file.includes('/'), 'Required delivery files are filenames, not instruction paths')
+        assert(instructions.includes(file), `Missing delivery instructions for ${file} in ${path}`)
+      }
     }
   }
   for (const path of declaration.resources) assert((await readFile(new URL(path, sopRoot))).length > 0)
@@ -117,6 +122,45 @@ test('coordinating Assistant can discover and load its bundled SOP authoring Ski
   successor.inputBindings.previous.nodeKey = source.key
   assert.deepEqual(validateProjectPipelineDefinition(template), [])
   assert(binding.executorBindings[successor.executorSlot])
+})
+test('SOP authoring distinguishes localized declarations from the manifest and form', async () => {
+  const guide = await readFile(new URL('../skills/sop-authoring/SKILL.md', import.meta.url), 'utf8')
+  const manifest = await sopJson('plugin.json')
+  const sop = await sopJson('sop.json')
+  const form = await sopJson('form.json')
+  assert.equal(typeof manifest.description, 'string')
+  assert.match(guide, /`plugin\.json`\s+description a single string/)
+  assert.match(guide, /`form\.json`, extend each existing locale map/)
+  assert.match(guide, /stages\.\*\.instructions/)
+  assert.match(guide, /sandbox_multi_edit_file/)
+  assert.match(guide, /sandbox_write_file` for new files/)
+  assert.match(guide, /Leave unreferenced Markdown untouched/)
+  assert.match(guide, /templates\[\]\.declaration\.stages/)
+  assert.match(guide, /human_gate/)
+  const checklist = [...guide.matchAll(/^\| (\w+) \| (stages\/[^ ]+) \| ([^, ]+), ([^ ]+) \|$/gm)]
+  assert.deepEqual(checklist.map(([, key]) => key).sort(), Object.keys(sop.stages).sort())
+  for (const [, key, original, english, traditional] of checklist) {
+    assert.equal(original, sop.stages[key].instructions.zh_Hans)
+    assert.equal(english, sop.stages[key].instructions.en_US)
+    assert.equal(traditional, original.replace('stages/', 'stages/zh_Hant/'))
+  }
+  const title = { ...sop.title, zh_Hant: '需求到 PR' }
+  const stages = structuredClone(sop.stages)
+  const example = guide.match(/```yaml\ninstructions:\n[\s\S]*?\n```/)
+  assert(example)
+  const { instructions } = parseYaml(example[0].split('\n').slice(1, -1).join('\n'))
+  assert.equal(instructions.zh_Hans, stages.review_code.instructions.zh_Hans)
+  assert.equal(new Set(Object.values(instructions)).size, 3)
+  stages.review_code.instructions = instructions
+  const parsed = agentPipelineTemplateSchema.parse({ ...sop, title, stages })
+  assert.deepEqual(parsed.title, title)
+  assert.equal(resolveI18nText(parsed.stages.review_code.instructions, 'zh-Hant'), 'stages/zh_Hant/review.md')
+  assert(projectPipelineConfigurationFormSchema.safeParse(form).success)
+  assert.equal(resolveI18nText(form.description, 'zh-Hant'), form.description.zh_Hans)
+  const trilingual = projectPipelineConfigurationFormSchema.parse({
+    ...form, description: { ...form.description, zh_Hant: '授權' }
+  })
+  assert.equal(resolveI18nText(trilingual.description, 'zh-Hant'), '授權')
 })
 test('single root declares all entities and providers for host ownership/preflight', () => {
   const root = plugin.register(context())

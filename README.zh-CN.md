@@ -94,7 +94,7 @@ flowchart LR
 
 本仓库使用 pnpm workspace 和原生递归脚本，按工作区依赖顺序逐包构建。根目录的 `test` 和 `typecheck` 会先构建工作区，不依赖已有的 `dist` 产物。
 
-当前预览使用配对的 Contracts 与 SDK 归档，来源固定在 [`tools/host-sdk-source.json`](tools/host-sdk-source.json) 的 Xpert 提交。准备该提交的独立、干净检出目录，再**构建归档并安装本仓库依赖**。脚本使用上游锁文件和已有构建方式，不修改运行中的宿主：
+当前预览基于 [`tools/host-sdk-source.json`](tools/host-sdk-source.json) 固定的 Xpert 提交和[声明及表单多语言补丁](tools/host-sdk-i18n.patch)，配对构建 Contracts 与 Plugin SDK。请准备该提交的干净检出目录。脚本校验补丁的 SHA-256，仅在临时副本应用补丁，两份归档都通过锁文件摘要校验后才更新本地预览。原检出目录保持不变。先构建归档，再安装工作区依赖。
 
 ```sh
 node tools/prepare-host-sdk.mjs /absolute/path/to/pinned-xpert
@@ -110,7 +110,7 @@ corepack pnpm test:archive packages/loopfactory
 
 `prepare-host-sdk` 记录两个归档的源码提交与摘要，`ci-sdk` 对照锁文件校验 SHA-512。CI 使用相同固定源码构建，并校验缓存命中的归档，不再依赖人工提供 SDK 下载地址。`verify` 校验品牌生成结果、插件元数据、生命周期和 View 构建产物。`pack:plugins` 在忽略的 `artifacts/` 目录生成插件 tarball 和 SHA-256 清单，不会发布包或安装到宿主；`test:archive` 使用本工作区已测试的宿主依赖验证隔离导入，也可传入兼容宿主目录。
 
-两个归档必须与工作区文件依赖和锁文件一致；Contracts override 保证 SDK 与所有消费者使用同一来源。上游版本号为 **3.42.0**，但配对源码构建不等同于该版本的公开 npm 包。截至 2026-12-11，公开 SDK **3.43.0** 仍缺少所需的 Provider 交付恢复契约，不能仅按版本号判断宿主兼容性。
+两个归档必须与工作区文件依赖和锁文件一致。工作区通过 overrides 为所有包统一指定 Contracts 和 Plugin SDK 的来源，自动安装的对等依赖也使用这两个归档。上游版本号为 **3.42.0**，但配对源码构建不等同于该版本的公开 npm 包。截至 2026-12-11，公开 SDK **3.43.0** 仍缺少所需的 Provider 交付恢复契约，不能仅按版本号判断宿主兼容性。
 
 修改品牌时，编辑 [`tools/brand.mjs`](tools/brand.mjs)，运行 `corepack pnpm brand:generate`，再打开 [`assets/branding/preview.html`](assets/branding/preview.html) 检查。生成的 SVG 与各包的模块作为源码资产入库，不需要 CDN 或共享运行时包。
 

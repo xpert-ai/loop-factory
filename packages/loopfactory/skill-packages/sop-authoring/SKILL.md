@@ -1,6 +1,6 @@
 ---
 name: sop-authoring
-description: Inspect, validate, diagnose, create, customize and repair declarative SOP packages with Xpert SOP Tools. Use for read-only SOP checks and error explanations as well as edits to plugin.json, declarations, pipeline graphs, forms and stage instructions.
+description: Inspect, validate, diagnose, author, localize and repair Xpert SOP packages. Use for read-only checks and edits. For stage translations, open only files bound by stages.*.instructions. 工作阶段说明只读取 SOP 声明引用的原文。未引用的 stages/approval.md 不要打开或翻译，人工审批标签在 pipeline.json 中处理。
 ---
 
 # SOP authoring
@@ -10,6 +10,33 @@ ordinary declarative Agent Plugin packages, including the built-in feature-pr
 example. It does not grant publication, execution or remote-delivery permission.
 Read-only inspection and error explanation are also SOP authoring-domain tasks.
 Apply this guide, but do not edit files when the user has only asked for diagnosis.
+
+## Translation checklist for an existing SOP
+
+Read the selected SOP declaration in full. Build a checklist from
+`stages.*.instructions` or the matching `templates[].declaration.stages` in
+the validation preview. For each work node, record the source path and missing
+locale paths. Leave unreferenced Markdown untouched.
+
+**读取阶段说明之前**，先核对该路径对应的工作节点。逐个读取清单中的原文，
+不要按目录批量读取。流程图中的人工审批（`human_gate`）没有工作阶段说明。
+例如，下表没有引用 `stages/approval.md`，因此跳过该文件的读取和翻译。
+
+For example, a feature-to-PR SOP can have seven diagram stages and these six
+instruction bindings. Derive the actual rows from the user's declaration.
+
+| Work node | Source path | New paths for English and Traditional Chinese |
+| --- | --- | --- |
+| define_requirements | stages/requirements.md | stages/en_US/requirements.md, stages/zh_Hant/requirements.md |
+| implement | stages/implementation.md | stages/en_US/implementation.md, stages/zh_Hant/implementation.md |
+| verify | stages/verification.md | stages/en_US/verification.md, stages/zh_Hant/verification.md |
+| review_code | stages/review.md | stages/en_US/review.md, stages/zh_Hant/review.md |
+| create_pr | stages/pr_creation.md | stages/en_US/pr_creation.md, stages/zh_Hant/pr_creation.md |
+| deliver_receipt | stages/delivery.md | stages/en_US/delivery.md, stages/zh_Hant/delivery.md |
+
+These six source files need twelve new translations. Translate the approval
+labels and outcomes in `pipeline.json`. Check the declaration for each package,
+even when its directory contains more Markdown files.
 
 ## Find the actual source
 
@@ -37,7 +64,7 @@ Apply this guide, but do not edit files when the user has only asked for diagnos
 
 ## Author from the live contracts
 
-Use `project_pipeline_capabilities` with `schema: "template"`, `"pipeline"` or
+When a contract is unclear, use `project_pipeline_capabilities` with `schema: "template"`, `"pipeline"` or
 `"form"` for the document being edited. Inspect the returned adapter descriptors
 for operation inputs, outputs, cardinality, outcomes and registered refs.
 An adapter `schemaRef` is an identity, not an inline JSON Schema. Do not guess its
@@ -90,12 +117,6 @@ For the currently installed generic file-stage adapters:
   `stages.<nodeKey>.files` lists delivery **filenames**, such as `review.md`,
   not instruction paths such as `stages/review.md`.
 
-User-visible declaration text may be a legacy string or a locale map with required
-`en_US` and optional `zh_Hans`/`zh_Hant`. Use locale maps for pipeline titles,
-lane/stage/node labels, outcome labels and stage `instructions`; each instruction
-path must point to a real package-relative Markdown file. Keep keys, refs, node
-kinds, ports and outcome codes language-neutral.
-
 For an existing work node following a work node named `produce`, the input
 fragment is:
 
@@ -117,6 +138,48 @@ Preserve the chosen SOP's independent verification, review, human approval and
 failure/rework branches. Adding a review filename also requires corresponding
 stage instructions. Do not delete gates, change required schemas, substitute
 operations or add fake terminal success merely to make validation pass.
+
+## Localize an existing SOP
+
+Use the work-node checklist above. Read each declaration once.
+Combine repairs and translations in a single
+`sandbox_multi_edit_file` per existing file where possible. For a full
+replacement use `sandbox_edit_file` with the original content. Reserve
+`sandbox_write_file` for new files. Check tool results for errors. Keep
+progress updates brief and leave time for final validation and a reply.
+
+Use `en_US` (required), `zh_Hans` (Simplified Chinese) and `zh_Hant`
+(Traditional Chinese) for the requested locales. Cover all of these fields:
+
+- SOP title and description, pipeline title, lane, stage and node labels,
+  and every gate `outcomeLabels` value. Keep machine keys, refs, ports,
+  outcome codes, delivery filenames and approval rules unchanged.
+- In `form.json`, extend each existing locale map, including the description,
+  Assistant and Runtime slot labels and descriptions, parameter labels,
+  descriptions and choice labels. Keep the package manifest `plugin.json`
+  description a single string and preserve the manifest when translating a draft.
+- In the SOP declaration, replace each work stage's scalar `instructions`
+  path with a locale map. **Reuse the existing file at its original path**
+  for its language. Create only the missing translations. For example, with
+  Simplified Chinese source and three requested locales:
+
+```yaml
+instructions:
+  en_US: stages/en_US/review.md
+  zh_Hans: stages/review.md
+  zh_Hant: stages/zh_Hant/review.md
+```
+
+Use the actual relative paths. Reuse shared paths and create each missing
+translation once. Preserve the full procedure, evidence, filenames,
+authorization conditions and the existing stage `files` lists.
+
+Validate the final directory. Compare the new files against the instruction
+paths in the checklist. Each new translation must be referenced by its intended
+node. A valid legacy string still selects one file for every language.
+Check that every requested locale is actually present in
+the resulting form and instruction maps and that its path exists. Report
+any missing translations explicitly.
 
 ## Repair with evidence
 
@@ -152,3 +215,9 @@ catalog contributionKey, templateRef, resource reference and declared form slots
 Only the successful configuration receipt's Project bindingId can start a
 pipeline; a publication resource bindingId cannot. Never infer Git push, PR,
 merge, npm release or deployment approval from permission to author an SOP.
+
+For a combined repair and localization request, use the declaration to scope
+file reads as well as writes. Before each `sandbox_read_file` for a stage
+document, match its exact path to a work node's `instructions`. Skip a path
+that appears only in the package file list unless the user requested that
+document separately.

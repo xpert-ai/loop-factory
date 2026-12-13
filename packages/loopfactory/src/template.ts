@@ -21,9 +21,10 @@ const middleware = [
 ]
 export const graph = {
   team: {
-    name: identity.key, title: identity.title.zh_Hans, description: identity.description, version: '11', type: XpertTypeEnum.Agent,
+    name: identity.key, title: identity.title.zh_Hans, description: identity.description, version: '12', type: XpertTypeEnum.Agent,
     avatar: identity.avatar,
-    agent: { key: identity.key }, agentConfig: { recursionLimit: 320 },
+    // A tool call spans multiple graph steps. Leave room for the final validation and reply on multi-file edits.
+    agent: { key: identity.key }, agentConfig: { recursionLimit: 512 },
     options: { workspaceScope: { mode: 'project-preferred' } },
     features: { sandbox: { enabled: true, provider: 'nsjail' }, opener: { enabled: true, message: identity.description, questions: identity.startPrompts },
       suggestion: { enabled: false, prompt: '' }, textToSpeech: { enabled: false }, speechToText: { enabled: false } }
@@ -51,7 +52,7 @@ When no Project is selected, use read-only project discovery and explain that fi
 } satisfies TXpertTeamDraft
 
 export const template: XpertTemplateContribution = { ...identity, type: XpertTypeEnum.Agent,
-  manifest: { schemaVersion: 2, version: '11.0.0', execution: { offline: 'requires-online' } },
+  manifest: { schemaVersion: 2, version: '12.0.0', execution: { offline: 'requires-online' } },
   targetApps: ['xpert'], targetAppMeta: { xpert: { types: ['assistant'], requiredPlugins: ['@xpert-ai/plugin-loopfactory'] } },
   dependencies: { skills: [{ pluginName: '@xpert-ai/plugin-loopfactory', componentKey: 'sop-authoring', targetAgentKey: identity.key }] },
   dslContent: JSON.stringify(graph) }

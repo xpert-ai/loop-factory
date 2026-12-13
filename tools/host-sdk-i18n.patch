@@ -1,0 +1,149 @@
+diff --git a/packages/contracts/src/agent-plugin-project.ts b/packages/contracts/src/agent-plugin-project.ts
+index d2098b7429618e923e8524001983d18f8d05aea2..fd468844891aaf3a5733a4b610c12d8d5cea07f1 100644
+--- a/packages/contracts/src/agent-plugin-project.ts
++++ b/packages/contracts/src/agent-plugin-project.ts
+@@ -16,6 +16,21 @@ export const agentPluginFilePathSchema = z
+       path.split('/').every((part) => part !== '' && part !== '.' && part !== '..'),
+     'PACKAGE_RELATIVE_PATH_REQUIRED'
+   )
++/** A package resource may provide one path per locale while retaining string compatibility. */
++export const agentPluginLocalizedFilePathSchema = z.union([
++  agentPluginFilePathSchema,
++  z
++    .object({
++      en_US: agentPluginFilePathSchema,
++      zh_Hans: agentPluginFilePathSchema.optional(),
++      zh_Hant: agentPluginFilePathSchema.optional()
++    })
++    .strict()
++])
++export type AgentPluginLocalizedFilePath = z.output<typeof agentPluginLocalizedFilePathSchema>
++export function agentPluginFilePathVariants(value: AgentPluginLocalizedFilePath): string[] {
++  return typeof value === 'string' ? [value] : Object.values(value)
++}
+ const key = projectPipelineKeySchema
+ const text = z.union([
+   z.string().min(1),
+@@ -38,7 +53,7 @@ export const agentProjectDocumentSchema = z
+
+ export const agentProjectStageSchema = z
+   .object({
+-    instructions: agentPluginFilePathSchema,
++    instructions: agentPluginLocalizedFilePathSchema,
+     /** Files required among the formally accepted task artifacts. */
+     files: z
+       .array(agentProjectFileNameSchema)
+diff --git a/packages/contracts/src/ai/project-pipeline/configuration-form.ts b/packages/contracts/src/ai/project-pipeline/configuration-form.ts
+index 1413969eb350419f45f6ee51207e9d8d48137177..2ccade3ba3c63385c4567bb5b1f05cd44b69703f 100644
+--- a/packages/contracts/src/ai/project-pipeline/configuration-form.ts
++++ b/packages/contracts/src/ai/project-pipeline/configuration-form.ts
+@@ -1,11 +1,16 @@
+ import { z } from 'zod/v3'
+ import { projectPipelineConfigurationSchema, type ProjectPipelineConfiguration } from './configuration.schema'
+-import { projectPipelineJsonSchema, projectPipelineKeySchema, projectPipelineRefSchema } from './primitives.schema'
++import {
++  projectPipelineJsonSchema,
++  projectPipelineKeySchema,
++  projectPipelineLocaleMapSchema,
++  projectPipelineRefSchema
++} from './primitives.schema'
+ import { projectPipelineHostCapabilitiesSchema } from './compatibility.schema'
+ import { projectPipelineNativeModelBudgetSchema } from './budget.schema'
+ import { projectPipelineCommandCapabilitySchema } from './command-capability.schema'
+
+-const label = z.object({ en_US: z.string().min(1).max(200), zh_Hans: z.string().min(1).max(200).optional() }).strict()
++const label = projectPipelineLocaleMapSchema(200)
+ const field = { key: projectPipelineKeySchema, label, description: label.optional() }
+ const option = z.object({ value: z.string().min(1).max(200), label }).strict()
+ export const projectPipelineParameterFieldSchema = z.discriminatedUnion('type', [
+diff --git a/packages/contracts/src/ai/project-pipeline/definition.schema.ts b/packages/contracts/src/ai/project-pipeline/definition.schema.ts
+index a1d68c11bfb1e972f73b238ddae183277103be57..90553a82bf3e865e120b354c34f5ea985d3fcb1e 100644
+--- a/packages/contracts/src/ai/project-pipeline/definition.schema.ts
++++ b/packages/contracts/src/ai/project-pipeline/definition.schema.ts
+@@ -3,6 +3,7 @@
+ import { z } from 'zod/v3'
+ import {
+   projectPipelineEdgeSchema,
++  projectPipelineI18nTextSchema,
+   projectPipelineKeySchema,
+   projectPipelineLaneSchema,
+   projectPipelineRefSchema,
+@@ -21,7 +22,7 @@ const common = {
+     .string()
+     .max(80)
+     .regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/),
+-  title: z.string().min(1).max(240),
++  title: projectPipelineI18nTextSchema(240),
+   projectTypes: projectPipelineProjectTypesSchema,
+   subjectResolverRef: projectPipelineRefSchema,
+   roles: z.array(projectPipelineRoleSchema).min(1).max(100),
+diff --git a/packages/contracts/src/ai/project-pipeline/node.schema.ts b/packages/contracts/src/ai/project-pipeline/node.schema.ts
+index 494b30a575b42c60d5ab27d57d98a49937b24801..1f188804f9528c4145cecdc1bcd4e7bcb77e9aa4 100644
+--- a/packages/contracts/src/ai/project-pipeline/node.schema.ts
++++ b/packages/contracts/src/ai/project-pipeline/node.schema.ts
+@@ -1,13 +1,14 @@
+ import { z } from 'zod/v3'
+ import {
+   projectPipelineInputBindingSchema,
++  projectPipelineI18nTextSchema,
+   projectPipelineKeySchema,
+   projectPipelineRefSchema
+ } from './primitives.schema'
+
+ const base = {
+   key: projectPipelineKeySchema,
+-  label: z.string().min(1).max(240).optional(),
++  label: projectPipelineI18nTextSchema(240).optional(),
+   stageKey: projectPipelineKeySchema,
+   inputBindings: z.record(projectPipelineKeySchema, projectPipelineInputBindingSchema).optional(),
+   outputPorts: z.record(projectPipelineKeySchema, projectPipelineRefSchema).optional()
+@@ -54,7 +55,7 @@ export const projectPipelineNodeSchema = z.discriminatedUnion('kind', [
+       policyRef: projectPipelineRefSchema,
+       candidateRoleKey: projectPipelineKeySchema,
+       outcomes,
+-      outcomeLabels: z.record(projectPipelineKeySchema, z.string().min(1).max(120)).optional()
++      outcomeLabels: z.record(projectPipelineKeySchema, projectPipelineI18nTextSchema(120)).optional()
+     })
+     .strict(),
+   z
+diff --git a/packages/contracts/src/ai/project-pipeline/primitives.schema.ts b/packages/contracts/src/ai/project-pipeline/primitives.schema.ts
+index b35ded0e1966e10a5ada2ca418f976b6f7535a02..9d245e9b683d33eba236cde671815505de8522a3 100644
+--- a/packages/contracts/src/ai/project-pipeline/primitives.schema.ts
++++ b/packages/contracts/src/ai/project-pipeline/primitives.schema.ts
+@@ -1,5 +1,18 @@
+ import { z } from 'zod/v3'
+
++/**
++ * User-visible Pipeline copy may remain a string for backwards compatibility,
++ * or declare the supported locale variants. Machine keys and references stay
++ * separate from this presentation text.
++ */
++export const projectPipelineLocaleMapSchema = (maxLength: number) => {
++  const text = z.string().min(1).max(maxLength)
++  return z.object({ en_US: text, zh_Hans: text.optional(), zh_Hant: text.optional() }).strict()
++}
++
++export const projectPipelineI18nTextSchema = (maxLength: number) =>
++  z.union([z.string().min(1).max(maxLength), projectPipelineLocaleMapSchema(maxLength)])
++
+ /** Machine keys are independent of labels. Reserve mutation keys; record readers must still check own fields. */
+ export const projectPipelineKeySchema = z
+   .string()
+@@ -47,7 +60,7 @@ export const projectPipelineLaneSchema = z
+   .object({
+     key: projectPipelineKeySchema,
+     roleKey: projectPipelineKeySchema,
+-    label: z.string().min(1).max(240),
++    label: projectPipelineI18nTextSchema(240),
+     order: z.number().int().nonnegative()
+   })
+   .strict()
+@@ -75,7 +88,7 @@ export const projectPipelineIconSchema = z.enum([
+ export const projectPipelineStageSchema = z
+   .object({
+     key: projectPipelineKeySchema,
+-    label: z.string().min(1).max(240),
++    label: projectPipelineI18nTextSchema(240),
+     icon: projectPipelineIconSchema.optional(),
+     order: z.number().int().nonnegative()
+   })

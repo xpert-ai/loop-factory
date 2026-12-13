@@ -6,6 +6,7 @@ settings:
 
 overrides:
   '@xpert-ai/contracts': file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz
+  '@xpert-ai/plugin-sdk': file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
 
 importers:
 
@@ -101,6 +102,9 @@ importers:
       '@xpert-ai/contracts':
         specifier: file:../../artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz
         version: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(zod@3.25.67)
+      '@xpert-ai/plugin-sdk':
+        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
+        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.3))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -132,9 +136,6 @@ importers:
       '@types/react-dom':
         specifier: ^18.3.5
         version: 18.3.7(@types/react@18.3.32)
-      '@xpert-ai/plugin-sdk':
-        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
-        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.3))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       '@xpert-ai/plugin-shadcn-ui':
         specifier: workspace:*
         version: link:../shadcn-ui
@@ -190,8 +191,8 @@ importers:
         specifier: file:../../artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz
         version: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(zod@3.25.67)
       '@xpert-ai/plugin-sdk':
-        specifier: ^3.42.0
-        version: 3.43.0(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
+        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
+        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       i18next:
         specifier: 25.6.0
         version: 25.6.0(typescript@5.9.2)
@@ -238,6 +239,9 @@ importers:
       '@xpert-ai/contracts':
         specifier: file:../../artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz
         version: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(zod@3.25.67)
+      '@xpert-ai/plugin-sdk':
+        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
+        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -263,9 +267,6 @@ importers:
       '@types/react-dom':
         specifier: 18.3.7
         version: 18.3.7(@types/react@18.3.32)
-      '@xpert-ai/plugin-sdk':
-        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
-        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       '@xpert-ai/plugin-shadcn-ui':
         specifier: workspace:*
         version: link:../shadcn-ui
@@ -305,6 +306,9 @@ importers:
       '@xpert-ai/contracts':
         specifier: file:../../artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz
         version: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(zod@3.25.67)
+      '@xpert-ai/plugin-sdk':
+        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
+        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       i18next:
         specifier: 25.6.0
         version: 25.6.0(typescript@5.9.2)
@@ -354,9 +358,6 @@ importers:
       '@types/react-dom':
         specifier: 18.3.7
         version: 18.3.7(@types/react@18.3.32)
-      '@xpert-ai/plugin-sdk':
-        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
-        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       '@xpert-ai/plugin-shadcn-ui':
         specifier: workspace:*
         version: link:../shadcn-ui
@@ -463,6 +464,9 @@ importers:
       '@xpert-ai/contracts':
         specifier: file:../../artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz
         version: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(zod@3.25.67)
+      '@xpert-ai/plugin-sdk':
+        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
+        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.3))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       reflect-metadata:
         specifier: 0.2.2
         version: 0.2.2
@@ -485,9 +489,6 @@ importers:
       '@types/react-dom':
         specifier: ^18.3.0
         version: 18.3.7(@types/react@18.3.32)
-      '@xpert-ai/plugin-sdk':
-        specifier: file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz
-        version: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.3))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)
       '@xpert-ai/plugin-shadcn-ui':
         specifier: workspace:*
         version: link:../shadcn-ui
@@ -3057,31 +3058,13 @@ packages:
       '@langchain/core': ^1.0.2
 
   '@xpert-ai/contracts@file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz':
-    resolution: {integrity: sha512-XOjEngYlErYuOmSpKtGLYQ5iJw9Ol5dKnQBGqWtzhIXxVx0Vl3NyWXC+xf7XJiqjXM5XNcyP+zb8/HGwJA6yzA==, tarball: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz}
+    resolution: {integrity: sha512-n6Zj92WulOqzI43z2wjd10rpgyQRMQ+noylbg+hY0FiZ0gtQJsDkaxnghIxriRukqnZIUB9amIuOMxWS+ixQAA==, tarball: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz}
     version: 3.42.0
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
 
-  '@xpert-ai/plugin-sdk@3.43.0':
-    resolution: {integrity: sha512-A2FyFk26S8awavZ2PC154WehSpYpNs8ZbuhjXFCyPecq1sLQHX3wcjbhpmCrg7Om2CFYZ/HDkYqfmc1rvfxkLA==}
-    peerDependencies:
-      '@langchain/core': '*'
-      '@nestjs/common': '*'
-      '@nestjs/core': '*'
-      '@nestjs/cqrs': '*'
-      ajv: '*'
-      i18next: '*'
-      i18next-fs-backend: '*'
-      json-schema: '*'
-      jsonwebtoken: '*'
-      lodash-es: '*'
-      passport-jwt: '*'
-      rxjs: '*'
-      yaml: '*'
-      zod: ^3.25.0 || ^4.0.0
-
   '@xpert-ai/plugin-sdk@file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz':
-    resolution: {integrity: sha512-sWLKDDjC5Vzf34pWNLQr4wQwGZAFZU0dOzctYtSoJkZfuITacya28PRkcWrBUoYaGnNfhmaPEkwKoOjoMLz9yw==, tarball: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz}
+    resolution: {integrity: sha512-Llgs0duxZpc7XxrhHxwVpsCnZOv4lfWQD/zoAR/0ZSwNHlEOVxikmxZfkYBAxcJjE7FPRgRQJZE62jyhTMjjgw==, tarball: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz}
     version: 3.42.0
     peerDependencies:
       '@langchain/core': '*'
@@ -8591,31 +8574,6 @@ snapshots:
     transitivePeerDependencies:
       - '@a2ui/lit'
       - '@langchain/core'
-
-  '@xpert-ai/plugin-sdk@3.43.0(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)':
-    dependencies:
-      '@langchain/core': 0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67))
-      '@langchain/openai': 0.6.9(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(ws@8.23.1)
-      '@nestjs/common': 11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1)
-      '@nestjs/core': 11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1)
-      '@nestjs/cqrs': 11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1)
-      '@xpert-ai/contracts': file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(zod@3.25.67)
-      ajv: 8.20.0
-      express: 4.22.3(supports-color@8.1.1)
-      i18next: 25.6.0(typescript@5.9.2)
-      i18next-fs-backend: 2.7.3
-      js-tiktoken: 1.0.21
-      json-schema: 0.4.0
-      jsonwebtoken: 9.0.3
-      lodash-es: 4.18.1
-      passport-jwt: 4.0.1
-      rxjs: 7.8.1
-      yaml: 2.9.1
-      zod: 3.25.67
-    transitivePeerDependencies:
-      - '@a2ui/lit'
-      - supports-color
-      - ws
 
   '@xpert-ai/plugin-sdk@file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz(@a2ui/lit@0.8.3(signal-polyfill@0.2.3))(@langchain/core@0.3.72(openai@5.12.2(ws@8.23.1)(zod@3.25.67)))(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/cqrs@11.0.3(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(@nestjs/core@11.1.13(@nestjs/common@11.1.13(reflect-metadata@0.2.2)(rxjs@7.8.1)(supports-color@8.1.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(reflect-metadata@0.2.2)(rxjs@7.8.1))(ajv@8.20.0)(i18next-fs-backend@2.7.3)(i18next@25.6.0(typescript@5.9.2))(json-schema@0.4.0)(jsonwebtoken@9.0.3)(lodash-es@4.18.1)(passport-jwt@4.0.1)(rxjs@7.8.1)(supports-color@8.1.1)(ws@8.23.1)(yaml@2.9.1)(zod@3.25.67)':
     dependencies:
