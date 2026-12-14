@@ -6,14 +6,18 @@ import { test } from 'node:test'
 import { chromium } from 'playwright-core'
 import { FileDeliveryView, DELIVERY_VIEW, DELIVERY_VIEW_KEY } from '../modules/coding-project/dist/src/file-delivery/delivery-view.js'
 
-test('installed delivery view checks the selected receipt and bytes and clears stale files', { timeout: 25000 }, async t => {
+test('installed delivery view verifies same-name files across pages and clears stale files', { timeout: 25000 }, async t => {
   const id = randomUUID(), host = { hostType: 'agent', runtimeScope: { projectId: randomUUID() } }
   const view = new FileDeliveryView()
   const [manifest] = view.getViewManifests(host, 'agent.workbench')
   assert.equal(manifest.view.type, 'remote_component')
   const { html } = await view.getRemoteComponentEntry(host, DELIVERY_VIEW, manifest.view.component)
-  const bytes = Buffer.from([0, 127, 128, 255])
-  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const fileName = '交付檔案 v1.bin'
+  const contents = [Buffer.alloc(0), Buffer.from([0, 127, 128, 255])]
+  const files = contents.map((bytes, i) => ({
+    path: `files/part-${i + 1}/${fileName}`, targetId: id + ':' + i, kind: 'package',
+    bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex')
+  }))
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 376, height: 650 } })
@@ -28,15 +32,17 @@ test('installed delivery view checks the selected receipt and bytes and clears s
     if (m.type === 'requestData') {
       if (mode === 'denied') return { type: 'error', message: 'private host diagnostics' }
       const n = m.query.page
-      return { type: 'data', data: { total: 2, page: n, pageSize: 1,
+      return { type: 'data', data: { total: files.length, page: n, pageSize: 1,
         meta: { operationId: mode === 'wrong' ? randomUUID() : id, acceptance: 'agent-report-only', summary: 'Fixture summary' },
-        items: [{ path: 'files/part-' + n + '/data.bin', targetId: id + ':' + (n - 1), kind: 'package', bytes: bytes.length, sha256 }] } }
+        items: [files[n - 1]] } }
     }
     if (m.type !== 'requestFileAccess') return { type: 'error' }
     if (mode === 'pending') { waiting.resolve(); await late.promise }
     if (mode === 'missing') return { type: 'error', message: 'private host diagnostics' }
+    const bytes = contents[files.findIndex(file => file.targetId === m.targetId)]
+    if (!bytes) return { type: 'error' }
     const payload = mode === 'changed' ? Buffer.alloc(bytes.length) : mode === 'truncated' ? bytes.subarray(1) : bytes
-    return { type: 'fileAccessResult', result: { fileName: 'data.bin',
+    return { type: 'fileAccessResult', result: { fileName,
       url: 'data:application/octet-stream;base64,' + payload.toString('base64') } }
   })
   await page.route('**/*', route => {
@@ -59,11 +65,15 @@ test('installed delivery view checks the selected receipt and bytes and clears s
   await page.goto('https://delivery.test/')
   const frame = page.frameLocator('iframe')
   const button = name => frame.getByRole('button', { name, exact: true })
+  const [empty] = await Promise.all([page.waitForEvent('download'), button('Download ' + files[0].path).click()])
+  assert.deepEqual(await readFile(await empty.path()), contents[0])
+  assert.equal(calls.at(-1).targetId, id + ':0')
+  assert.deepEqual(downloads, [fileName])
   await button('Next').click()
-  const save = button('Download files/part-2/data.bin')
+  const save = button('Download ' + files[1].path)
   await save.waitFor()
   await frame.getByText('SHA-256', { exact: true }).click()
-  await frame.getByText(sha256).waitFor()
+  await frame.getByText(files[1].sha256).waitFor()
   assert.equal(await frame.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth), true)
   mode = 'changed'
   await save.click()
@@ -74,7 +84,7 @@ test('installed delivery view checks the selected receipt and bytes and clears s
   await page.evaluate(() => window.init('zh-TW'))
   await alert.filter({ hasText: /檔案與交付回執不符，未儲存/ }).waitFor()
   mode = 'missing'
-  const retry = button('下載 files/part-2/data.bin')
+  const retry = button('下載 ' + files[1].path)
   await retry.click()
   await alert.filter({ hasText: /下載失敗/ }).waitFor()
   assert.equal(await frame.getByText('private host diagnostics').count(), 0)
@@ -82,26 +92,28 @@ test('installed delivery view checks the selected receipt and bytes and clears s
   await retry.click()
   await alert.filter({ hasText: /未儲存/ }).waitFor()
   await page.evaluate(() => window.init('en'))
-  assert.deepEqual(downloads, [])
+  assert.deepEqual(downloads, [fileName])
   mode = 'normal'
   const [file] = await Promise.all([page.waitForEvent('download'), save.click()])
-  assert.deepEqual(await readFile(await file.path()), bytes)
+  assert.deepEqual(await readFile(await file.path()), contents[1])
+  assert.deepEqual(downloads, [fileName, fileName])
   assert.equal(calls.at(-1).targetId, id + ':1')
   assert.equal(calls.at(-1).fileKey, 'delivery-file')
   assert.equal(calls.at(-1).purpose, 'download')
   await page.evaluate(() => window.init('zh-Hans'))
-  await button('下载 files/part-2/data.bin').waitFor()
+  await button('下载 ' + files[1].path).waitFor()
   await page.evaluate(() => window.init('zh-TW'))
-  await button('下載 files/part-2/data.bin').waitFor()
+  await retry.waitFor()
   assert.deepEqual(calls.filter(m => m.type === 'requestData').map(m => m.query), [{ selectionId: id, page: 1 }, { selectionId: id, page: 2 }])
   for (mode of ['wrong', 'denied']) {
     await button('重新整理').click()
     await frame.getByText(/暫時無法讀取檔案/).waitFor()
-    assert.equal(await frame.getByText(/data.bin|private host diagnostics/).count(), 0)
+    assert.equal(await frame.getByText(fileName).count(), 0)
+    assert.equal(await frame.getByText('private host diagnostics').count(), 0)
   }
   mode = 'pending'
   await button('重新整理').click()
-  await button('下載 files/part-2/data.bin').click()
+  await retry.click()
   await waiting.promise
   await page.evaluate(() => {
     window.send({ type: 'hostEvent', event: { type: 'view.context.changed', data: { revision: 2, runtimeScope: {} } } })
@@ -111,6 +123,6 @@ test('installed delivery view checks the selected receipt and bytes and clears s
   late.resolve()
   await page.evaluate(() => window.send({ type: 'init', locale: 'en', initialQuery: {} }))
   await frame.getByText('Open a delivery card to view its files.').waitFor()
-  assert.deepEqual(downloads, ['data.bin'])
+  assert.deepEqual(downloads, [fileName, fileName])
   assert.deepEqual(errors, [])
 })
