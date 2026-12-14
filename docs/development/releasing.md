@@ -20,7 +20,9 @@ corepack pnpm pack:plugins
 corepack pnpm test:archive packages/loopfactory
 ```
 
-产物只有一个 `artifacts/xpert-ai-plugin-loopfactory-<version>.tgz`，另有 SHA-256 manifest。内部模块以编译结果复制进包，保留模块边界、装饰器元数据、前端资源、Skills 和许可证。不得发布工作区链接或开发机依赖。
+`pack:plugins` 生成一个原生插件 `artifacts/xpert-ai-plugin-loopfactory-<version>.tgz` 和一个声明式资源包 `artifacts/loopfactory-standard-sops-<version>.zip`。`artifacts/manifest.json` 分别记录两者的 SHA-256。安装原生插件后，仍需单独导入并启用 SOP 包。内部模块以编译结果复制进包，保留模块边界、装饰器元数据、前端资源、Skills 和许可证。不得发布工作区链接或开发机依赖。
+
+复核构建时，请固定 Node、pnpm、Info-ZIP 和配对 SDK 的版本，并比较两次构建的清单。打包命令只对 pnpm 解析后的依赖表排序，保留条件导出的匹配顺序。ZIP 使用临时副本统一文件权限和时间戳，不改动源文件。工作区依赖安装和插件运行均不加载这个打包钩子。
 
 ## GitHub Actions
 

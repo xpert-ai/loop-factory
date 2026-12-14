@@ -1,6 +1,7 @@
 import { plugins, root, run } from './packages.mjs'
-import { mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { packSops } from './pack-sops.mjs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
@@ -9,7 +10,7 @@ await mkdir(output, { recursive: true })
 const packages = []
 const sops = []
 for (const { directory, manifest } of await plugins()) {
-  run('corepack', ['pnpm', 'pack', '--pack-destination', output], directory)
+  run('corepack', ['pnpm', '--config.pnpmfile=' + join(root, 'tools/pack-manifest.mjs'), 'pack', '--pack-destination', output], directory)
   const file = join(output, `${manifest.name.replace('@', '').replace('/', '-')}-${manifest.version}.tgz`)
   const packed = JSON.parse(execFileSync('tar', ['-xOf', file, 'package/package.json'], { encoding: 'utf8' }))
   if (packed.name !== manifest.name || packed.version !== manifest.version) throw Error('Packed metadata mismatch')
@@ -42,8 +43,7 @@ for (const { directory, manifest } of await plugins()) {
     if (!entries.includes(`package/sops/${path}`)) throw Error(`Missing bundled SOP resource: ${path}`)
   }
   const archive = join(output, `${sopManifest.name}-${sopManifest.version}.zip`)
-  await rm(archive, { force: true })
-  execFileSync('zip', ['-X', '-q', archive, ...files.sort()], { cwd: sopRoot })
+  await packSops(sopRoot, archive, files)
   sops.push({ name: sopManifest.name, version: sopManifest.version, file: relative(root, archive),
     sha256: createHash('sha256').update(await readFile(archive)).digest('hex') })
 }
