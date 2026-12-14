@@ -37,15 +37,25 @@
     "@xpert-ai/plugin-sdk": "^3.42.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json",
+    "build": "tsc -p tsconfig.lib.json && node scripts/build-delivery.mjs",
     "test": "jest --runInBand",
-    "typecheck": "tsc -p tsconfig.lib.json --noEmit"
+    "typecheck": "tsc -p tsconfig.lib.json --noEmit && tsc -p tsconfig.remote.json",
+    "verify:dist": "node scripts/build-delivery.mjs --check"
   },
   "devDependencies": {
     "@loopfactory/runtimes": "workspace:*",
+    "@tailwindcss/cli": "4.3.2",
     "@types/jest": "30.0.0",
-    "ts-jest": "29.4.5",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
+    "@xpert-ai/plugin-shadcn-ui": "workspace:*",
+    "esbuild": "0.28.1",
     "jest": "30.0.5",
+    "lucide-react": "1.24.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "tailwindcss": "4.3.2",
+    "ts-jest": "29.4.5",
     "typescript": "5.9.2"
   },
   "repository": {

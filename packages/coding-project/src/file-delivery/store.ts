@@ -327,9 +327,10 @@ export class FileDeliveryStore {
     const row = await this.operations.findOneBy({ ...where(c), id: z.string().uuid().parse(operationId), phase: 'deliver' })
     const output = row?.outputs ? outputsSchema.parse(row.outputs).delivery : undefined
     if (!row || !output || output.schemaRef !== refs.deliverySchema) throw new FileDeliveryError('file_delivery_unavailable')
-    const receipt = storedDelivery(await this.files.json(c, output.file), operationRoot(row.caseId, row.id))
+    const root = operationRoot(row.caseId, row.id)
+    const receipt = storedDelivery(await this.files.json(c, output.file), root)
     if (receipt.operationId !== operationId) throw new FileDeliveryError('file_delivery_unavailable')
-    return { receipt, reference: this.references(operationId, { delivery: output }).delivery }
+    return { receipt, directory: `${root}/delivery/`, reference: this.references(operationId, { delivery: output }).delivery }
   }
   async collect(c: ProjectPipelineOperationContext) {
     const row = await this.operation(c, c.work.operationId)

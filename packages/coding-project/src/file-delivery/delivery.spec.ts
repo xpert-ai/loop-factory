@@ -291,12 +291,43 @@ describe('file delivery isolation and evidence', () => {
     expect(saved.reference.digest).toBe(file.sha256)
     expect(await f.store.read(c, saved.reference)).toEqual(receipt)
     expect((await f.store.collect(c))?.delivery).toEqual(saved.reference)
-    expect(await deliveryCards(f.store, f.scope, id)).toHaveLength(1)
+    const [card] = await deliveryCards(f.store, f.scope, id)
+    expect(card.content?.[0]).toMatchObject({ files: [{ title: 'archive.tgz' }] })
+    const view = new FileDeliveryView(f.store)
+    const host = Object.assign({} as XpertResolvedViewHostContext, { ...f.actor, hostType: 'agent', hostId: c.executor.xpertId,
+      runtimeScope: { projectId: f.projectId } })
+    expect((await view.getViewData(host, DELIVERY_VIEW, { selectionId: id })).items)
+      .toMatchObject([{ path: 'archive.tgz', kind: 'package', targetId: id + ':0' }])
     f.memory.delete(pack.path)
     await expect(deliveryCards(f.store, f.scope, id)).rejects.toMatchObject({ code: 'sealed_file_missing' })
     await expect(new FileExport(f.stages, f.store).collect(c).catch(isProjectPipelineOutputRejection)).resolves.toBe(true)
   })
 
+  it('keeps file targets stable across card blocks, list pages and same-name downloads', async () => {
+    const c = f.context(), id = c.work.operationId, root = operationRoot(f.row.id, id)
+    await f.store.begin(c, 'deliver')
+    const files = []
+    for (let i = 0; i <= 100; i++) {
+      const file = await f.files.put(c, `${root}/delivery/files/part-${i}/index.js`, Buffer.from(String(i)))
+      files.push({ ...file, kind: 'source' })
+    }
+    const receipt = { schemaVersion: 1, operationId: id, candidateDigest: digest('candidate'),
+      acceptance: 'agent-report-only', summary: 'Multiple directories', files, verification: digest('verification'), review: digest('review') }
+    const file = await f.files.putJson(c, `${root}/sealed/delivery.json`, receipt)
+    await f.store.operations.update(id, { outputs: { delivery: { schemaRef: refs.deliverySchema, file } } })
+    const [card] = await deliveryCards(f.store, f.scope, id)
+    expect(card.content?.[1]).toMatchObject({ kind: 'file-list', files: [{ title: 'files/part-100/index.js', file: { targetId: id + ':100' } }] })
+    const view = new FileDeliveryView(f.store)
+    const host = Object.assign({} as XpertResolvedViewHostContext, { ...f.actor, hostType: 'agent', hostId: c.executor.xpertId,
+      runtimeScope: { projectId: f.projectId } })
+    const last = await view.getViewData(host, DELIVERY_VIEW, { selectionId: id, page: 6 })
+    expect(last).toMatchObject({ page: 6, pageSize: 20, total: 101,
+      items: [{ path: 'files/part-100/index.js', targetId: id + ':100', sha256: bytesHash(Buffer.from('100')) }] })
+    const request = { fileKey: 'delivery-file', purpose: 'download' as const, targetId: last.items[0].targetId }
+    expect((await view.resolveViewFile(host, DELIVERY_VIEW, request)).reference.filePath).toBe(files[100].path)
+    f.revoke()
+    await expect(view.resolveViewFile(host, DELIVERY_VIEW, request)).rejects.toThrow('project_denied')
+  })
   it('presents every sealed deliverable with authorized file handles and rejects tampering', async () => {
     const { c, value } = await reviewed(); await f.stages.prepare(c, 'deliver')
     const exported = await f.stages.export(c, c.executor, c.work.operationId, 'Ready to download')
@@ -306,9 +337,24 @@ describe('file delivery isolation and evidence', () => {
     const host = Object.assign({} as XpertResolvedViewHostContext, { ...f.actor, hostType: 'agent', hostId: c.executor.xpertId,
       runtimeScope: { projectId: f.projectId } })
     const view = new FileDeliveryView(f.store)
+    const [manifest] = view.getViewManifests(host, 'agent.workbench')
+    expect(manifest).toMatchObject({ key: DELIVERY_VIEW, workbench: { openMode: 'on-demand', menu: { enabled: false } },
+      fileAccess: { purposes: ['download', 'preview'] },
+      view: { type: 'remote_component', component: { entry: 'delivery-files', isolation: 'iframe' } } })
+    expect(view.getViewManifests({ ...host, runtimeScope: undefined }, 'agent.workbench')).toEqual([])
+    const selectionId = c.work.operationId
+    const detail = await view.getViewData(host, DELIVERY_VIEW, { selectionId })
+    expect(detail.meta).toMatchObject({ operationId: selectionId, acceptance: 'agent-report-only', summary: 'Ready to download' })
+    expect(detail.items.map(file => file.sha256)).toEqual(exported.receipt!.files.map(file => file.sha256))
+    expect(JSON.stringify(detail.items)).not.toContain('.loopfactory/')
+    expect(detail.items.map(file => file.path)).toEqual(exported.receipt!.files.map(file => file.path.split('/delivery/')[1]))
+    await expect(view.getViewData(host, DELIVERY_VIEW, { selectionId: randomUUID() })).rejects.toThrow()
     const request = { fileKey: 'delivery-file', targetId: `${c.work.operationId}:0`, purpose: 'download' as const }
     const file = await view.resolveViewFile(host, DELIVERY_VIEW, request)
     expect(file.size).toBe(value.files[0].bytes)
+    for (const index of ['', ' ', '01', '1.0', '1e0', '-1', '232', '5', '0:1']) {
+      await expect(view.resolveViewFile(host, DELIVERY_VIEW, { ...request, targetId: selectionId + ':' + index })).rejects.toThrow()
+    }
     await expect(view.resolveViewFile({ ...host, runtimeScope: { ...host.runtimeScope!, projectId: randomUUID() } }, DELIVERY_VIEW, request)).rejects.toThrow()
     f.memory.set(exported.receipt!.files[0].path, Buffer.alloc(exported.receipt!.files[0].bytes, 0))
     await expect(view.resolveViewFile(host, DELIVERY_VIEW, request)).rejects.toMatchObject({ code: 'sealed_file_changed' })
