@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { createHash } from 'node:crypto'
+import { readDeliveryArtifact } from './delivery-artifact'
 import { z } from 'zod/v3'
 import { ArtifactsRuntimeCapability, type ConnectorRuntimeApi, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import { CodingDeliveryStore, conflict } from './store'
@@ -27,6 +27,7 @@ export class CodingGitService {
     const row = await this.store.operation(c, operationId)
     if (row.requirement.mode === 'local') throw conflict('CODING_GIT_HOST_NOT_ALLOWED')
     const repository = row.requirement.repository
+    const context = { ...row.context, actor: c.actor }
     const authorize = async () => {
       await this.store.assertActive(row, 'submit', c)
       if (row.phase !== 'git' || repository.delivery !== 'github') throw conflict('CODING_GIT_HOST_NOT_ALLOWED')
@@ -35,13 +36,13 @@ export class CodingGitService {
         (row.context.executor.userId ?? row.context.actor.userId) !== c.actor.userId
       )
         throw conflict('CODING_EXECUTOR_SCOPE_MISMATCH')
-      await this.operations.approved({ ...row.context, actor: c.actor })
+      await this.operations.approved(context)
+      const candidate = await this.evidence.acceptedInput(context, 'candidate')
+      const deployment = await this.evidence.acceptedInput(context, 'deployment')
+      return { candidate, deployment }
     }
-    await authorize()
-    const context = { ...row.context, actor: c.actor },
-      candidate = await this.evidence.input(context, 'candidate')
-    const deployment = await this.evidence.input(context, 'deployment'),
-      manifest = candidate.manifest
+    const { candidate, deployment } = await authorize()
+    const manifest = candidate.manifest
     if (
       manifest.phase !== 'development' ||
       manifest.sourceFormat !== 'git-bundle' ||
@@ -82,17 +83,12 @@ export class CodingGitService {
           (a) => a.fileName === manifest.source.fileName && a.sha256 === manifest.source.sha256
         )
         if (!ref) throw conflict('CODING_FILE_NOT_IN_ACCEPTED_ARTIFACTS')
-        const source = await this.store.capabilities.require(ArtifactsRuntimeCapability).readArtifactVersion({
-          artifactId: ref.artifactId,
-          artifactVersionId: ref.versionId,
-          purpose: 'copy'
-        })
+        const source = await readDeliveryArtifact(this.store.capabilities.require(ArtifactsRuntimeCapability), c, ref)
         if (
-          source.artifact.projectId !== c.projectId ||
-          source.artifact.tenantId !== c.actor.tenantId ||
-          (source.artifact.organizationId ?? null) !== (c.actor.organizationId ?? null) ||
+          source.fileName !== ref.fileName ||
+          source.buffer.length !== ref.size ||
           source.buffer.length > 100 * 1024 * 1024 ||
-          createHash('sha256').update(source.buffer).digest('hex') !== manifest.source.sha256
+          source.reference.sha256 !== manifest.source.sha256
         )
           throw conflict('CODING_ARTIFACT_DIGEST_CHANGED')
         await pushApprovedBundle({
@@ -101,7 +97,9 @@ export class CodingGitService {
           branch,
           commit: manifest.commit,
           bundle: source.buffer,
-          beforeWrite: authorize,
+          beforeWrite: async () => {
+            await authorize()
+          },
           authorizationHeader: `Authorization: Basic ${Buffer.from(`x-access-token:${accessToken}`).toString('base64')}`
         })
         remoteCommit = await client.head(branch)

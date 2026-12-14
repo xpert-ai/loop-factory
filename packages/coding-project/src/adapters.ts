@@ -18,6 +18,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { CodingDeliveryStore, conflict } from './store'
 import { CodingEvidenceService, evidenceRef } from './evidence'
+import { assertAcceptedResult } from './acceptance'
 import { evidenceSchema, type Phase } from './schemas'
 import { refs } from './constants'
 import { workPrompt } from './prompts'
@@ -129,10 +130,19 @@ export class CodingOperations {
     const row = await this.store.operation(c, c.work.operationId)
     await this.store.current(c, c.subjects[0])
     if (row.requirement.mode === 'local' && phase !== 'development') throw conflict('CODING_LOCAL_RELEASE_FORBIDDEN')
-    if (row.phase !== phase || row.context.executor.conversationId !== c.executor.conversationId)
+    this.store.assertOperation(c, row, phase)
+    if ((row.context.executor.userId ?? row.context.actor.userId) !== c.actor.userId)
       throw conflict('CODING_EXECUTOR_SCOPE_MISMATCH')
-    if (phase !== 'development') await this.approved(c)
-    return row.evidence ? { result: evidenceRef(row.evidence) } : null
+    if (phase !== 'development') {
+      await this.approved(c)
+      await this.evidence.acceptedInput(c, 'candidate')
+      if (phase === 'git') await this.evidence.acceptedInput(c, 'deployment')
+    }
+    if (!row.evidence) return null
+    // Collection advances a live stage. A historical receipt alone cannot authorize it.
+    const acceptance = await this.store.acceptedTask(c, row.evidence.taskId)
+    assertAcceptedResult(acceptance, row.evidence, c.executor.conversationId)
+    return { result: evidenceRef(row.evidence) }
   }
   async reconcile(c: ProjectPipelineAssistantContext, phase: Phase) {
     await this.collect(c, phase)
@@ -295,7 +305,13 @@ export class CodingReleasePolicy implements ProjectPipelinePolicyEvaluator {
     const access = await this.store.capabilities
       .require(ProjectAccessRuntimeCapability)
       .assertManage({ actor: c.actor, projectId: c.projectId })
-    if (access.role === 'assistant') return false
+    if (
+      access.projectId !== c.projectId ||
+      !access.canManage ||
+      access.archived ||
+      !this.decisionRecipientRoles(input.candidateSelectionKey).some((role) => role === access.role)
+    )
+      return false
     await this.store.current(c, c.subjects[0])
     const candidate = await this.evidence.input(c, 'candidate')
     return candidate.phase === 'development' && 'target' in candidate.releaseScope

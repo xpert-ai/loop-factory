@@ -148,6 +148,31 @@ describe('approved Git delivery authorization and recovery', () => {
       })
     )
   })
+  it('stops when deployment acceptance is revoked before acquiring a Connector', async () => {
+    const c = await ready(),
+      r = runtime()
+    f.accepted().review = null
+    await expect(
+      service().execute(c, c.executor.conversationId, c.work.operationId, 'deliver', r.connectors)
+    ).rejects.toMatchObject({ response: { code: 'CODING_EXECUTION_REVIEW_REQUIRED' } })
+    expect(r.credential).not.toHaveBeenCalled()
+    expect(pushApprovedBundle).not.toHaveBeenCalled()
+  })
+  it('rechecks acceptance before a write after the initial branch inspection', async () => {
+    const c = await ready(),
+      r = runtime()
+    jest.spyOn(GitHubDeliveryClient.prototype, 'head').mockImplementationOnce(async () => {
+      f.readAcceptance.mockResolvedValue(null)
+      return f.manifest.commit
+    })
+    jest.spyOn(GitHubDeliveryClient.prototype, 'pull').mockResolvedValue(null)
+    const create = jest.spyOn(GitHubDeliveryClient.prototype, 'createPull')
+    await expect(
+      service().execute(c, c.executor.conversationId, c.work.operationId, 'deliver', r.connectors)
+    ).rejects.toMatchObject({ response: { code: 'CODING_FORMAL_ACCEPTANCE_NOT_SUBMITTED' } })
+    expect(create).not.toHaveBeenCalled()
+    expect(pushApprovedBundle).not.toHaveBeenCalled()
+  })
   it('does not bypass host Connector authorization or accept another conversation', async () => {
     const c = await ready(),
       r = runtime()

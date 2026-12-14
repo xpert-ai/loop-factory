@@ -2,7 +2,8 @@ import { ConflictException, Injectable } from '@nestjs/common'
 import { t } from 'i18next'
 import { deliveryGraphSummary } from './context-summary'
 import { manifestJsonSchema, manifestSchemaPath, prepareManifestContext } from './manifest-context'
-import { createHash } from 'node:crypto'
+import { acceptanceDigest } from './acceptance'
+import { readDeliveryArtifact } from './delivery-artifact'
 import {
   ArtifactsRuntimeCapability,
   ProjectFilesRuntimeCapability,
@@ -94,7 +95,11 @@ export class CodingDeliveryService {
               taskId: source.taskId,
               taskRevision: source.taskRevision,
               decisionId: source.decisionId,
-              reviewExecutionId: source.review.executionId
+              reviewExecutionId: source.review.executionId,
+              // Existing deliveries retain the exact subject shape used by their original round.
+              ...(!row || row.requirement.origin?.acceptanceDigest
+                ? { acceptanceDigest: acceptanceDigest(source) }
+                : {})
             }
           }
         : {})
@@ -264,17 +269,17 @@ export class CodingDeliveryService {
   async materialize(c: ProjectPipelineContext, operationId: string) {
     const work = await this.store.operation(c, operationId)
     await this.store.assertActive(work, 'submit', c)
-    const candidate = await this.evidence.input({ ...work.context, actor: c.actor }, 'candidate')
+    const candidate = await this.evidence.acceptedInput({ ...work.context, actor: c.actor }, 'candidate')
     const artifacts = this.store.capabilities.require(ArtifactsRuntimeCapability)
     const files = this.store.capabilities.require(ProjectFilesRuntimeCapability)
     const output: Array<{ path: string; sha256: string }> = []
     for (const ref of candidate.artifacts) {
-      const result = await artifacts.readArtifactVersion({
-        artifactId: ref.artifactId,
-        artifactVersionId: ref.versionId,
-        purpose: 'copy'
-      })
-      if (createHash('sha256').update(result.buffer).digest('hex') !== ref.sha256)
+      const result = await readDeliveryArtifact(artifacts, c, ref)
+      if (
+        result.reference.sha256 !== ref.sha256 ||
+        result.fileName !== ref.fileName ||
+        result.buffer.length !== ref.size
+      )
         throw conflict('CODING_ARTIFACT_DIGEST_CHANGED')
       const path = `.coding-delivery/${candidate.deliveryId}/${candidate.work.operationId}/${ref.fileName}`
       await files.mkdir({ ...c, path: `.coding-delivery/${candidate.deliveryId}/${candidate.work.operationId}` })

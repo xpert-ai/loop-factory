@@ -88,4 +88,20 @@ describe('host-authorized coding reconciliation', () => {
       response: { code: 'CODING_RECOVERY_ACCEPTANCE_REQUIRED' }
     })
   })
+
+  it('does not substitute a different acceptance between graph lookup and recovery', async () => {
+    f.readAcceptance.mockResolvedValueOnce({ ...f.accepted(), decisionId: randomUUID() })
+    await expect(f.operations.reconcile(f.context, 'development')).rejects.toMatchObject({
+      response: { code: 'CODING_SOURCE_ACCEPTANCE_CHANGED' }
+    })
+    expect((await f.store.operation(f.context, f.context.work.operationId)).evidence).toBeNull()
+  })
+
+  it('rejects a graph snapshot for another revision before reading files', async () => {
+    graph.tasks[0].revision++
+    await expect(f.operations.reconcile(f.context, 'development')).rejects.toMatchObject({
+      response: { code: 'CODING_SOURCE_ACCEPTANCE_CHANGED' }
+    })
+    expect(f.artifactApi.readArtifactVersion).not.toHaveBeenCalled()
+  })
 })

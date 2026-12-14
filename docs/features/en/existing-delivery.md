@@ -2,11 +2,17 @@
 
 [中文](../zh-CN/existing-delivery.md) · [English](../en/existing-delivery.md) · [Index](index.md)
 
-Software Delivery recovery behavior was reviewed on 2026-12-14. The business acceptance statements below refer to existing records. Live PRs, CI, merges and releases still require separate verification.
+Coding Project acceptance and Software Delivery recovery were reviewed on 2026-12-14. The business acceptance statements below refer to existing records. Live PRs, CI, merges and releases still require separate verification.
 
 ## Coding Project
 
 Existing `coding_project.delivery@1.0.0`, `@1.1.0` and `coding_project.local@1.0.0` templates contain implementation tasks, independent execution review, formal acceptance and governed delivery logic. They require authorized runtimes supporting those semantics; a passing local-package report cannot replace those prerequisites.
+
+Each stage requires a formal Xpert acceptance decision and an independent execution review. The plugin reads the decision again before sealing the result and checks it when collecting stage output. New receipts bind the task revision, decision, stage conversation, review execution, report digest and all artifact versions. Older receipts keep their original references and are checked against the fields they recorded. Revocation or a mismatch blocks stage completion. Authorized readers can still inspect the historical receipt. The coordinator evaluates the substance of the review.
+
+When releasing an accepted task, preparation must preserve its package bytes. A development manifest on the original task also pins the package name and version. Older tasks without that manifest require an original package with the same filename and digest. Explicit rework allows a new candidate subject to fresh review and approval.
+
+Local delivery ends at local acceptance. A release requires human approval of the candidate by a project owner or manager. A current-instance installation receipt must match both the approval and the package request. Git delivery checks the development and deployment decisions again before writing.
 
 ## Software Delivery
 

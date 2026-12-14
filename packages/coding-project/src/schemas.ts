@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { deliveryBranch } from './constants'
 import {
   projectPipelineWorkContextSchema,
   projectPipelineSubjectVersionSchema,
@@ -178,7 +179,8 @@ const requirementFields = z
         taskId: z.string().uuid(),
         taskRevision: z.number().int().positive(),
         decisionId: z.string().uuid(),
-        reviewExecutionId: z.string().uuid()
+        reviewExecutionId: z.string().uuid(),
+        acceptanceDigest: hashSchema.optional()
       })
       .strict()
       .optional(),
@@ -193,6 +195,15 @@ export const releaseRequirementSchema = requirementFields
 export const localRequirementSchema = requirementFields.extend({ mode: z.literal('local') }).strict()
 export const requirementSchema = z.union([localRequirementSchema, releaseRequirementSchema])
 export type Requirement = z.output<typeof requirementSchema>
+export function releaseScope(
+  requirement: Requirement,
+  deliveryId: string,
+  revision: number
+): DeliveryEvidence['releaseScope'] {
+  return requirement.mode === 'local'
+    ? { mode: 'local' as const }
+    : { target: requirement.target, repository: requirement.repository, branch: deliveryBranch(deliveryId, revision) }
+}
 export const evidenceSchema = z
   .object({
     version: z.literal(1),
@@ -204,6 +215,7 @@ export const evidenceSchema = z
     taskRevision: z.number().int().positive(),
     decisionId: z.string().uuid(),
     reviewExecutionId: z.string().uuid(),
+    acceptanceDigest: hashSchema.optional(),
     releaseScope: z.union([
       z.object({ mode: z.literal('local') }).strict(),
       z.object({ target: targetSchema, repository: repositorySchema, branch: z.string() }).strict()

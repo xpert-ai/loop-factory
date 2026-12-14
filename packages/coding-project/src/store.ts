@@ -1,6 +1,6 @@
 // Invariants: requirement revisions never change in place. An operation can seal one
 // immutable evidence record; retries may only reuse that same record.
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Raw, Repository } from 'typeorm'
 import { z } from 'zod/v3'
@@ -19,6 +19,7 @@ import { CodingDelivery, CodingDeliveryWork } from './entities'
 import {
   CONFIG_READER,
   requirementSchema,
+  releaseScope,
   evidenceSchema,
   storedContextSchema,
   deliveryModeSchema,
@@ -27,7 +28,8 @@ import {
   type Phase
 } from './schemas'
 import { canonical, digest, refs } from './constants'
-import { codingError } from './errors'
+import { codingError, conflict } from './errors'
+import { acceptanceDigest, requireAcceptance } from './acceptance'
 
 export const scopeWhere = (c: ProjectPipelineContext) => ({
   tenantId: c.actor.tenantId,
@@ -39,7 +41,7 @@ export const audit = (c: ProjectPipelineContext) => ({
   organizationId: c.actor.organizationId ?? null,
   projectId: c.projectId
 })
-export const conflict = (code: string) => new ConflictException(codingError(code))
+export { conflict }
 
 @Injectable()
 export class CodingDeliveryStore {
@@ -59,11 +61,7 @@ export class CodingDeliveryStore {
     const accepted = await this.capabilities
       .require(ProjectTasksRuntimeCapability)
       .readAcceptance({ actor: c.actor, projectId: c.projectId }, taskId)
-    if (!accepted) throw conflict('CODING_FORMAL_ACCEPTANCE_NOT_SUBMITTED')
-    if (accepted.projectId !== c.projectId || accepted.taskId !== taskId)
-      throw conflict('CODING_ARTIFACT_SCOPE_MISMATCH')
-    if (!accepted.review || accepted.review.mode !== 'execution') throw conflict('CODING_EXECUTION_REVIEW_REQUIRED')
-    return { ...accepted, review: accepted.review }
+    return requireAcceptance(c.projectId, taskId, accepted)
   }
   async get(c: ProjectPipelineContext, id: string) {
     await this.access(c)
@@ -115,7 +113,7 @@ export class CodingDeliveryStore {
       throw conflict('CODING_DESTINATION_CHANGED_NEW_ROUND_REQUIRED')
     await this.authorizeOrigin(c, requirement)
   }
-  private async authorizeOrigin(c: ProjectPipelineContext, requirement: Requirement) {
+  async authorizeOrigin(c: ProjectPipelineContext, requirement: Requirement) {
     if (requirement.origin) {
       const origin = requirement.origin
       const accepted = await this.acceptedTask(c, origin.taskId)
@@ -123,12 +121,14 @@ export class CodingDeliveryStore {
         accepted.taskId !== origin.taskId ||
         accepted.taskRevision !== origin.taskRevision ||
         accepted.decisionId !== origin.decisionId ||
-        accepted.review.executionId !== origin.reviewExecutionId
+        accepted.review.executionId !== origin.reviewExecutionId ||
+        (origin.acceptanceDigest && acceptanceDigest(accepted) !== origin.acceptanceDigest)
       )
         throw conflict('CODING_SOURCE_ACCEPTANCE_CHANGED')
+      return accepted
     }
   }
-  version(row: CodingDelivery): ProjectPipelineSubjectVersion {
+  version(row: Pick<CodingDelivery, 'projectId' | 'id' | 'revision' | 'requirement'>): ProjectPipelineSubjectVersion {
     return {
       resolverRef: refs.subject,
       objectKey: row.id,
@@ -149,12 +149,53 @@ export class CodingDeliveryStore {
     return this.parseWork(row)
   }
   private parseWork(row: CodingDeliveryWork) {
-    return {
-      ...row,
-      context: storedContextSchema.parse(row.context),
-      requirement: requirementSchema.parse(row.requirement),
-      evidence: row.evidence ? evidenceSchema.parse(row.evidence) : null
-    }
+    const context = storedContextSchema.parse(row.context)
+    const requirement = requirementSchema.parse(row.requirement)
+    const evidence = row.evidence ? evidenceSchema.parse(row.evidence) : null
+    if (
+      context.work.operationId !== row.id ||
+      context.projectId !== row.projectId ||
+      context.actor.tenantId !== row.tenantId ||
+      (context.actor.organizationId ?? null) !== row.organizationId ||
+      canonical(context.subjects[0]) !==
+        canonical(
+          this.version({
+            id: row.deliveryId,
+            projectId: row.projectId,
+            revision: row.requirementVersion,
+            requirement
+          })
+        )
+    )
+      throw conflict('CODING_OPERATION_IDENTITY_CONFLICT')
+    if (
+      evidence &&
+      (evidence.deliveryId !== row.deliveryId ||
+        evidence.requirementVersion !== row.requirementVersion ||
+        evidence.phase !== row.phase ||
+        evidence.manifest.phase !== row.phase ||
+        canonical(evidence.releaseScope) !==
+          canonical(releaseScope(requirement, row.deliveryId, row.requirementVersion)) ||
+        canonical(evidence.work) !== canonical(context.work) ||
+        canonical(evidence.manifest.work) !== canonical(context.work))
+    )
+      throw conflict('CODING_EVIDENCE_IDENTITY_MISMATCH')
+    return { ...row, context, requirement, evidence }
+  }
+  assertOperation(
+    c: ProjectPipelineAssistantContext,
+    row: Awaited<ReturnType<CodingDeliveryStore['operation']>>,
+    phase: Phase
+  ) {
+    const saved = row.context
+    if (
+      row.phase !== phase ||
+      canonical(saved.executor) !== canonical(c.executor) ||
+      canonical(saved.work) !== canonical(c.work) ||
+      canonical(saved.subjects) !== canonical(c.subjects) ||
+      canonical(saved.inputs) !== canonical(c.inputs)
+    )
+      throw conflict('CODING_OPERATION_IDENTITY_CONFLICT')
   }
   async stageForConversation(c: ProjectPipelineContext, conversationId: string) {
     await this.access(c)
@@ -182,16 +223,11 @@ export class CodingDeliveryStore {
   async begin(c: ProjectPipelineAssistantContext, phase: Phase): Promise<CodingDeliveryWork> {
     if (c.subjects.length !== 1) throw conflict('CODING_REQUIREMENT_REQUIRED')
     const delivery = await this.current(c, c.subjects[0])
+    if (delivery.instanceId && delivery.instanceId !== c.work.instanceId)
+      throw conflict('CODING_OPERATION_IDENTITY_CONFLICT')
     const existing = await this.works.findOneBy({ ...scopeWhere(c), id: c.work.operationId })
     if (existing) {
-      const context = storedContextSchema.parse(existing.context)
-      if (
-        existing.phase !== phase ||
-        existing.deliveryId !== delivery.id ||
-        canonical(context.work) !== canonical(c.work) ||
-        context.executor.conversationId !== c.executor.conversationId
-      )
-        throw conflict('CODING_OPERATION_IDENTITY_CONFLICT')
+      this.assertOperation(c, this.parseWork(existing), phase)
       return existing
     }
     const row = this.works.create({
@@ -228,6 +264,9 @@ export class CodingDeliveryStore {
     const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, c.work.instanceId)
     const node = graph.nodes.find((item) => item.id === c.work.nodeInstanceId)
     if (
+      graph.projectId !== c.projectId ||
+      graph.instance.id !== c.work.instanceId ||
+      graph.runId !== c.work.runId ||
       graph.roundId !== c.work.roundId ||
       graph.round.inputDigest !== c.work.inputDigest ||
       graph.round.generation !== c.work.generation ||

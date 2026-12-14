@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common'
 import { t } from 'i18next'
-import { createHash } from 'node:crypto'
+import { readDeliveryArtifact, verifyOriginalPackage } from './delivery-artifact'
 import {
   ArtifactsRuntimeCapability,
   ProjectPipelineEvidenceRuntimeCapability,
   ProjectTasksRuntimeCapability,
-  type ProjectTaskAcceptanceReceipt,
   type ProjectPipelineContext,
   type ProjectPipelineAssistantContext,
   type ProjectPipelineEvidenceResolver,
@@ -14,7 +13,8 @@ import {
 import type { ProjectPipelineEvidenceRef } from '@xpert-ai/contracts'
 import { IsNull } from 'typeorm'
 import { CodingDeliveryStore, scopeWhere, conflict } from './store'
-import { artifactRefSchema, evidenceSchema, type DeliveryEvidence } from './schemas'
+import { acceptanceDigest, assertAcceptedResult, requireAcceptance, type Acceptance } from './acceptance'
+import { evidenceSchema, releaseScope, type DeliveryEvidence } from './schemas'
 import { canonical, digest, refs, deliveryBranch } from './constants'
 import { projectPluginDeploymentReceiptSchema } from '@xpert-ai/contracts'
 import { deploymentRequest } from './deployment-request'
@@ -40,22 +40,42 @@ export function evidenceRef(evidence: DeliveryEvidence): ProjectPipelineEvidence
 export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
   constructor(private readonly store: CodingDeliveryStore) {}
 
-  async read(c: ProjectPipelineContext, ref: ProjectPipelineEvidenceRef) {
-    const row = await this.store.operation(c, ref.objectKey)
-    if (!row.evidence || canonical(evidenceRef(row.evidence)) !== canonical(ref))
+  private async resolveEvidence(c: ProjectPipelineContext, ref: ProjectPipelineEvidenceRef) {
+    const { evidence, context } = await this.store.operation(c, ref.objectKey)
+    if (!evidence || canonical(evidenceRef(evidence)) !== canonical(ref))
       throw conflict('CODING_EVIDENCE_IDENTITY_MISMATCH')
-    return row.evidence
+    return { evidence, context }
   }
-  async input(c: ProjectPipelineOperationContext, port: string) {
+  async read(c: ProjectPipelineContext, ref: ProjectPipelineEvidenceRef) {
+    return (await this.resolveEvidence(c, ref)).evidence
+  }
+  private async resolveInput(c: ProjectPipelineOperationContext, port: 'candidate' | 'deployment') {
     const input = c.inputs[port]
     if (input?.kind !== 'evidence') throw conflict('CODING_INPUT_EVIDENCE_REQUIRED')
-    const evidence = await this.read(c, input.value)
+    const { evidence, context } = await this.resolveEvidence(c, input.value)
     if (
+      evidence.phase !== (port === 'candidate' ? 'development' : 'deployment') ||
+      canonical(context.subjects) !== canonical(c.subjects) ||
+      evidence.work.instanceId !== c.work.instanceId ||
+      evidence.work.runId !== c.work.runId ||
       evidence.work.roundId !== c.work.roundId ||
       evidence.work.inputDigest !== c.work.inputDigest ||
       evidence.work.generation !== c.work.generation
     )
       throw conflict('CODING_EVIDENCE_STALE')
+    return { evidence, context }
+  }
+
+  async input(c: ProjectPipelineOperationContext, port: 'candidate' | 'deployment') {
+    return (await this.resolveInput(c, port)).evidence
+  }
+
+  // Only execution paths can ask for the executor's current task receipt. Managers
+  // and history readers resolve the immutable reference with their own permissions.
+  async acceptedInput(c: ProjectPipelineOperationContext, port: 'candidate' | 'deployment') {
+    const { evidence, context } = await this.resolveInput(c, port)
+    const receipt = await this.store.acceptedTask(c, evidence.taskId)
+    assertAcceptedResult(receipt, evidence, context.executor.conversationId)
     return evidence
   }
 
@@ -83,7 +103,8 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
       return evidenceRef(row.evidence)
     }
     await this.store.assertActive(row, 'submit', c)
-    return this.sealAccepted(c, row, taskId, manifestArtifactId, () => this.store.assertActive(row, 'submit', c))
+    const acceptance = await this.store.acceptedTask(c, taskId)
+    return this.sealAccepted(c, row, acceptance, manifestArtifactId, () => this.store.assertActive(row, 'submit', c))
   }
 
   /** Only the host recovery adapter calls this; ordinary tools retain the active-operation guard. */
@@ -91,18 +112,17 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
     const row = await this.resolveOperation(c, c.executor.conversationId, c.work.operationId)
     const check = async () => {
       await this.store.current(c, c.subjects[0])
-      if (
-        canonical(row.context.work) !== canonical(c.work) ||
-        row.context.executor.xpertId !== c.executor.xpertId ||
-        row.context.executor.publishedVersion !== c.executor.publishedVersion
-      )
-        throw conflict('CODING_OPERATION_IDENTITY_CONFLICT')
+      this.store.assertOperation(c, row, row.phase)
     }
     await check()
     const tasks = this.store.capabilities.require(ProjectTasksRuntimeCapability)
-    let taskId = row.evidence?.taskId
-    if (!taskId) {
+    let acceptance: Acceptance
+    if (row.evidence) {
+      acceptance = await this.store.acceptedTask(c, row.evidence.taskId)
+      assertAcceptedResult(acceptance, row.evidence, c.executor.conversationId)
+    } else {
       const graph = await tasks.graph(c)
+      if (graph.projectId !== c.projectId) throw conflict('CODING_RECOVERY_ACCEPTANCE_REQUIRED')
       const related = new Set(
         graph.executions.filter((item) => item.conversationId === c.executor.conversationId).map((item) => item.taskId)
       )
@@ -117,25 +137,28 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
           (!item.controlKind || item.controlKind === 'ordinary') &&
           (item.kind === 'summary' || !item.parentTaskId)
       )
-      const accepted: ProjectTaskAcceptanceReceipt[] = []
+      const accepted: Acceptance[] = []
       for (const task of candidates) {
         const value = await tasks.readAcceptance(c, task.id)
-        if (value?.conversationId === c.executor.conversationId) accepted.push(value)
+        if (value?.conversationId !== c.executor.conversationId) continue
+        if (value.taskRevision !== task.revision) throw conflict('CODING_SOURCE_ACCEPTANCE_CHANGED')
+        accepted.push(requireAcceptance(c.projectId, task.id, value))
       }
       if (accepted.length !== 1) throw conflict('CODING_RECOVERY_ACCEPTANCE_REQUIRED')
-      taskId = accepted[0].taskId
+      acceptance = accepted[0]
     }
-    return this.sealAccepted(c, row, taskId, undefined, check)
+    return this.sealAccepted(c, row, acceptance, row.evidence?.artifacts[0].artifactId, check)
   }
 
   private async sealAccepted(
     c: ProjectPipelineContext,
     row: Awaited<ReturnType<CodingDeliveryStore['operation']>>,
-    taskId: string,
+    accepted: Acceptance,
     manifestArtifactId: string | undefined,
     check: () => Promise<unknown>
   ) {
-    const accepted = await this.store.acceptedTask(c, taskId)
+    const taskId = accepted.taskId
+    const pinned = acceptanceDigest(accepted)
     if (accepted.conversationId !== row.context.executor.conversationId)
       throw conflict('CODING_TASK_NOT_FROM_THIS_OPERATION')
     const { manifest, artifacts } = await this.validateMaterials(c, row, accepted.artifacts, manifestArtifactId)
@@ -149,19 +172,15 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
       taskRevision: accepted.taskRevision,
       decisionId: accepted.decisionId,
       reviewExecutionId: accepted.review.executionId,
+      // Keep the exact serialized shape when recovering a receipt sealed before this field existed.
+      ...(!row.evidence || row.evidence.acceptanceDigest ? { acceptanceDigest: pinned } : {}),
       manifest,
       artifacts,
-      releaseScope: await this.store.get(c, row.deliveryId).then(({ requirement }) =>
-        requirement.mode === 'local'
-          ? { mode: 'local' as const }
-          : {
-              target: requirement.target,
-              repository: requirement.repository,
-              branch: deliveryBranch(row.deliveryId, row.requirementVersion)
-            }
-      )
+      releaseScope: releaseScope(row.requirement, row.deliveryId, row.requirementVersion)
     })
     await check()
+    const current = await this.store.acceptedTask(c, taskId)
+    if (acceptanceDigest(current) !== pinned) throw conflict('CODING_SOURCE_ACCEPTANCE_CHANGED')
     const result = await this.store.works.update({ ...scopeWhere(c), id: row.id, evidence: IsNull() }, { evidence })
     if (result.affected !== 1) {
       const replay = await this.store.operation(c, row.id)
@@ -191,20 +210,22 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
     manifestArtifactId?: string
   ) {
     const row = await this.resolveOperation(c, conversationId, operationId)
-    const seal = async () => ({
+    const sealed = (evidence: ProjectPipelineEvidenceRef) => ({
       status: 'submitted' as const,
       submitted: true as const,
-      evidence: await this.submit(c, conversationId, row.id, taskId, manifestArtifactId)
+      evidence
     })
     // Preserve sealed replay even after the stage is terminal. Missing acceptance never seals output.
-    if (row.evidence) return seal()
+    if (row.evidence) return sealed(await this.submit(c, conversationId, row.id, taskId, manifestArtifactId))
     await this.store.assertActive(row, 'submit', c)
     const tasks = this.store.capabilities.require(ProjectTasksRuntimeCapability)
     const accepted = await tasks.readAcceptance({ actor: c.actor, projectId: c.projectId }, taskId)
     try {
-      // The strict submit path re-reads acceptance and all current guards; a stale receipt grants nothing.
-      if (accepted) return await seal()
-      return await this.checkCandidate(c, row, taskId, manifestArtifactId)
+      if (!accepted) return await this.checkCandidate(c, row, taskId, manifestArtifactId)
+      const receipt = requireAcceptance(c.projectId, taskId, accepted)
+      return sealed(
+        await this.sealAccepted(c, row, receipt, manifestArtifactId, () => this.store.assertActive(row, 'submit', c))
+      )
     } catch (error) {
       if (error instanceof MaterialValidationError)
         return {
@@ -265,29 +286,8 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
     manifestArtifactId?: string
   ) {
     const api = this.store.capabilities.require(ArtifactsRuntimeCapability)
+    const load = (ref: { artifactId: string; versionId: string }) => readDeliveryArtifact(api, c, ref)
     const cache = new Map<string, Awaited<ReturnType<typeof load>>>()
-    const load = async (ref: { artifactId: string; versionId: string }) => {
-      const result = await api.readArtifactVersion({
-        artifactId: ref.artifactId,
-        artifactVersionId: ref.versionId,
-        purpose: 'copy'
-      })
-      if (
-        result.artifact.projectId !== c.projectId ||
-        result.artifact.tenantId !== c.actor.tenantId ||
-        (result.artifact.organizationId ?? null) !== (c.actor.organizationId ?? null)
-      )
-        throw conflict('CODING_ARTIFACT_SCOPE_MISMATCH')
-      return {
-        ...result,
-        reference: artifactRefSchema.parse({
-          ...ref,
-          fileName: result.fileName,
-          size: result.buffer.length,
-          sha256: createHash('sha256').update(result.buffer).digest('hex')
-        })
-      }
-    }
     const read = async (ref: { artifactId: string; versionId: string }) => {
       const key = `${ref.artifactId}/${ref.versionId}`
       const result = cache.get(key) ?? (await load(ref))
@@ -322,7 +322,6 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
     if (row.requirement.mode === 'local' && manifest.phase !== 'development')
       throw conflict('CODING_LOCAL_RELEASE_FORBIDDEN')
     const artifacts = [content.reference]
-    const references = new Map<string, typeof content.reference>()
     const files =
       manifest.phase === 'development'
         ? [manifest.source, manifest.package, manifest.report]
@@ -334,8 +333,7 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
       let found = false
       for (const ref of fileRefs) {
         if (ref.artifactId === manifestRef.artifactId) continue
-        const reference = references.get(ref.versionId) ?? (await read(ref)).reference
-        references.set(ref.versionId, reference)
+        const { reference } = await read(ref)
         if (reference.fileName === file.fileName && reference.sha256 === file.sha256) {
           artifacts.push(reference)
           found = true
@@ -354,8 +352,18 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
       }
     }
     if (issues.length) throw new MaterialValidationError('CODING_FILE_NOT_IN_ACCEPTED_ARTIFACTS', issues)
+    if (
+      manifest.phase === 'development' &&
+      row.requirement.mode !== 'local' &&
+      row.requirement.origin &&
+      !row.requirement.feedback
+    ) {
+      const original = await this.store.authorizeOrigin(c, row.requirement)
+      if (!original) throw conflict('CODING_SOURCE_ACCEPTANCE_CHANGED')
+      await verifyOriginalPackage(api, c, original.artifacts, manifest)
+    }
     if (manifest.phase !== 'development') {
-      const candidate = await this.input({ ...row.context, actor: c.actor }, 'candidate')
+      const candidate = await this.acceptedInput({ ...row.context, actor: c.actor }, 'candidate')
       const delivery = await this.store.get(c, row.deliveryId)
       if (delivery.requirement.mode === 'local') throw conflict('CODING_LOCAL_RELEASE_FORBIDDEN')
       if (candidate.manifest.phase !== 'development' || manifest.candidateDigest !== digest(candidate))
@@ -370,6 +378,7 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
         )
           throw conflict('CODING_DEPLOYMENT_IDENTITY_MISMATCH')
         const installation = row.context.inputs.installation
+        const approval = row.context.inputs.approval
         if (delivery.requirement.target.deployment === 'current-instance') {
           if (installation?.kind !== 'evidence') throw conflict('CODING_DEPLOYMENT_IDENTITY_MISMATCH')
           const proof = projectPluginDeploymentReceiptSchema.parse(
@@ -384,6 +393,8 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
           const saved = await load(file)
           if (
             saved.buffer.length > 64 * 1024 ||
+            approval?.kind !== 'evidence' ||
+            canonical(proof.approval) !== canonical(approval.value) ||
             canonical(proof.request) !== canonical(deploymentRequest(candidate)) ||
             !proof.installed ||
             !proof.loaded ||
@@ -403,7 +414,7 @@ export class CodingEvidenceService implements ProjectPipelineEvidenceResolver {
           manifest.source.sha256 !== candidate.manifest.source.sha256
         )
           throw conflict('CODING_GIT_IDENTITY_MISMATCH')
-        const deployment = await this.input({ ...row.context, actor: c.actor }, 'deployment')
+        const deployment = await this.acceptedInput({ ...row.context, actor: c.actor }, 'deployment')
         if (deployment.manifest.phase !== 'deployment' || deployment.manifest.candidateDigest !== digest(candidate))
           throw conflict('CODING_DEPLOYMENT_IDENTITY_MISMATCH')
       }

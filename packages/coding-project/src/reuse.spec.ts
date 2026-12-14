@@ -9,6 +9,7 @@ import { deliveryFixture } from './delivery.fixture'
 import { CodingDeliveryService } from './delivery.service'
 import { CodingDelivery } from './entities'
 import { workPrompt } from './prompts'
+import { acceptanceDigest, requireAcceptance } from './acceptance'
 import { configuration } from './pipeline'
 
 describe('release an existing accepted task', () => {
@@ -69,7 +70,10 @@ describe('release an existing accepted task', () => {
       }
     )
     const stored = await f.store.get(f.context, result.deliveryId)
-    expect(stored.requirement.origin).toEqual(source())
+    expect(stored.requirement.origin).toEqual({
+      ...source(),
+      acceptanceDigest: acceptanceDigest(requireAcceptance(f.projectId, f.accepted().taskId, f.accepted()))
+    })
     expect(f.readAcceptance).toHaveBeenCalledWith({ actor: f.actor, projectId: f.projectId }, f.accepted().taskId)
     expect(start).toHaveBeenCalledTimes(1)
     const prompt = workPrompt('development', stored.requirement, f.context)
@@ -120,4 +124,57 @@ describe('release an existing accepted task', () => {
       workPrompt('development', { ...requirement, feedback: 'Independent target review found a source bug' }, f.context)
     ).toContain('Develop and independently test')
   })
+})
+
+describe('release preparation from a formally accepted package', () => {
+  let f: Awaited<ReturnType<typeof deliveryFixture>>
+  beforeEach(async () => {
+    f = await deliveryFixture()
+  })
+  afterEach(async () => {
+    await f.db.destroy()
+  })
+  async function prepare(options: { bytes?: string; version?: string; feedback?: string; noManifest?: boolean }) {
+    const original = f.accepted()
+    if (options.noManifest) original.artifacts = [original.artifacts[1]]
+    const origin = {
+      type: 'accepted_task' as const,
+      taskId: original.taskId,
+      taskRevision: original.taskRevision,
+      decisionId: original.decisionId,
+      reviewExecutionId: original.review!.executionId
+    }
+    f.row.requirement = { ...f.requirement, origin, feedback: options.feedback ?? '' }
+    await f.db.getRepository(CodingDelivery).save(f.row)
+    f.context.subjects = [f.store.version(f.row)]
+    const file = f.addFile('plugin.tgz', options.bytes ?? 'fixture package bytes')
+    const manifest = f.addFile(
+      'delivery-manifest.json',
+      JSON.stringify({
+        ...f.manifest,
+        packageVersion: options.version ?? f.manifest.packageVersion,
+        package: { fileName: file.fileName, sha256: file.sha256 }
+      })
+    )
+    const prepared = f.task([file, manifest, f.sourceFile, f.reportFile])
+    f.readAcceptance.mockImplementation(async (_, id) => (id === origin.taskId ? original : prepared))
+    await f.operations.prepare(f.context, 'development')
+    return () =>
+      f.evidence.submit(f.context, f.context.executor.conversationId, f.context.work.operationId, prepared.taskId)
+  }
+  it.each([{ bytes: 'repacked' }, { version: '2.0.0' }, { noManifest: true, bytes: 'substitute' }])(
+    'refuses to substitute the accepted package with %j',
+    async (options) => {
+      const submit = await prepare(options)
+      await expect(submit()).rejects.toMatchObject({ response: { code: 'CODING_ACCEPTED_PACKAGE_CHANGED' } })
+      expect((await f.store.operation(f.context, f.context.work.operationId)).evidence).toBeNull()
+    }
+  )
+  it.each([{}, { noManifest: true }, { bytes: 'authorized fix', feedback: 'Fix the incorrect return type' }])(
+    'allows matching re-exports and explicit rework %j',
+    async (options) => {
+      const submit = await prepare(options)
+      await expect(submit()).resolves.toMatchObject({ objectKey: f.context.work.operationId })
+    }
+  )
 })

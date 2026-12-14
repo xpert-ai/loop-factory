@@ -41,8 +41,13 @@ export class CodingDeploymentService {
     const proof = projectPluginDeploymentReceiptSchema.parse(
       await this.store.capabilities.require(ProjectPipelineEvidenceRuntimeCapability).read(c, input.value)
     )
-    const candidate = await this.evidence.input({ ...row.context, actor: c.actor }, 'candidate')
-    if (!isDeepStrictEqual(proof.request, deploymentRequest(candidate)))
+    const candidate = await this.evidence.acceptedInput({ ...row.context, actor: c.actor }, 'candidate')
+    const approval = row.context.inputs.approval
+    if (
+      approval?.kind !== 'evidence' ||
+      !isDeepStrictEqual(proof.approval, approval.value) ||
+      !isDeepStrictEqual(proof.request, deploymentRequest(candidate))
+    )
       throw conflict('CODING_DEPLOYMENT_IDENTITY_MISMATCH')
     if (action === 'inspect') return proof
     const manifest = candidate.manifest

@@ -179,9 +179,9 @@ describe('Coding delivery business boundaries', () => {
   it('replays a sealed receipt after completion without reevaluating tasks or repeating external effects', async () => {
     const ref = await submit()
     f.setCompleted()
-    f.readAcceptance.mockRejectedValue(Error('must not read again'))
+    f.readAcceptance.mockClear().mockRejectedValue(Error('must not read again'))
     expect(await submit()).toEqual(ref)
-    expect(f.readAcceptance).toHaveBeenCalledTimes(1)
+    expect(f.readAcceptance).not.toHaveBeenCalled()
     await expect(
       f.evidence.submit(
         f.context,

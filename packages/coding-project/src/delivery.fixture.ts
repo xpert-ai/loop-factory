@@ -223,8 +223,9 @@ export async function deliveryFixture(deployment: 'cli' | 'current-instance' = '
     }
   })
   let accepted: ProjectTaskAcceptanceReceipt
+  const decisions = new Map<string, ProjectTaskAcceptanceReceipt>()
   const readAcceptance = jest.fn<Promise<ProjectTaskAcceptanceReceipt | null>, [ProjectTaskContext, string]>(
-    async () => accepted
+    async (_c, id) => decisions.get(id) ?? null
   )
   const unusedTaskApi = async () => {
     throw new Error('Unexpected task API call in delivery fixture')
@@ -290,6 +291,7 @@ export async function deliveryFixture(deployment: 'cli' | 'current-instance' = '
       review: { executionId: reviewExecutionId, mode: 'execution', reportDigest: 'a'.repeat(64) },
       artifacts: files.map(({ artifactId, versionId }) => ({ artifactId, versionId }))
     }
+    decisions.set(taskId, accepted)
     return accepted
   }
   const packageFile = addFile('plugin.tgz', 'fixture package bytes'),
