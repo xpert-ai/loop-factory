@@ -14,4 +14,4 @@ These pages distinguish implemented behavior, local checks and outstanding end-t
 
 Status: **implemented** means source wiring exists; **locally accepted** covers only the cited scenario; **awaiting acceptance** does not mean unimplemented; **planned** means no complete implementation exists.
 
-[Remaining work](../../plans/2026-12-09-remaining-work-en.md) · [Audit / 审核记录](../../reviews/2026-12-09-documentation-audit.md)
+[Documentation index](../../README.md) · [Standard SOP manifest](../../../packages/loopfactory/sops/plugin.json) · [Release guide](../../development/releasing.md)

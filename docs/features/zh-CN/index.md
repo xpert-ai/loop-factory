@@ -14,4 +14,4 @@
 
 状态口径：**源码已实现**只说明存在实际接线；**本地已验收**只覆盖引用记录中的场景；**待验收**不是未实现；**计划**尚无完整实现。
 
-[剩余计划](../../plans/2026-12-09-remaining-work.md) · [Audit / 审核记录](../../reviews/2026-12-09-documentation-audit.md)
+[文档目录](../../README.md) · [标准 SOP 清单](../../../packages/loopfactory/sops/plugin.json) · [发布指南](../../development/releasing.md)

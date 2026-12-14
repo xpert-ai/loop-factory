@@ -16,6 +16,8 @@ The paired P8 host records run origin and durable lifecycle facts. End, blocked 
 
 Account notifications are independent of original-chat consumption. Links return to the authorized project and original thread; marking a notification read does not change Pipeline state. LoopFactory provides cards and a read-only View for sealed delivery files. Downloads recheck access, size and digest without exporting again.
 
+If reading a notification fails in Bosi, select the same item again in the notification list. On the web, choose **Retry** if prompted, then open the original notification. Confirm the project and conversation after reconnecting. There is no need to restart the pipeline.
+
 ## Downloading files from chat
 
 Download a file from the delivery card in the original conversation, or select **Open** for the full list. The workbench shows up to 20 files per page with their relative paths, types and byte counts. Expand **Delivery summary** to read the report or **SHA-256** under a file to see its sealed digest. Use the paths to identify files with the same name and save them to separate directories.
@@ -24,16 +26,16 @@ The workbench supports English, Simplified Chinese and Traditional Chinese. The 
 
 ## Validation scope
 
-Local records cover dashboard navigation and historical rounds. A real P8 success presented seven files in the original chat without a follow-up question. Authorized content retrieval matched the sealed package hash; six tests passed after restoring downloaded source. Additional runs covered budget rejection, failure, cancellation and no repeat consumption after restart.
+Local checks covered dashboard navigation, historical rounds, budget rejection, failure and cancellation notifications, and recovery without duplicate event consumption after restart. One completed delivery displayed seven files automatically in the original chat.
 
-In local Chrome, both the original chat card and the workbench saved all seven files with names, sizes and SHA-256 digests matching the receipt. All six tests passed after restoring the downloaded sources and tests.
+Chrome, WebKit and a local macOS build of Bosi each saved all seven files from both the chat card and the workbench. Every set matched the receipt by name, size and SHA-256. All six tests passed with each restored set.
 
-The embedded browser canceled the earlier download and was not retested here. Desktop coverage is limited to isolated tests and builds. Consumer failure, revocation and busy/paused/terminated threads mainly have automated coverage. Generic P8 capabilities belong to Xpert; installing LoopFactory alone does not establish host support.
+The earlier download cancellation in the Codex embedded browser still needs a retest. Desktop coverage is limited to the local build above. Consumer failure, access revocation and busy, paused or terminated threads mainly have automated coverage. The host must support Xpert P8 events and notifications.
 
-## Source and acceptance evidence
+## Related source and guides
 
 - [Dashboard](../../../packages/loopfactory/src/dashboard.ts)
 - [Navigation](../../../packages/loopfactory/src/navigation.ts)
 - [Delivery files](../../../packages/coding-project/src/file-delivery/delivery-view.ts)
-- [Dashboard acceptance](../../../docs/product-design/features/project-dashboard.md)
-- [P8 acceptance](../../../docs/acceptance/p8-events-20261209.md)
+- [Download checks](../../../packages/coding-project/remote-components/delivery-files/src/download.ts)
+- [Local package delivery](package-delivery.md)

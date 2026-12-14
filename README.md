@@ -1,6 +1,6 @@
 # LoopFactory
 
-> Feature documentation: [中文](docs/features/zh-CN/index.md) · [English](docs/features/en/index.md) · [Remaining work](docs/plans/2026-12-09-remaining-work-en.md).
+> [English guide](docs/features/en/index.md) · [中文指南](docs/features/zh-CN/index.md) · [Documentation index](docs/README.md)
 
 **Open-source Coding SOPs for Xpert: turn requirements into software with Coding Agents, independent verification and code review.**
 
@@ -40,7 +40,7 @@ Start with **local package delivery** to exercise the complete Coding loop witho
 2. **Build and install one plugin:** `@xpert-ai/plugin-loopfactory`. It registers the workbench, accounts, Runtime Provider, SOP tools, Views, Project types and role templates through the host system-plugin installation flow.
 3. **Configure models and a Coding account.** Initialize the LoopFactory Assistant with an available model. Configure `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY` as a protected, persistent Base64-encoded 32-byte server key. In **Coding Agent accounts**, add an account, complete Codex device login or enter an API key, and select a ready account as the default. See the [runtime guide](packages/coding-runtimes/README.md).
 4. **Initialize the role suite and create a Coding Project.** The native application initializer publishes the coordinating entry and 14 independent scenario Assistants with the selected model. See [first-use setup](docs/implementation/unified-first-use.md).
-5. **Configure the Project pipeline.** Bind `loopfactory.package-local@1.0.0` to six distinct execution Assistants: developer, verifier, correctness reviewer, security reviewer, findings verifier and delivery. Use **Check configuration** in the SOP workbench to inspect the actual binding, published roles and account sources. The scenario entry Assistant starts and observes the case. The [SOP reference](docs/product-design/processes/package-local.md) explains the binding and file contract.
+5. **Configure the Project pipeline.** Bind `loopfactory.package-local@1.0.0` to six distinct execution Assistants: developer, verifier, correctness reviewer, security reviewer, findings verifier and delivery. Use **Check configuration** in the SOP workbench to inspect the actual binding, published roles and account sources. The scenario entry Assistant starts and observes the case. The [SOP reference](docs/features/en/package-delivery.md) explains the binding and file contract.
 6. **Start from the local-package entry Assistant in that Project**, then follow the native Pipeline view. Inspect the independent reports and exported package in Project files. If the pipeline requests rework, submit an explicit revised requirement to start a new round.
 
 For example:
@@ -108,7 +108,9 @@ corepack pnpm pack:plugins
 corepack pnpm test:archive packages/loopfactory
 ```
 
-`prepare-host-sdk` records both archives' source commit and digests; `ci-sdk` verifies their SHA-512 against the lockfile. CI uses the same fixed-source build and verifies cached archives too, without a manually hosted SDK URL. `verify` checks brand generation, metadata, plugin lifecycles and built View assets. `pack:plugins` writes plugin tarballs and a SHA-256 manifest under ignored `artifacts/`; it does not publish packages or install them in a host. `test:archive` checks isolated imports using this workspace's tested host dependencies; a compatible host checkout can also be supplied.
+`prepare-host-sdk` records the source commit and digests of both archives. `ci-sdk` verifies their SHA-512 values against the lockfile. CI checks cached archives too. `verify` checks local links in the guides, brand generation, metadata, plugin lifecycles and built View assets.
+
+`pack:plugins` writes the native plugin tarball, the [standard SOP bundle](packages/loopfactory/sops/plugin.json) as a ZIP and their SHA-256 digests to `artifacts/`. To make the SOPs available, [import the ZIP](docs/features/en/sop-authoring.md#import-and-customization) separately under **Plugins → Agent Plugins**. `test:archive` checks isolated imports with this workspace's host dependencies or a compatible host checkout.
 
 Both local archives must match the workspace file dependencies and lockfile. Workspace overrides pin Contracts and the Plugin SDK for all consumers, including automatically installed peers. Their upstream version is **3.42.0**, but these source builds are not the public npm release of that version. Public SDK **3.43.0** still lacks the required Provider delivery-recovery contract as of 2026-12-11. Version ranges alone do not establish host compatibility.
 
@@ -117,7 +119,7 @@ To edit the identity, update [`tools/brand.mjs`](tools/brand.mjs), run `corepack
 ## Compatibility and limits
 
 - **Runtime selection.** Codex uses `loopfactory-codex`. The optional [Claude Code provider](packages/coding-runtimes/images/nsjail-claude/README.md) uses `loopfactory-claude` with a separate API key. It is disabled by default. The Linux CLI runs in an isolated NsJail test with a simulated API. Live model delivery remains unverified.
-- **Paired host required:** generic runtime, sandbox and recovery capabilities must be present. Installing a plugin or upgrading an SDK does not upgrade the server. See the [host capability/change record](docs/plans/platform-change-review.md).
+- **Paired host required.** Follow the [setup checks](docs/features/en/getting-started.md) to confirm runtime, sandbox and recovery support. Installing the plugin or upgrading the SDK leaves the server unchanged.
 - **Preview SOPs:** local-package delivery has working local success and rework paths, with remaining exception cases tracked in the [acceptance record](docs/implementation/acceptance.md). The [standard SOP bundle](docs/features/en/sop-authoring.md) covers design review and freeze, feature implementation, bug fixes, frontend preview approval and release to an approved external target. Remote PR delivery and external installation still require end-to-end verification.
 - **Environment prerequisites:** default templates use authorized Runtime Bindings and public capabilities. Coding Project formal review/acceptance and Software Delivery CI/release requirements still apply; their complete NsJail execution paths need separate acceptance. Core does not require a particular external execution product.
 - **Separate model and CLI connections:** role Assistants need a working platform model; each CLI needs its own valid account. Logging in to one does not configure the other. Account reuse stays within the existing user and organization scope.
@@ -127,7 +129,7 @@ To edit the identity, update [`tools/brand.mjs`](tools/brand.mjs), run `corepack
 
 Use [LoopFactory Issues](https://github.com/xpert-ai/loop-factory/issues) for scenario, runtime and View problems; generic platform issues belong in [Xpert](https://github.com/xpert-ai/xpert/issues). Include package versions, required host capabilities, reproduction steps and sanitized logs. Keep account credentials, encryption keys and private project data out of reports.
 
-Useful areas to contribute: reproducible host setup, remaining failure-path coverage, additional Coding CLI providers, independent environment adapters, and clearer onboarding. Preserve the platform's pipeline ownership and keep Coding-specific decisions in the plugins. See the [extension design](docs/plans/runtime-auth-extension-design.md), [file-handoff principles](docs/plans/file-handoff-and-agent-autonomy.md) and [source provenance](docs/migration/sources.json).
+Contributions are welcome on host setup, failure cases, Coding CLI providers, environment adapters and onboarding. Keep pipeline execution in Xpert and Coding decisions in LoopFactory. See [runtime extensions](docs/features/en/accounts-runtime.md), [file delivery](docs/features/en/sop-authoring.md#coding-file-delivery) and [source provenance](docs/migration/sources.json).
 
 ## License
 

@@ -1,21 +1,18 @@
 > **Internal LoopFactory module (private).** Install and configure `@xpert-ai/plugin-loopfactory`; this module is bundled in that single plugin and is not published independently. See the [repository guide](../../README.md).
 
-> 2026-12-09：本页保留模块历史版本与部署说明。当前单插件功能和验收边界见[中文](../../docs/features/zh-CN/existing-delivery.md) / [English](../../docs/features/en/existing-delivery.md)；旧 Computer 接线不是统一插件的必选环境。
-
 # Coding Projects
 
-Built-in system plugin: `@loopfactory/coding-project`.
+See [Coding Project delivery](../../docs/features/en/existing-delivery.md) /
+[编码项目交付](../../docs/features/zh-CN/existing-delivery.md) for the current workflows and host requirements.
+The older Computer integration described below is optional for the unified plugin.
 
-User workflow: [Coding Project delivery](../../../docs/en/guides/coding-project-delivery.mdx) /
-[编码项目交付](../../../docs/zh-Hans/guides/coding-project-delivery.mdx).
-
-Owns the Coding Project type (two-hour task default), delivery Assistant, skills,
+The private `@loopfactory/coding-project` module owns the Coding Project type (two-hour task default), delivery Assistant, skills,
 local-acceptance and four-stage release Pipelines and their versioned evidence. It consumes public
 SDK capabilities; it does not import host server internals or run a second scheduler.
 
 The host retains generic Project tasks, CLI execution, independent review, formal
 task decisions, Artifact storage, authorization and Pipeline durability. The project
-type is `@loopfactory/coding-project:coding` / `coding`. No legacy project-type
+type is [`@xpert-ai/plugin-loopfactory:loopfactory` / `coding`](src/constants.ts). No legacy project-type
 alias or automatic migration is registered.
 
 ## File-based local package pipeline
@@ -31,10 +28,10 @@ Invocation receipts bind the candidate manifest. Project files carry hashed
 sources, reports and delivery receipts. A rework outcome waits for an explicitly
 revised requirement and a new native Round. These Agent conclusions do not grant
 formal platform acceptance. The existing Computer/formal acceptance workflows
-below retain their identities and behavior. The installed local success path has
-passed with real tests, reviews and matching exported bytes; rework, new-round and
-fault-matrix acceptance remain pending. See [product design](../../docs/product-design/processes/package-local.md)
-at the repository root (`docs/product-design/processes/package-local.md`).
+below retain their identities and behavior. Local tests covered successful delivery,
+defect-driven rework, idempotent revision, fresh reviews in a new round and
+matching exported bytes. See [local package delivery](../../docs/features/en/package-delivery.md)
+for binding, recovery and the remaining test scope.
 
 ## Submission with built-in material checks
 

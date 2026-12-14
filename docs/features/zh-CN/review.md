@@ -30,12 +30,14 @@
 
 ## 验收范围
 
-真实本地缺陷样例已完成三角色审查、合并问题、返工与最终报告读取。浏览器已验证文件交付审查的搜索、报告、问题定位和新旧轮次跳转。真实人工归档、跨用户撤权和 GitHub 评论闭环仍待验收。GitHub 自动化与持久化测试不能代替真实远端写入验收。
+真实本地缺陷样例已完成三角色审查、合并问题、返工与最终报告读取。浏览器已验证文件交付审查的搜索、报告、问题定位和新旧轮次跳转。
 
-## 源码与验收依据
+另一次隔离测试使用模拟模型和测试管理员账号，验证等待确认时重启、拒绝过期版本、确认归档和重复提交返回同一回执。这次测试只覆盖归档流程。真实模型判断、跨用户撤权与 GitHub 评论闭环仍需分别验证。
+
+## 相关源码
 
 - [Review templates](../../../packages/code-review/src/templates.ts)
 - [Local source](../../../packages/code-review/src/local-git.ts)
 - [Publication](../../../packages/code-review/src/publication.ts)
-- [Detailed behavior and acceptance](../../../docs/product-design/features/review-local.md)
+- [审查工作台](../../../packages/code-review/src/workbench.ts)
 - [Automation](../../../packages/code-review/docs/automation.mdx)

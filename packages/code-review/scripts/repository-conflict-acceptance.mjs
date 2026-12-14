@@ -3,18 +3,23 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { startRemoteViewPreview } from '../../../../tools/remote-view-preview/preview-host.mjs'
+import { pathToFileURL } from 'node:url'
 import config from './repository-conflict-preview.config.mjs'
 
-const preview = await startRemoteViewPreview(config)
+const platformRoot = process.env.XPERT_TEST_PLATFORM_ROOT
+if (!platformRoot) throw new Error('Set XPERT_TEST_PLATFORM_ROOT to the paired Xpert checkout')
+const host = pathToFileURL(join(platformRoot, 'tools/remote-view-preview/preview-host.mjs'))
+const { startRemoteViewPreview } = await import(host.href)
 const browser = await chromium.launch({ headless: true,
-  ...(process.env.XPERT_TEST_CHROMIUM ? { executablePath: process.env.XPERT_TEST_CHROMIUM } : {}) })
-const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  ...(process.env.XPERT_TEST_CHROMIUM ? { executablePath: process.env.XPERT_TEST_CHROMIUM } : { channel: 'chrome' }) })
+let preview, page
 const errors = []
-page.on('pageerror', error => errors.push(error.message))
 const chinese = config.hostContext.locale.startsWith('zh')
 const addLabel = chinese ? '添加仓库' : 'Add repository'
 try {
+  preview = await startRemoteViewPreview(config, { port: 0 })
+  page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  page.on('pageerror', error => errors.push(error.message))
   await page.goto(preview.url)
   const frame = page.frameLocator('iframe')
   const input = frame.locator('input[placeholder="owner/repository"]')
@@ -60,9 +65,8 @@ try {
   console.log('PASS repository conflicts: organization, Assistant, tenant redaction, unrecorded, denied access, retry and context change')
 } catch (error) {
   console.error('Browser errors:', errors)
-  console.error('View:', await page.frameLocator('iframe').locator('body').innerText().catch(() => 'unavailable'))
+  if (page) console.error('View:', await page.frameLocator('iframe').locator('body').innerText().catch(() => 'unavailable'))
   throw error
 } finally {
-  await browser.close()
-  await preview.close()
+  await Promise.all([browser.close(), preview?.close()])
 }

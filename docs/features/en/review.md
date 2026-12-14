@@ -30,12 +30,14 @@ The existing `code-review.pull-request@1.0.0` and light templates implement fixe
 
 ## Validation scope
 
-A real local defect sample completed all three review roles, finding consolidation, rework routing and final-report retrieval. Browser checks covered search, reports, finding locations and navigation to current and historical rounds for embedded file reviews. Live human archival, cross-user access revocation and the GitHub commenting loop remain unverified. Automation and persistence tests do not replace real remote-write acceptance.
+A local defect sample completed all three review roles, finding consolidation, rework routing and final-report retrieval. Browser checks covered search, reports, finding locations and navigation to current and historical rounds for embedded file reviews.
 
-## Source and acceptance evidence
+A separate isolated run with a simulated model and a test administrator verified restart while awaiting approval, stale revision rejection, archive confirmation and receipt reuse on retry. This exercise covered the archive workflow. Model judgment, cross-user revocation and live GitHub commenting require separate verification.
+
+## Related source
 
 - [Review templates](../../../packages/code-review/src/templates.ts)
 - [Local source](../../../packages/code-review/src/local-git.ts)
 - [Publication](../../../packages/code-review/src/publication.ts)
-- [Detailed behavior and acceptance](../../../docs/product-design/features/review-local.md)
+- [Review workbench](../../../packages/code-review/src/workbench.ts)
 - [Automation](../../../packages/code-review/docs/automation.mdx)

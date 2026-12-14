@@ -2,6 +2,7 @@ import { plugins, root, run } from './packages.mjs'
 import { join, relative } from 'node:path'
 import { readFile } from 'node:fs/promises'
 
+run(process.execPath, ['tools/check-doc-links.mjs'])
 run(process.execPath, ['tools/brand.mjs', '--check'])
 run('corepack', ['pnpm', '--filter', 'plugin-dev-harness', 'run', 'build'])
 for (const { directory, manifest } of await plugins()) {

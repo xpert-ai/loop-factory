@@ -1,6 +1,6 @@
 # LoopFactory
 
-> 功能文档: [中文](docs/features/zh-CN/index.md) · [English](docs/features/en/index.md) · [剩余计划](docs/plans/2026-12-09-remaining-work.md).
+> [中文指南](docs/features/zh-CN/index.md) · [English guide](docs/features/en/index.md) · [文档目录](docs/README.md)
 
 **基于 Xpert 的开源 Coding SOP：让 Coding Agent 实现需求，通过独立验证与代码审查，交付可检查的软件。**
 
@@ -40,7 +40,7 @@ LoopFactory 借鉴 LoopForge 的角色与 SOP 组织方式，应用层建立在 
 2. **构建并安装一个插件**：`@xpert-ai/plugin-loopfactory`。统一安装会注册工作台、账号、Runtime、三个 SOP 的工具、Views、项目类型与角色模板；使用宿主的系统插件安装流程。
 3. **配置模型与 Coding 账号。** 使用可用模型初始化 LoopFactory 助手。在服务端受保护的环境中配置并持久保存 `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY`，值为 Base64 编码的 32 字节密钥。在 **Coding Agent 账号** View 新增账号，完成 Codex 设备登录或填写 API Key，再将就绪账号设为默认。详见[执行器指南](packages/coding-runtimes/README.md)。
 4. **初始化角色套件并创建 Coding Project。** 原生应用初始化流程使用所选模型发布总协调入口及 14 个独立场景助手。参见[首次使用与配置检查](docs/implementation/unified-first-use.md)。
-5. **配置项目流水线。** 将 `loopfactory.package-local@1.0.0` 绑定到六个不同的执行助手：开发、验证、正确性审查、安全审查、问题复核、交付。先在 SOP 工作台执行“检查配置”，核实真实绑定、已发布角色和账号来源。场景入口助手负责发起和查询 Case。[SOP 说明](docs/product-design/processes/package-local.md)提供绑定与文件契约细节。
+5. **配置项目流水线。** 将 `loopfactory.package-local@1.0.0` 绑定到六个不同的执行助手：开发、验证、正确性审查、安全审查、问题复核、交付。先在 SOP 工作台执行“检查配置”，核实真实绑定、已发布角色和账号来源。场景入口助手负责发起和查询 Case。[SOP 说明](docs/features/zh-CN/package-delivery.md)提供绑定与文件契约细节。
 6. **在该项目的本地包入口助手中提交需求**，然后查看原生 Pipeline 进度。在项目文件中检查独立报告和交付包。若流程要求返工，显式提交完整的修订需求，进入新的轮次。
 
 示例需求：
@@ -108,7 +108,9 @@ corepack pnpm pack:plugins
 corepack pnpm test:archive packages/loopfactory
 ```
 
-`prepare-host-sdk` 记录两个归档的源码提交与摘要，`ci-sdk` 对照锁文件校验 SHA-512。CI 使用相同固定源码构建，并校验缓存命中的归档，不再依赖人工提供 SDK 下载地址。`verify` 校验品牌生成结果、插件元数据、生命周期和 View 构建产物。`pack:plugins` 在忽略的 `artifacts/` 目录生成插件 tarball 和 SHA-256 清单，不会发布包或安装到宿主；`test:archive` 使用本工作区已测试的宿主依赖验证隔离导入，也可传入兼容宿主目录。
+`prepare-host-sdk` 记录两个归档的源码提交和摘要，`ci-sdk` 对照锁文件校验 SHA-512。CI 也会校验缓存中的归档。`verify` 检查使用指南的本地链接、品牌生成结果、插件元数据、生命周期和 View 构建产物。
+
+`pack:plugins` 将原生插件 tarball、[标准 SOP 包](packages/loopfactory/sops/plugin.json)的 ZIP 和两者的 SHA-256 清单写入 `artifacts/`。要使用标准 SOP，请在“插件 → Agent 插件”中另行[导入 ZIP](docs/features/zh-CN/sop-authoring.md#导入与改编)。`test:archive` 使用本工作区的宿主依赖或指定的兼容宿主目录验证隔离导入。
 
 两个归档必须与工作区文件依赖和锁文件一致。工作区通过 overrides 为所有包统一指定 Contracts 和 Plugin SDK 的来源，自动安装的对等依赖也使用这两个归档。上游版本号为 **3.42.0**，但配对源码构建不等同于该版本的公开 npm 包。截至 2026-12-11，公开 SDK **3.43.0** 仍缺少所需的 Provider 交付恢复契约，不能仅按版本号判断宿主兼容性。
 
@@ -117,7 +119,7 @@ corepack pnpm test:archive packages/loopfactory
 ## 宿主要求与当前边界
 
 - **当前执行路径**：Codex 使用 `loopfactory-codex`。[Claude Code](packages/coding-runtimes/images/nsjail-claude/README.md) 使用 `loopfactory-claude` 和独立 API Key，默认关闭。Linux CLI 已在独立 NsJail 中通过模拟接口验证，尚未验证真实模型交付。
-- **需要配对宿主**：通用执行器、沙箱与恢复能力必须就绪，安装插件或升级 SDK 不会自动升级服务端。参见[宿主能力与改造记录](docs/plans/platform-change-review.md)。
+- **需要配对宿主。** 按[配置检查指南](docs/features/zh-CN/getting-started.md)确认通用执行器、沙箱与恢复能力已就绪。安装插件或升级 SDK 不会自动升级服务端。
 - **预览 SOP**：本地软件包已跑通成功和返工路径，剩余异常场景见[验收记录](docs/implementation/acceptance.md)。[标准 SOP 包](docs/features/zh-CN/sop-authoring.md) 已包含方案评审与冻结、需求到 PR、缺陷修复到 PR、前端预览到 PR 和外部目标发布与安装。远端 PR 交付和实际安装仍需端到端验证。
 - **执行环境前提**：默认模板使用已授权 Runtime Binding 和公开能力。Coding Project 的正式评审/接受、Software Delivery 的 CI/发布要求继续保留，这些场景的完整 NsJail 路径仍需独立验收；核心不以具体外部执行产品为前置。
 - **模型与 CLI 分别连接**：角色助手需要可用的平台模型，每个 CLI 都需要独立有效的账号。登录其中一方不会配置另一方；账号复用遵守现有用户与组织范围。
@@ -127,7 +129,7 @@ corepack pnpm test:archive packages/loopfactory
 
 场景、执行器与 View 问题请提交到 [LoopFactory Issues](https://github.com/xpert-ai/loop-factory/issues)，通用平台问题请提交到 [Xpert](https://github.com/xpert-ai/xpert/issues)。请附上包版本、所需宿主能力、复现步骤与脱敏日志，不要提交账号凭据、加密密钥或私有项目数据。
 
-欢迎完善可复现的宿主配置、异常场景覆盖、新的 Coding CLI Provider、独立执行环境适配器和上手体验。请保持平台对流水线的统一管理，将 Coding 领域判断留在插件中。参见[扩展架构](docs/plans/runtime-auth-extension-design.md)、[文件交接原则](docs/plans/file-handoff-and-agent-autonomy.md)与[源码来源](docs/migration/sources.json)。
+欢迎完善宿主配置、异常场景覆盖、Coding CLI Provider、执行环境适配器和上手体验。请保持平台对流水线的统一管理，将 Coding 领域判断留在 LoopFactory。参见[运行时扩展](docs/features/zh-CN/accounts-runtime.md)、[文件交付](docs/features/zh-CN/sop-authoring.md#coding-文件交付)与[源码来源](docs/migration/sources.json)。
 
 ## 许可证
 

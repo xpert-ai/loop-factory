@@ -36,12 +36,12 @@
 
 ## 验收范围
 
-单插件环境已完成真实成功、缺陷触发返工、修订幂等、新 Round 全部重新审查以及原包摘要核对。12 月 9 日另验证入口参数恢复和固定 SOP 检查。完整异常/并发/预算矩阵仍待补齐；目录源码当前为 `scenario-adapter`，旧设计页的 `pending-acceptance` 已过时。
+单插件环境中已验证正常交付、缺陷触发返工、重复提交同一修订、新轮次重新审查和原包摘要核对。自动化测试还覆盖并发启动、修订回执丢失、取消证据冲突与预算拒绝。异常、并发和预算场景仍需在真实环境中组合验证。
 
 ## 源码与验收依据
 
 - [Pipeline](../../../packages/coding-project/src/file-delivery/pipeline.ts)
 - [Cases and receipts](../../../packages/coding-project/src/file-delivery/store.ts)
 - [Files](../../../packages/coding-project/src/file-delivery/files.ts)
-- [Detailed file contract](../../../docs/product-design/processes/package-local.md)
+- [文件交付契约](../../../packages/coding-project/src/file-delivery/contracts.ts)
 - [Single-plugin acceptance](../../../docs/implementation/unified-first-use.md)

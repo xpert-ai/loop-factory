@@ -8,6 +8,8 @@ import { readFile } from 'node:fs/promises'
 import { DataSource } from 'typeorm'
 import { GitHub } from '../dist/github.js'
 import { GitHubApp } from '../dist/github-app.js'
+import { ReviewEventRoute, ReviewEventFact } from '../dist/event-journal.js'
+import { fixtureQueue, runScan } from './automation-queue.fixture.mjs'
 import { Review } from '../dist/entity.js'
 import { ReviewRepository, ReviewRun, ReviewDelivery, ReviewPolicyAudit } from '../dist/automation-entities.js'
 import { ReviewPipelineBinding, ReviewPipelineEvidence, ReviewPipelineDelivery } from '../dist/pipeline/entity.js'
@@ -40,7 +42,7 @@ await admin.connect()
 await admin.query(`CREATE SCHEMA "${schema}"`)
 const db = new DataSource({ type: 'postgres', driver: pg, ...options, ...(url ? { url } : { username: options.user }), schema,
   extra: { options: `-c search_path=${schema},public` },
-  entities: [ReviewEventSubscription, WorkflowDiagnosis, Review, ReviewRepository, ReviewRun, ReviewDelivery, ReviewPolicyAudit, ReviewPipelineBinding, ReviewPipelineEvidence, ReviewPipelineDelivery], synchronize: true, logging: false })
+  entities: [ReviewEventRoute, ReviewEventFact, ReviewEventSubscription, WorkflowDiagnosis, Review, ReviewRepository, ReviewRun, ReviewDelivery, ReviewPolicyAudit, ReviewPipelineBinding, ReviewPipelineEvidence, ReviewPipelineDelivery], synchronize: true, logging: false })
 const tenantId = randomUUID(), organizationId = randomUUID(), assistantId = randomUUID(), userId = randomUUID(), workspaceId = randomUUID()
 const scope = { tenantId, organizationId, assistantId, userId, workspaceId,
   permissions: [AIPermissionsEnum.XPERT_EDIT], assistant: { currentId: assistantId, instanceId: assistantId, versionIds: [assistantId], principalUserId: userId } }
@@ -53,7 +55,7 @@ const originalFetch = globalThis.fetch
 globalThis.fetch = async (url, init = {}) => {
   const path = new URL(url).pathname
   if (path === '/user') return Response.json({ login: 'fixture' })
-  if (path === '/repos/fixture/repo/installation') return Response.json({ id: 888, permissions: { contents: 'read', pull_requests: 'write' } })
+  if (path === '/repos/fixture/repo/installation') return Response.json({ id: 888, permissions: { contents: 'read', checks: 'read', pull_requests: 'write' } })
   if (path === '/app/installations/888/access_tokens') return Response.json({ token: 'installation-fixture' })
   if (path === '/repos/fixture/repo') return Response.json({ id: 777, name: 'repo', owner: { login: 'fixture' }, permissions: { push: true } })
   const n = Number(path.match(/\/(?:pulls|issues)\/(\d+)/)?.[1])
@@ -108,15 +110,7 @@ try {
     return { id, configuration, revision: 1, createdAt: new Date().toISOString() }
   } })
   capabilities.register(AssistantMiddlewareAccessRuntimeCapability, { assertAccess: async () => {}, runAsAssistant: async (_input, work) => work() })
-  const leaseValues = new Map()
-  const queue = { enqueue: async input => { jobs.push(input); return { jobId: input.jobId } }, getRedis: async () => ({
-    set: async (key, token) => { if (leaseValues.has(key)) return null; leaseValues.set(key, token); return 'OK' },
-    eval: async (script, _count, key, token) => {
-      if (leaseValues.get(key) !== token) return 0
-      if (script.includes("redis.call('del'")) leaseValues.delete(key)
-      return 1
-    }
-  }) }
+  const queue = fixtureQueue(jobs)
   const catalog = new ReviewPipelineCatalog(capabilities)
   const events = new ReviewEvents(db.getRepository(ReviewEventSubscription), capabilities)
   const repositories = new Repositories(db.getRepository(ReviewRepository), new GitHubApp(pluginContext), catalog, capabilities, events)
@@ -130,11 +124,11 @@ try {
     start: async (c, input) => {
       access(c)
       if (receipts.has(input.triggerKey)) return receipts.get(input.triggerKey)
-      const subject = await service.subject(c, input.objectKey)
+      const subject = await service.subject(c, input.context)
       const receipt = { instanceId: randomUUID(), runId: randomUUID(), roundId: randomUUID(), revision: 1 }
       pipelineStarts.push(input); receipts.set(input.triggerKey, receipt)
-      graphs.set(receipt.instanceId, { projectId, instance: { id: receipt.instanceId, sourceKey: input.objectKey, revision: 1 },
-        runId: receipt.runId, roundId: receipt.roundId, runState: 'active', round: { state: 'active' }, attentions: [], actions: { cancel: true }, subject })
+      graphs.set(receipt.instanceId, { projectId, instance: { id: receipt.instanceId, sourceKey: input.context, revision: 1 },
+        runId: receipt.runId, roundId: receipt.roundId, runState: 'active', round: { state: 'active' }, nodes: [], attentions: [], actions: { cancel: true }, subject })
       if (loseStartReceipt) { loseStartReceipt = false; throw new Error('fixture_receipt_lost') }
       return receipt
     },
@@ -164,21 +158,7 @@ try {
     return automation.receive(raw, 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex'), deliveryId, 'pull_request')
   }
   const taskErrors = []
-  const tick = async () => {
-    const from = jobs.length
-    await automation.process(policy.id, ctx, 'fixture-scan')
-    // Drive separate queue invocations; delayed observation jobs wait for the next fixture tick.
-    for (let i = from; i < jobs.length; i++) {
-      assert(i - from < 1000, 'queue stages must yield rather than loop while waiting')
-      const job = jobs[i]
-      if (job.delayMs) continue
-      if (job.jobName === 'supervise') await automation.process(job.payload.repositoryId, ctx, job.jobId, job.payload.after)
-      else {
-        try { await automation.processStep(job.payload, { ...ctx, jobName: 'step' }, job.jobId) }
-        catch (error) { taskErrors.push(error) } // Managed Queue retries failures; recovery scans persisted state.
-      }
-    }
-  }
+  const tick = () => runScan(automation, policy.id, ctx, jobs, error => taskErrors.push(error))
   const drainInbox = async () => {
     const p = await repositories.execution(await repositories.records.findOneByOrFail({ id: policy.id }))
     for (const delivery of await inbox.deliveries.findBy({ repositoryPolicyId: p.id, status: 'received' }))
@@ -212,7 +192,8 @@ try {
   ok('unbound configuration never falls back to a direct Agent')
   policy = await repositories.save(scope, policy.id, policy.revision, { ...defaultPolicy, executionMode: 'pipeline', enabled: true,
     pipeline: { projectId, bindingId }, visibility: 'project' })
-  await assert.rejects(repositories.save(scope, policy.id, policy.revision, { ...policy.settings, delivery: 'automatic' }), /pipeline_policy_invalid/)
+  await assert.rejects(repositories.save(scope, policy.id, policy.revision, { ...policy.settings, delivery: 'automatic' }), /Unrecognized key.*delivery/)
+  await assert.rejects(repositories.save(scope, policy.id, policy.revision, { ...policy.settings, visibility: 'private' }), /pipeline_policy_invalid/)
   const delivery = randomUUID(); await Promise.all([receive(2, 'opened', delivery), receive(2, 'opened', delivery), receive(2)])
   assert.equal(await automation.runs.countBy({ number: 2 }), 0, 'HTTP acknowledgement precedes processing')
   await drainInbox()

@@ -2,13 +2,13 @@
 
 # Code Review
 
-Installable Xpert app and composable **Code review** Assistant capability for GitHub PR review and workflow failure diagnosis. Built with Shadcn UI + Tailwind CSS. Includes immutable diff snapshots, private AI findings, viewed files, checks, repository policies, a review inbox, and governed GitHub submission.
+LoopFactory module with a composable **Code review** Assistant capability for GitHub PR review and workflow failure diagnosis. Built with Shadcn UI + Tailwind CSS. Includes immutable diff snapshots, private AI findings, viewed files, checks, repository policies, a review inbox, and governed GitHub submission.
 
 See [automatic PR review setup](docs/automation.mdx), [setup and usage](docs/index.mdx), [architecture](docs/architecture.mdx), and [validation](docs/verification.mdx).
 
 ## Project type
 
-Create a **Code Review Project** before configuring a review pipeline. Its stable identity is `applicationKey: @loopfactory/code-review:code-review`, `projectTypeKey: review`. New Code Review Assistants declare this default project type. PR, lightweight PR and local Git pipeline templates explicitly target this type; they are unavailable in BOM and general projects.
+Create a **Code Review Project** before configuring a review pipeline. Its stable identity is [`applicationKey: @xpert-ai/plugin-loopfactory:loopfactory`](src/domain.ts), `projectTypeKey: review`. New Code Review Assistants declare this default project type. PR, lightweight PR and local Git pipeline templates explicitly target this type; they are unavailable in BOM and general projects.
 
 The platform and plugin must be upgraded together to the pipeline contract with required `template.projectTypes`. There is no migration or fallback for old project classifications or saved configurations: create a new Code Review Project and save a new pipeline configuration. Template discovery, configuration saving and pipeline startup validate the project's persisted type on the server.
 
@@ -64,7 +64,7 @@ In your GitHub account or organization, open **Settings → Developer settings �
    openssl rand -hex 32
    ```
 
-4. Under **Repository permissions**, set **Contents: Read-only** and **Pull requests: Read & write**. Under **Subscribe to events**, select **Pull request**. For workflow failure/timeout diagnosis, also grant **Actions: Read-only** and subscribe to **Workflow run**. Timeout diagnosis additionally requires **Checks: Read-only**.
+4. Under **Repository permissions**, set **Contents: Read-only** and **Pull requests: Read & write**. Under **Subscribe to events**, select **Pull request**. For workflow failure/timeout diagnosis, also grant **Actions: Read-only** and subscribe to **Workflow run**. Project pipeline reviews and timeout diagnosis also require **Checks: Read-only**.
 5. Use **Install App** to install the App on the target account or organization and grant access to the repositories you want to review.
 
 ### 3. Configure one GitHub system integration
@@ -125,7 +125,15 @@ Repository binding conflicts disclose a separate, read-only ownership summary af
 
 New configuration audits capture organization and actor names from trusted host context. Names are recorded labels, not a live directory; missing audit evidence or deleted identities display their identifier with ‘Name not recorded’. No host-directory backfill or cross-tenant disclosure is performed.
 
-After building, `node scripts/repository-conflict-acceptance.mjs` exercises the built iframe and bridge with synthetic organization, Assistant, tenant, missing-label and denied-access conflicts, successful retry and context changes. Set `XPERT_TEST_CHROMIUM` to an installed Chromium executable when needed; `PREVIEW_LOCALE=en PREVIEW_THEME=dark` covers the English dark theme, and `XPERT_TEST_SCREENSHOTS` optionally saves screenshots. These fixtures do not call GitHub or replace deployment acceptance.
+The [repository conflict tests](tests/repository-conflict-ui.test.ts) cover translated messages, missing identities and the limits on ownership details across tenants. After the [workspace build](#build-and-test), run the browser checks from the repository root. The preview loads the host from a paired Xpert checkout and uses synthetic repository data.
+
+```sh
+platform=/absolute/path/to/xpert
+XPERT_TEST_PLATFORM_ROOT="$platform" node packages/code-review/scripts/repository-conflict-acceptance.mjs
+PREVIEW_LOCALE=en PREVIEW_THEME=dark XPERT_TEST_PLATFORM_ROOT="$platform" node packages/code-review/scripts/repository-conflict-acceptance.mjs
+```
+
+The default browser is Google Chrome. Set `XPERT_TEST_CHROMIUM` to use a specific Chromium executable. Set `XPERT_TEST_SCREENSHOTS` to a directory to save screenshots.
 
 See [Automatic PR review](docs/automation.mdx) for publication behavior, queue requirements and failure recovery.
 
@@ -155,26 +163,30 @@ Select a GitHub system integration and connect the workspace Connector for that 
 
 Code Review is a private module of `@xpert-ai/plugin-loopfactory`. Build and test from the repository root with the pinned pnpm toolchain. The current source preview uses the paired host SDK archive; a public SDK version is not yet verified. See [release prerequisites](../../docs/development/releasing.md) before deployment or publication.
 
-From the repository's `xpertai/` directory:
+Prepare the [paired SDK archives](../../README.md#develop) first. From the LoopFactory repository root, run the following commands.
 
 ```sh
 corepack pnpm install --frozen-lockfile
-corepack pnpm --filter '@loopfactory/code-review...' run build
-corepack pnpm --filter @xpert-ai/plugin-shadcn-ui build
+corepack pnpm run build
 corepack pnpm --filter @loopfactory/code-review run typecheck
 corepack pnpm --filter @loopfactory/code-review run test
-corepack pnpm --filter @loopfactory/code-review run verify:dist
+corepack pnpm verify
 ```
 
-The authorization tests import the shared UI bridge, so its workspace package must be built before testing in a clean checkout.
+The workspace build prepares the shared UI bridge for authorization tests. The [workbench browser test](tests/workbench-browser.test.ts) launches a locally installed Google Chrome in headless mode.
 
 Set `XPERT_PIPELINE_TEST_DATABASE_URL` to a dedicated PostgreSQL test database
 whose name starts with `xpert_pipeline_test_` to run persistence, scope enforcement,
 and delivery tests. Without it, those tests are skipped. Tests create isolated
-schemas and remove them on completion. Verify the built plugin's lifecycle
-locally by following [`plugin-dev-harness`](../../../plugin-dev-harness/README.md).
+schemas and remove them on completion. The root `verify` command checks
+the plugin lifecycle with [`plugin-dev-harness`](../../tools/plugin-dev-harness/README.md).
 
-Run `node apps/code-review/scripts/automation-acceptance.mjs` with the same dedicated database URL for signed webhook ingestion, real App/Connector resolution, single-owner routing and publication checks against fixture GitHub/model transports.
+With the dedicated database URL set, run both scripts from the repository root. They exercise event ingestion, App and Connector resolution, policy ownership, approval gates and Assistant task recovery. The local queue and simulated GitHub and model transports keep the checks offline.
+
+```sh
+node packages/code-review/scripts/automation-acceptance.mjs
+node packages/code-review/scripts/assistant-events-acceptance.mjs
+```
 
 Install with the platform `plugin:deploy:local` command. Initialize the application from the catalog with an existing model. Public PR reads need no connector; private repositories and GitHub submission require the scoped GitHub connector.
 
@@ -195,9 +207,9 @@ For Assistant automation, configure authorized repositories and event filters in
 
 Subscription, diagnosis and idempotency records are registered in the current plugin entity metadata. New installation does not subscribe Assistants automatically. See [setup, templates and persistence](docs/automation.mdx).
 
-The new trigger status projection requires the matching host SDK/server change (`IWorkflowTriggerStrategy.assistantStatus` and trusted validation/publication scope). Development uses the exact host build as described below; publishing requires a released SDK containing those contracts. The existing registry range alone does not prove compatibility with these new host features.
+The new trigger status projection requires the matching host SDK/server change (`IWorkflowTriggerStrategy.assistantStatus` and trusted validation/publication scope). Development uses the [paired host build](../../README.md#develop). Publishing requires a released SDK containing those contracts.
 
-With a disposable `xpert_pipeline_test_*` PostgreSQL database, run `scripts/assistant-events-acceptance.mjs` in addition to the pipeline acceptance. It exercises signed ingestion, duplicate deliveries, private ownership, task finalizers, ambiguous dispatch recovery, workflow attempts, pause/revocation, PR-link idempotency and fresh schema initialization. GitHub and model transports are fixtures; real public ingress and provider permissions require separate deployment verification.
+The [Assistant event script](scripts/assistant-events-acceptance.mjs) checks duplicate delivery, Assistant identity, task finalization, lost dispatch receipts, workflow attempts, pause and revocation, PR-link idempotency and fresh schema initialization. Verify public ingress and provider permissions separately.
 
 
 ### Personal App installation / 个人安装
@@ -205,11 +217,3 @@ With a disposable `xpert_pipeline_test_*` PostgreSQL database, run `scripts/assi
 The App declares `scope: ['organization', 'personal']`. On an upgraded Xpert host, an active organization member can enable a private instance through **Only me**; organization installation remains available to administrators. Plugin code is still deployed at its original native level. Explicit Project/Assistant sharing retains its existing authorization rules.
 
 应用支持在当前组织内为自己安装独立实例，也保留管理员的组织安装入口。个人安装不会复制或共享其他用户的授权凭据。升级宿主后再启用数组形式的 scope，旧宿主不保证支持此声明。
-
-For development against the unreleased host change, build its public contracts/SDK, then bind this plugin without changing registry lockfiles (run from the xpert-plugins root):
-
-```sh
-node scripts/use-platform-packages.mjs /path/to/xpert xpertai/apps/code-review
-```
-
-Build and run `plugin-dev-harness` against that same host version. Registry dependency versions must be updated to the released contracts/SDK containing this capability before publishing the plugin. To restore the registry development dependencies, run `corepack pnpm install --force` in `xpertai`.

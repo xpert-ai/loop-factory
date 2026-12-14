@@ -1,14 +1,19 @@
 # LoopFactory 文档 / Documentation
 
-- [中文功能文档](features/zh-CN/index.md) · [English feature documentation](features/en/index.md)
-- [剩余实施与验收](plans/2026-12-09-remaining-work.md) · [Remaining implementation and acceptance](plans/2026-12-09-remaining-work-en.md)
-- [声明式 SOP 与总 Assistant 方案](plans/2026-12-09-declarative-sop-authoring.md) · [Declarative SOP proposal](plans/2026-12-09-declarative-sop-authoring-en.md)
-- [Xpert Platform 具体改动与实施顺序](plans/2026-12-09-platform-pipeline-authoring.md) · [Platform changes and implementation order](plans/2026-12-09-platform-pipeline-authoring-en.md)
-- [下一阶段实施顺序](plans/2026-12-09-implementation-sequence.md) · [Implementation sequence](plans/2026-12-09-implementation-sequence-en.md)
-- [文档审核与证据索引 / Documentation audit](reviews/2026-12-09-documentation-audit.md)
-- [产品详细设计 / Detailed designs](product-design/index.md)
+| 中文 | English |
+| --- | --- |
+| [功能概览](features/zh-CN/index.md) | [Feature overview](features/en/index.md) |
+| [安装、入口与配置检查](features/zh-CN/getting-started.md) | [Installation and setup checks](features/en/getting-started.md) |
+| [编写、导入与改编 SOP](features/zh-CN/sop-authoring.md) | [Author, import and customize SOPs](features/en/sop-authoring.md) |
+| [账号与 Coding Runtime](features/zh-CN/accounts-runtime.md) | [Accounts and Coding Runtime](features/en/accounts-runtime.md) |
+| [固定版本代码审查](features/zh-CN/review.md) | [Fixed-revision code review](features/en/review.md) |
+| [本地软件包交付与返工](features/zh-CN/package-delivery.md) | [Local package delivery and rework](features/en/package-delivery.md) |
+| [看板、通知与文件下载](features/zh-CN/dashboard-events.md) | [Dashboard, notifications and downloads](features/en/dashboard-events.md) |
+| [现有交付模块与使用边界](features/zh-CN/existing-delivery.md) | [Existing delivery modules and limits](features/en/existing-delivery.md) |
+
+## 开发与发布 / Development and release
+
+- [本地开发](../README.zh-CN.md#本地开发) · [Local development](../README.md#develop)
+- [标准 SOP 清单 / Standard SOP manifest](../packages/loopfactory/sops/plugin.json)
+- [源码来源 / Source provenance](migration/sources.json)
 - [发布指南 / Release guide](development/releasing.md)
-
-功能文档描述当前实现；计划保留尚未完成的工作；实施与验收文件保留各批次事实。历史记录中的“当前状态”以记录日期为准。
-
-Feature guides describe current implementation. Plans retain unfinished work. Implementation and acceptance records preserve facts from each batch; historical “current status” statements apply to their recorded dates.

@@ -36,12 +36,12 @@ Reads recheck project access, ownership, hash and size. Candidate limits are 24 
 
 ## Validation scope
 
-The single-plugin environment has real acceptance for success, defect-driven rework, idempotent revision, fresh review in a new round and original-package digest matching. December 9 records also cover entry recovery and fixed-SOP checks. The full exception/concurrency/budget matrix remains open. Current catalog source says `scenario-adapter`; the old design page's `pending-acceptance` label was stale.
+Local runs with the single plugin covered successful delivery, defect-driven rework, idempotent revision, fresh review in a new round and original-package digest checks. Automated tests also cover concurrent starts, lost revision receipts, conflicting cancellation evidence and budget rejection. End-to-end coverage of these cases in combination remains incomplete.
 
 ## Source and acceptance evidence
 
 - [Pipeline](../../../packages/coding-project/src/file-delivery/pipeline.ts)
 - [Cases and receipts](../../../packages/coding-project/src/file-delivery/store.ts)
 - [Files](../../../packages/coding-project/src/file-delivery/files.ts)
-- [Detailed file contract](../../../docs/product-design/processes/package-local.md)
+- [File delivery contracts](../../../packages/coding-project/src/file-delivery/contracts.ts)
 - [Single-plugin acceptance](../../../docs/implementation/unified-first-use.md)

@@ -16,6 +16,8 @@
 
 账号通知独立于原聊天消费，点击回到获准项目和原会话；已读操作不改变 Pipeline。LoopFactory 提供封存交付文件的卡片和只读 View，下载复核权限、大小与摘要，不再次执行导出。
 
+通知读取中断时，在 Bosi 的通知列表中再次点选原通知。网页版若显示“重试”，先重试，再打开同一条通知。恢复后核对项目和原会话即可，无需重新启动流水线。
+
 ## 从聊天下载交付文件
 
 在原聊天的交付卡片上直接下载单个文件，或选择“打开”查看完整清单。工作台按交付回执显示相对路径、文件类型和字节数。展开“交付摘要”查看说明，展开文件下的 SHA-256 查看封存摘要。清单每页显示 20 项。若不同目录中有同名文件，请按路径区分，并在保存时选择相应目录。
@@ -24,16 +26,16 @@
 
 ## 验收范围
 
-看板、精确导航和历史轮次已有本地记录。P8 真实成功交付无需用户追问即在原聊天展示 7 个文件；授权接口取回字节与原包哈希一致，下载源码重新运行 6 项测试通过。另验证预算拒绝、失败、取消通知和重启后不重复消费。
+已验证看板导航、历史轮次、预算拒绝、失败与取消通知，以及服务重启后不重复消费事件。一次本地交付完成后，原聊天自动展示了 7 个文件。
 
-在本地 Chrome 中，从原聊天卡片和交付清单分别保存了 7 个文件，名称、大小和 SHA-256 均与回执一致。使用下载的源码和测试恢复目录后，6 项测试通过。
+在本地 Chrome、WebKit 和 macOS 上从源码构建的 Bosi 中，分别从原聊天卡片和工作台保存了这 7 个文件。各组文件的名称、大小和 SHA-256 均与回执一致。使用每组下载文件恢复目录后，6 项测试全部通过。
 
-此前内嵌浏览器取消了下载，本次没有复验该客户端。Desktop 仅完成隔离测试和构建。模型消费失败、撤权、忙/暂停/终止等主要由自动化覆盖。P8 通用能力归属 Xpert，不能只安装 LoopFactory 就推断宿主支持。
+此前取消下载的 Codex 内嵌浏览器仍待复验。桌面端验证仅覆盖上述本地构建。模型消费失败、撤权以及对话繁忙、暂停和终止主要由自动化测试覆盖。宿主需提供 Xpert 的 P8 事件与通知能力。
 
-## 源码与验收依据
+## 相关源码与指南
 
 - [Dashboard](../../../packages/loopfactory/src/dashboard.ts)
 - [Navigation](../../../packages/loopfactory/src/navigation.ts)
 - [Delivery files](../../../packages/coding-project/src/file-delivery/delivery-view.ts)
-- [Dashboard acceptance](../../../docs/product-design/features/project-dashboard.md)
-- [P8 acceptance](../../../docs/acceptance/p8-events-20261209.md)
+- [下载校验](../../../packages/coding-project/remote-components/delivery-files/src/download.ts)
+- [本地软件包交付](package-delivery.md)

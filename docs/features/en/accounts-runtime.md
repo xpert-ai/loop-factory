@@ -40,4 +40,4 @@ A temporary PostgreSQL database covered eight workers competing for one account,
 - [Account View](../../../packages/coding-runtimes/src/accounts/view.ts)
 - [Multiple-account acceptance](../../../docs/implementation/multiple-coding-accounts.md)
 - [Runtime acceptance](../../../docs/implementation/m3a-runtime-accounts.md)
-- [Extension contract](../../../docs/plans/runtime-auth-extension-design.md)
+- [Runtime extension provider](../../../packages/coding-runtimes/src/extensions/provider.ts)
