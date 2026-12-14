@@ -73,7 +73,7 @@ test('missing roles and a standard SOP that has not been imported produce concre
   const f = fixture(); f.state.assistants = []
   const report = await f.service.preflight(f.context, { sopKey })
   assert.equal(report.checks.find(item => item.key === 'roles').code, 'roles_unavailable')
-  for (const key of ['loopfactory.feature-pr@1', 'loopfactory.bugfix@1']) {
+  for (const key of ['loopfactory.feature-pr@1', 'loopfactory.bugfix@1', 'loopfactory.design@1']) {
     const standard = await f.service.preflight(f.context, { sopKey: key })
     assert.equal(standard.checks[0].code, 'template_not_in_project')
     assert.equal(standard.state, 'blocked')

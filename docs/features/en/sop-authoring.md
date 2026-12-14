@@ -33,22 +33,25 @@ The native graph in `configuration.template` becomes a Project Pipeline definiti
 
 ## Standard SOP bundle
 
-The [portable bundle](../../../packages/loopfactory/sops/README.md) contains two templates with English, Simplified Chinese and Traditional Chinese declarations, forms and stage instructions. The coordinating Assistant drafted them with generic SOP Tools. Engineers reviewed the files. Xpert parses the declarations and schedules the work.
+The [portable bundle](../../../packages/loopfactory/sops/plugin.json) at version 1.2.0 contains three templates with English, Simplified Chinese and Traditional Chinese declarations, forms and stage instructions. The coordinating Assistant drafted them with generic SOP Tools. Engineers reviewed the files. Xpert parses the declarations and schedules the work.
 
 | Template | Use case | Evidence |
 | --- | --- | --- |
+| [design@1.0.0](../../../packages/loopfactory/sops/design/README.md) | Agree on a design before implementation | Requirements, proposal, interface contracts, acceptance plan, independent review, approval and a freeze receipt |
 | `feature-pr@1.1.0` | Implement a defined requirement | Acceptance cases, a frozen candidate, independent verification and review |
 | [bugfix@1.0.0](../../../packages/loopfactory/sops/bugfix/README.md) | Fix a reproducible defect | Baseline failure, diagnosis, minimal fix, independent replay, related regressions and review |
 
 When reproduction is inconclusive, record `needs_information`, retain diagnostics, ask for details and withhold summary acceptance. Report fields do not route the graph. Independent verification must show that the same test fails for the reported reason on the original baseline and passes on the frozen candidate. Empty suites, skipped cases and inconsistent digests block progress.
 
-Both flows require an owner or manager to approve the exact candidate before PR work. Rework waits for a new subject. Cancellation ends the run. Every required CI check must pass on the approved head before delivery. Declaration validation cannot verify real reproduction, remote permissions or CI outcomes.
+Design ends with documentation. The coordinator clarifies the request, the designer drafts a proposal and an independent reviewer checks feasibility, risks and acceptance coverage. After owner or manager approval, the coordinator verifies the decision and original document hashes before issuing a freeze receipt. Rework waits for a new subject. Cancellation ends the run. Revisions require fresh review and approval. A separate development request can reference the frozen version explicitly.
+
+Both PR flows require an owner or manager to approve the exact candidate before PR work. Rework waits for a new subject. Cancellation ends the run. Every required CI check must pass on the approved head before delivery. Declaration validation cannot verify real reproduction, remote permissions or CI outcomes.
 
 ### Import and customization
 
-1. Run `corepack pnpm pack:plugins`. Import `loopfactory-standard-sops-1.1.0.zip` under **Plugins → Agent Plugins**, or publish the complete package from an authorized Project workspace. Native plugin installation does not publish the bundle.
+1. Run `corepack pnpm pack:plugins`. Import `loopfactory-standard-sops-1.2.0.zip` under **Plugins → Agent Plugins**, or publish the complete package from an authorized Project workspace. Native plugin installation does not publish the bundle.
 2. Under **Pipeline templates**, select a version and copy the complete package to a new Project directory. All paths are relative to plugin.json. If you rename the package, update `template.key`, `binding.templateRef` and `form.templateRef` for each retained component.
-3. Version any change to a published component. The two templates share PR and delivery instructions, so changes to those files affect both versions. Validate the entire package and verify that all manifest entries appear in the preview without errors. Existing projects can retain the original feature-pr version.
+3. Version any change to a published component. The two PR templates share PR and delivery instructions, so changes to those files affect both versions. Validate the entire package and verify that all manifest entries appear in the preview without errors. Existing projects can retain the original feature-pr version.
 4. After authorized publication, bind the exact resource separately. Assign independent implementation, verification and review Assistants with real Runtimes. Execution and remote actions each require authorization.
 
 ### Earlier published version

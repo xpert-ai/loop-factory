@@ -25,6 +25,9 @@ export const sops = [
   { key: 'loopfactory.bugfix@1', title: '文件交接：缺陷修复到 PR', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:bugfix@1.0.0'],
     requirements: ['原始基线上的失败证据', '同一用例修复前后对照和独立回归验证', '独立审查与人工批准', 'GitHub/CI 能力与凭据；远端闭环尚未验收'], status: 'declarative-template' },
+  { key: 'loopfactory.design@1', title: '文件交接：方案评审与冻结', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['agent-plugin:loopfactory-standard-sops:design@1.0.0'],
+    requirements: ['明确需求和验收标准', '独立评审可行性与风险', '项目负责人批准指定版本', '冻结回执仅覆盖方案文档'], status: 'declarative-template' },
   { key: 'loopfactory.package-local@1', title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['loopfactory.package-local@1.0.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
 ] as const

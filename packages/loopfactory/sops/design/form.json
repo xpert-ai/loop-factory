@@ -1,0 +1,50 @@
+{
+  "templateRef": "agent-plugin:loopfactory-standard-sops:design@1.0.0",
+  "description": {
+    "en_US": "Choose separate assistants for coordination, design and review. Only the project owner or a manager can approve the document freeze.",
+    "zh_Hans": "请分别选择协调、设计和评审助手。只有项目所有者或管理员可以批准冻结文档。",
+    "zh_Hant": "請分別選擇協調、設計與評審助理。只有專案擁有者或管理員可以核准凍結文件。"
+  },
+  "assistantSlots": [
+    {
+      "slot": "coordinator",
+      "label": {
+        "en_US": "Coordinator",
+        "zh_Hans": "协调助手",
+        "zh_Hant": "協調助理"
+      },
+      "description": {
+        "en_US": "Clarifies requirements and issues a receipt for the approved revision.",
+        "zh_Hans": "澄清需求，核对获批版本并签发冻结回执。",
+        "zh_Hant": "釐清需求，核對獲准版本並簽發凍結回條。"
+      }
+    },
+    {
+      "slot": "designer",
+      "label": {
+        "en_US": "Designer",
+        "zh_Hans": "设计助手",
+        "zh_Hant": "設計助理"
+      },
+      "description": {
+        "en_US": "Produces the design proposal, interface contracts and acceptance plan.",
+        "zh_Hans": "产出设计方案、接口契约和验收计划。",
+        "zh_Hant": "產出設計方案、介面契約與驗收計畫。"
+      }
+    },
+    {
+      "slot": "reviewer",
+      "label": {
+        "en_US": "Reviewer",
+        "zh_Hans": "方案评审助手",
+        "zh_Hant": "方案評審助理"
+      },
+      "description": {
+        "en_US": "Independently checks feasibility, risks and acceptance coverage.",
+        "zh_Hans": "独立检查可行性、风险和验收计划对需求的覆盖情况。",
+        "zh_Hant": "獨立檢查可行性、風險，以及驗收計畫是否涵蓋所有需求。"
+      }
+    }
+  ],
+  "parameters": []
+}

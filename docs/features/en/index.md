@@ -5,7 +5,7 @@
 These pages distinguish implemented behavior, local checks and outstanding end-to-end verification. The feature pages describe the scope of each check.
 
 - [Installation, entry points and setup checks](getting-started.md)
-- [SOP authoring, versioning and the feature-pr and bugfix templates](sop-authoring.md)
+- [SOP authoring, versioning and the design, feature-pr and bugfix templates](sop-authoring.md)
 - [Accounts and Coding Runtime](accounts-runtime.md)
 - [Fixed-revision code review](review.md)
 - [Local package delivery](package-delivery.md)

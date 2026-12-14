@@ -1,0 +1,414 @@
+{
+  "schemaVersion": 1,
+  "template": {
+    "key": "agent-plugin:loopfactory-standard-sops:design",
+    "version": "1.0.0",
+    "title": {
+      "en_US": "LoopFactory Standard SOP: Design Review and Freeze",
+      "zh_Hans": "LoopFactory 标准 SOP：方案评审与冻结",
+      "zh_Hant": "LoopFactory 標準 SOP：方案評審與凍結"
+    },
+    "executionAuthority": "platform",
+    "projectTypes": [
+      {
+        "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+        "projectTypeKey": "coding"
+      }
+    ],
+    "subjectResolverRef": "platform.document-subject@1",
+    "topology": {
+      "source": "definition"
+    },
+    "hostRequirements": {
+      "protocol": 1,
+      "features": {
+        "pipeline.core": 1,
+        "pipeline.managed": 1
+      }
+    },
+    "roles": [
+      {
+        "key": "coordinator",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "designer",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "reviewer",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "approver",
+        "allowedKinds": [
+          "human"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "key": "coordinator",
+        "roleKey": "coordinator",
+        "label": {
+          "en_US": "Coordinator Assistant",
+          "zh_Hans": "协调助手",
+          "zh_Hant": "協調助理"
+        },
+        "order": 0
+      },
+      {
+        "key": "design",
+        "roleKey": "designer",
+        "label": {
+          "en_US": "Designer Assistant",
+          "zh_Hans": "设计助手",
+          "zh_Hant": "設計助理"
+        },
+        "order": 1
+      },
+      {
+        "key": "review",
+        "roleKey": "reviewer",
+        "label": {
+          "en_US": "Design Review Assistant",
+          "zh_Hans": "方案评审助手",
+          "zh_Hant": "方案評審助理"
+        },
+        "order": 2
+      },
+      {
+        "key": "approval",
+        "roleKey": "approver",
+        "label": {
+          "en_US": "Human Approver",
+          "zh_Hans": "人工审批人",
+          "zh_Hant": "核准人"
+        },
+        "order": 3
+      }
+    ],
+    "stages": [
+      {
+        "key": "clarification",
+        "label": {
+          "en_US": "Clarify requirements",
+          "zh_Hans": "澄清需求",
+          "zh_Hant": "釐清需求"
+        },
+        "icon": "file-text",
+        "order": 0
+      },
+      {
+        "key": "design_production",
+        "label": {
+          "en_US": "Produce design documents",
+          "zh_Hans": "产出方案文档",
+          "zh_Hant": "產出方案文件"
+        },
+        "order": 1
+      },
+      {
+        "key": "design_review",
+        "label": {
+          "en_US": "Independent design review",
+          "zh_Hans": "独立方案评审",
+          "zh_Hant": "獨立方案評審"
+        },
+        "icon": "search",
+        "order": 2
+      },
+      {
+        "key": "approval",
+        "label": {
+          "en_US": "Human approval of design",
+          "zh_Hans": "人工批准方案",
+          "zh_Hant": "人工核准方案"
+        },
+        "icon": "shield-check",
+        "order": 3
+      },
+      {
+        "key": "freeze",
+        "label": {
+          "en_US": "Freeze approved version",
+          "zh_Hans": "冻结已批准版本",
+          "zh_Hant": "凍結已核准版本"
+        },
+        "order": 4
+      }
+    ],
+    "presentation": {
+      "views": [
+        "tasks",
+        "pipeline",
+        "agent_timeline"
+      ],
+      "evidenceTypes": [
+        "platform.file-stage-evidence-schema@1",
+        "platform.human-decision@1"
+      ]
+    },
+    "nodes": [
+      {
+        "key": "clarify_requirements",
+        "label": {
+          "en_US": "Clarify requirements and acceptance criteria",
+          "zh_Hans": "澄清需求与验收标准",
+          "zh_Hant": "釐清需求與驗收標準"
+        },
+        "stageKey": "clarification",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "coordinator",
+        "operationRef": "platform.file-stage-start@1",
+        "executorSlot": "coordinator",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "produce_design",
+        "label": {
+          "en_US": "Draft the proposal, interfaces and acceptance plan",
+          "zh_Hans": "编写技术方案、接口契约和验收计划",
+          "zh_Hant": "撰寫技術方案、介面契約與驗收計畫"
+        },
+        "stageKey": "design_production",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "clarify_requirements",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "design",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "designer",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "review_design",
+        "label": {
+          "en_US": "Review design independently",
+          "zh_Hans": "独立评审方案",
+          "zh_Hant": "獨立評審方案"
+        },
+        "stageKey": "design_review",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "produce_design",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "review",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "reviewer",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "human_approval",
+        "label": {
+          "en_US": "Approve this design revision",
+          "zh_Hans": "确认是否冻结此版方案",
+          "zh_Hant": "確認是否凍結此版方案"
+        },
+        "stageKey": "approval",
+        "inputBindings": {
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "review_design",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "decision": "platform.human-decision@1"
+        },
+        "kind": "human_gate",
+        "laneKey": "approval",
+        "policyRef": "platform.file-stage-approval@1",
+        "candidateRoleKey": "approver",
+        "outcomes": [
+          "approved",
+          "rework",
+          "cancelled"
+        ],
+        "outcomeLabels": {
+          "approved": {
+            "en_US": "Approve design freeze",
+            "zh_Hans": "批准冻结方案",
+            "zh_Hant": "核准凍結方案"
+          },
+          "rework": {
+            "en_US": "Return for revision",
+            "zh_Hans": "退回修改",
+            "zh_Hant": "退回修改"
+          },
+          "cancelled": {
+            "en_US": "Cancel this design round",
+            "zh_Hans": "取消本次方案设计",
+            "zh_Hant": "取消本次方案設計"
+          }
+        }
+      },
+      {
+        "key": "freeze_design",
+        "label": {
+          "en_US": "Issue freeze receipt for approved design",
+          "zh_Hans": "为已批准方案签发冻结回执",
+          "zh_Hant": "為已核准方案簽發凍結回條"
+        },
+        "stageKey": "freeze",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "review_design",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "coordinator",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "coordinator",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "frozen",
+        "stageKey": "freeze",
+        "kind": "terminal",
+        "outcome": "frozen"
+      },
+      {
+        "key": "rework",
+        "stageKey": "approval",
+        "kind": "terminal",
+        "outcome": "rework",
+        "disposition": "await_new_subject"
+      },
+      {
+        "key": "cancelled",
+        "stageKey": "approval",
+        "kind": "terminal",
+        "outcome": "cancelled"
+      }
+    ],
+    "edges": [
+      {
+        "from": "clarify_requirements",
+        "to": "produce_design"
+      },
+      {
+        "from": "produce_design",
+        "to": "review_design"
+      },
+      {
+        "from": "review_design",
+        "to": "human_approval"
+      },
+      {
+        "from": "human_approval",
+        "to": "freeze_design",
+        "outcome": "approved"
+      },
+      {
+        "from": "human_approval",
+        "to": "rework",
+        "outcome": "rework"
+      },
+      {
+        "from": "human_approval",
+        "to": "cancelled",
+        "outcome": "cancelled"
+      },
+      {
+        "from": "freeze_design",
+        "to": "frozen"
+      }
+    ],
+    "roundPolicy": {
+      "entryNodeKey": "clarify_requirements",
+      "maxRounds": 10,
+      "onRework": "await_new_subject_then_next_round",
+      "onLimit": "attention",
+      "newVersionWhileActive": "supersede_round",
+      "terminalOutcomes": [
+        "frozen",
+        "rework",
+        "cancelled"
+      ]
+    },
+    "failurePolicy": {
+      "requiredNodeFailure": "block_and_attention",
+      "unknownExecution": "inspect_without_replay"
+    }
+  },
+  "binding": {
+    "templateRef": "agent-plugin:loopfactory-standard-sops:design@1.0.0",
+    "roleBindings": {
+      "approver": {
+        "kind": "human",
+        "selectionKey": "project-approver",
+        "approval": {
+          "projectRoles": [
+            "owner",
+            "manager"
+          ]
+        }
+      }
+    },
+    "executorBindings": {
+      "coordinator": {
+        "kind": "assistant",
+        "selectionKey": "configure-coordinator",
+        "roleKey": "coordinator"
+      },
+      "designer": {
+        "kind": "assistant",
+        "selectionKey": "configure-designer",
+        "roleKey": "designer"
+      },
+      "reviewer": {
+        "kind": "assistant",
+        "selectionKey": "configure-reviewer",
+        "roleKey": "reviewer"
+      }
+    },
+    "parameters": {},
+    "limits": {
+      "maxConcurrentExecutions": 1,
+      "maxTechnicalAttemptsPerNode": 3
+    }
+  }
+}

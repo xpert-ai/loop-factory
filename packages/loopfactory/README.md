@@ -19,9 +19,9 @@
 
 总 Assistant 配套内置 `sop-authoring` Skill，随插件打包并通过模板依赖安装、由 Skills 工具加载。它指导模型定位用户指定的实际文件包、读取实时 DSL 契约、保持文件阶段输入类型和身份一致、根据校验详情修复，并将 `valid:false` 视为阻断结果。已有 Assistant 需同步新版模板并发布，更新插件不会自动改写它。
 
-本包的 [标准 SOP 文件包](./sops/README.md) 包含需求到 PR（feature-pr）和缺陷修复到 PR（bugfix）。两者通过通用 SOP Tools 生成初稿并经工程校对，使用同一平台的校验、版本与调度能力。
+本包的 [标准 SOP 文件包](./sops/plugin.json) 包含[方案评审与冻结](./sops/design/README.md)（design）、需求到 PR（feature-pr）和缺陷修复到 PR（bugfix）。三个组件均通过通用 SOP Tools 生成初稿并经工程校对，使用同一平台的校验、版本与调度能力。
 
-`pnpm pack:plugins` 同时产出可导入的 `loopfactory-standard-sops-1.1.0.zip`。在平台 **插件 → Agent 插件** 导入该 ZIP，或将完整目录放入获准项目后使用 SOP Tools 校验、发布；原生插件安装不会自动替资源管理员发布声明包。导入后在 **流水线模板** 中查看 `feature-pr` 和 `bugfix`，复制完整包到项目，使用新包名和一致的模板引用改编、校验并发布自己的 SOP。原版及既有运行保持不变。
+`corepack pnpm pack:plugins` 同时产出可导入的 `loopfactory-standard-sops-1.2.0.zip`。在平台 **插件 → Agent 插件** 导入该 ZIP，或将完整目录放入获准项目后使用 SOP Tools 校验、发布；原生插件安装不会自动替资源管理员发布声明包。导入后在 **流水线模板** 中查看 `design`、`feature-pr` 和 `bugfix`，复制完整包到项目，使用新包名和一致的模板引用改编、校验并发布自己的 SOP。原版及既有运行保持不变。
 
 流程保留需求、实现、独立验证、审查、人工 PR 授权和交付回执。发布模板不授权 Git push 或 PR；远端 GitHub/CI 完整业务闭环尚未验收，不自动合并、发布 npm 或部署。
 

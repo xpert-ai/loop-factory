@@ -35,12 +35,20 @@ const manifest = await json('plugin.json')
 const entries = manifest.extensions.xpertai.pipelineTemplates
 const baseline = ['define_requirements', 'implement', 'verify']
 const repair = ['reproduce_failure', 'diagnose_root_cause', 'implement_fix', 'verify_fix', 'regression_check']
-const stages = { 'feature-pr': baseline, bugfix: repair }
+const prDelivery = ['create_pr', 'deliver_receipt']
+const workflows = {
+  'feature-pr': { before: [...baseline, 'review_code'], after: prDelivery, independent: ['implement', 'verify', 'review_code'] },
+  bugfix: { before: [...repair, 'review_code'], after: prDelivery, independent: ['implement_fix', 'verify_fix', 'review_code'] },
+  design: {
+    terminal: 'frozen', before: ['clarify_requirements', 'produce_design', 'review_design'], after: ['freeze_design'],
+    independent: ['clarify_requirements', 'produce_design', 'review_design']
+  }
+}
 
 test('standard SOP package contains exactly its declared resources', async () => {
   assert.equal(manifest.name, 'loopfactory-standard-sops')
-  assert.equal(manifest.version, '1.1.0')
-  assert.deepEqual(entries.map(entry => entry.key).sort(), Object.keys(stages).sort())
+  assert.equal(manifest.version, '1.2.0')
+  assert.deepEqual(entries.map(entry => entry.key).sort(), Object.keys(workflows).sort())
   for (const entry of entries) {
     const declaration = agentPipelineTemplateSchema.parse(await json(entry.path))
     assert.equal(entry.key, declaration.key)
@@ -89,37 +97,44 @@ test('standard SOP package contains exactly its declared resources', async () =>
 })
 
 for (const entry of entries) {
-  test(`${entry.key} requires all evidence before approval and only approved PRs can reach delivery`, async () => {
+  test(`${entry.key} requires independent review and approval before delivery`, async () => {
     const declaration = await json(entry.path)
     const { template, binding } = await json(declaration.pipeline)
     const byKey = key => template.nodes.find(n => n.key === key)
-    const chain = [...stages[entry.key], 'review_code', 'human_approval']
+    const { before, after, independent, terminal = 'delivered' } = workflows[entry.key]
+    const review = before.at(-1)
+    const chain = [...before, 'human_approval']
     const gate = byKey('human_approval')
     assert.equal(gate.kind, 'human_gate')
     assert.equal(gate.policyRef, 'platform.file-stage-approval@1')
     assert.equal(binding.roleBindings[gate.candidateRoleKey].selectionKey, 'project-approver')
     assert.deepEqual(binding.roleBindings[gate.candidateRoleKey].approval, { projectRoles: ['owner', 'manager'] })
-    assert(declaration.stages.review_code.files.includes('approval-request.json'))
+    assert(declaration.stages[review].files.includes('approval-request.json'))
+    assert.deepEqual(gate.outputPorts, { decision: 'platform.human-decision@1' })
+    assert.deepEqual(template.nodes.map(n => n.key).sort(), [...chain, ...after, terminal, 'rework', 'cancelled'].sort())
+    assert.equal(template.roundPolicy.onRework, 'await_new_subject_then_next_round')
+    assert.equal(byKey(terminal).outcome, terminal)
+    assert.equal(byKey('rework').outcome, 'rework')
     assert.equal(template.roundPolicy.entryNodeKey, chain[0])
     assert.equal(byKey(chain[0]).operationRef, 'platform.file-stage-start@1')
     assert.equal(byKey(chain[0]).inputBindings.previous, undefined)
     assert.equal(byKey('rework').disposition, 'await_new_subject')
     assert.equal(byKey('cancelled').outcome, 'cancelled')
     const expected = chain.slice(1).map((to, i) => ({ from: chain[i], to }))
-    expected.push({ from: gate.key, to: 'create_pr', outcome: 'approved' },
+    expected.push({ from: gate.key, to: after[0], outcome: 'approved' },
       { from: gate.key, to: 'rework', outcome: 'rework' },
       { from: gate.key, to: 'cancelled', outcome: 'cancelled' },
-      { from: 'create_pr', to: 'deliver_receipt' }, { from: 'deliver_receipt', to: 'delivered' })
+      ...after.map((from, index) => ({ from, to: after[index + 1] ?? terminal })))
+    assert.equal(template.edges.length, expected.length)
     assert.deepEqual(new Set(template.edges), new Set(expected))
     for (const { from, to } of expected) {
       const node = byKey(to)
       if (node.kind === 'terminal') continue
       if (node.kind === 'work') assert.equal(node.operationRef, 'platform.file-stage@1')
-      const nodeKey = from === gate.key ? 'review_code' : from
+      const nodeKey = from === gate.key ? review : from
       assert.deepEqual(node.inputBindings.previous, { from: 'node_output', nodeKey, port: 'result' })
     }
-    const roleKeys = (entry.key === 'bugfix' ? ['implement_fix', 'verify_fix'] : ['implement', 'verify']).concat('review_code')
-    assert.equal(new Set(roleKeys.map(k => byKey(k).executorSlot)).size, 3)
+    assert.equal(new Set(independent.map(k => byKey(k).executorSlot)).size, independent.length)
   })
 }
 
@@ -147,5 +162,34 @@ test('bugfix instructions preserve the failed case, independent replay and regre
     const review = await instruction('review_code')
     assert(review.includes('regression.json') && review.includes('verification.json'))
     assert(review.includes('approval-request.json') && review.includes('requiredChecks'))
+  }
+})
+
+test('design freezes the reviewed documents and ends without starting development', async () => {
+  const { stages, pipeline } = await json('design/sop.json')
+  const { template, binding } = await json(pipeline)
+  const work = template.nodes.filter(n => n.kind === 'work')
+  assert.deepEqual(Object.fromEntries(work.map(n => [n.key, n.executorSlot])), {
+    clarify_requirements: 'coordinator', produce_design: 'designer', review_design: 'reviewer', freeze_design: 'coordinator'
+  })
+  assert.deepEqual(Object.keys(binding.executorBindings).sort(), ['coordinator', 'designer', 'reviewer'])
+  assert.equal(template.nodes.find(n => n.key === 'frozen').kind, 'terminal')
+  assert.deepEqual(stages.clarify_requirements.files, ['requirements.md', 'open-questions.json'])
+  assert.deepEqual(stages.produce_design.files, ['proposal.md', 'interfaces.md', 'acceptance-plan.md', 'revision.json'])
+  assert.deepEqual(stages.review_design.files, ['review.md', 'approval-request.json'])
+  assert.deepEqual(stages.freeze_design.files, ['freeze-receipt.json'])
+  for (const locale of Object.values(locales)) {
+    const instruction = key => read(stages[key].instructions[locale])
+    const clarify = await instruction('clarify_requirements')
+    assert(clarify.includes('needs_information'))
+    for (const key of ['produce_design', 'review_design', 'freeze_design']) {
+      const text = await instruction(key)
+      for (const field of ['revisionId', 'sha256', 'size']) assert(text.includes(field), `${key} missing ${field} for ${locale}`)
+    }
+    const freeze = await instruction('freeze_design')
+    for (const field of ['approval-request.json', 'project_get_pipeline', 'human_approval', 'approved',
+      'runId', 'roundId', 'currentRoundId', 'generation', 'outputKey']) {
+      assert(freeze.includes(field), `Missing approval check for ${field} in ${locale}`)
+    }
   }
 })

@@ -40,7 +40,7 @@ const en = {
   missingCatalog: 'A missing template does not establish whether its plugin is installed.',
   reviewPr: 'Pull request review', reviewLocal: 'Local Git review', deliverySop: 'Software delivery',
   codingSop: 'Coding project delivery', featurePr: 'File handoff: requirement to PR', bugfix: 'File handoff: bug fix to PR',
-  packageLocal: 'File handoff: local package',
+  design: 'File handoff: design review and freeze', packageLocal: 'File handoff: local package',
   unknownSop: 'Other Coding SOP', version: 'Version {{version}}',
   running: 'Running', completed: 'Completed', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled',
   blocked: 'Blocked', unknown: 'Unknown', queued: 'Queued', waiting: 'Waiting',
@@ -83,7 +83,8 @@ const zh: Record<keyof typeof en, string> = {
   discoveryOnly: '目录可见仅表示流程可发现。请在场景助手中检查角色、源码权限和执行环境。',
   missingCatalog: '缺少模板不能据此判断插件是否安装。',
   reviewPr: 'PR 代码审查', reviewLocal: '本地 Git 审查', deliverySop: '软件交付', codingSop: '编码项目交付',
-  featurePr: '文件交接：需求到 PR', bugfix: '文件交接：缺陷修复到 PR', packageLocal: '文件交接：本地软件包',
+  featurePr: '文件交接：需求到 PR', bugfix: '文件交接：缺陷修复到 PR', design: '文件交接：方案评审与冻结',
+  packageLocal: '文件交接：本地软件包',
   unknownSop: '其他编程 SOP', version: '版本 {{version}}',
   running: '运行中', completed: '已完成', succeeded: '成功', failed: '失败', cancelled: '已取消', blocked: '阻塞',
   unknown: '未知', queued: '排队中', waiting: '等待中', idle: '未开始', activeState: '运行中', paused: '已暂停',
@@ -98,6 +99,7 @@ export const stateLabel = (state: string) => i18n.t(states[state] ?? 'unknown')
 const sopLabels: Record<string, MessageKey> = {
   'loopfactory.review-pr@1': 'reviewPr', 'loopfactory.review-local@1': 'reviewLocal',
   'loopfactory.delivery@1': 'deliverySop', 'loopfactory.coding-project@1': 'codingSop',
-  'loopfactory.feature-pr@1': 'featurePr', 'loopfactory.bugfix@1': 'bugfix', 'loopfactory.package-local@1': 'packageLocal'
+  'loopfactory.feature-pr@1': 'featurePr', 'loopfactory.bugfix@1': 'bugfix',
+  'loopfactory.design@1': 'design', 'loopfactory.package-local@1': 'packageLocal'
 }
 export const sopLabel = (key: string) => i18n.t(sopLabels[key] ?? 'unknownSop')

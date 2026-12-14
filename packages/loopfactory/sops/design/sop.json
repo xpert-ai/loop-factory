@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "key": "design",
+  "version": "1.0.0",
+  "title": {
+    "en_US": "Design review and freeze",
+    "zh_Hans": "方案评审与冻结",
+    "zh_Hant": "方案評審與凍結"
+  },
+  "description": {
+    "en_US": "Clarify requirements, review the proposal, interfaces and acceptance plan independently, then freeze the approved revision. Development requires a separate request.",
+    "zh_Hans": "澄清需求，独立评审技术方案、接口和验收计划。人工批准后冻结指定版本，后续开发需另行发起。",
+    "zh_Hant": "釐清需求，獨立評審技術方案、介面與驗收計畫。經人工核准後凍結指定版本，後續開發須另行提出。"
+  },
+  "projectTypes": [
+    {
+      "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+      "projectTypeKey": "coding"
+    }
+  ],
+  "pipeline": "design/pipeline.json",
+  "form": "design/form.json",
+  "stages": {
+    "clarify_requirements": {
+      "instructions": {
+        "en_US": "design/stages/en_US/clarify.md",
+        "zh_Hans": "design/stages/zh_Hans/clarify.md",
+        "zh_Hant": "design/stages/zh_Hant/clarify.md"
+      },
+      "files": [
+        "requirements.md",
+        "open-questions.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "produce_design": {
+      "instructions": {
+        "en_US": "design/stages/en_US/produce.md",
+        "zh_Hans": "design/stages/zh_Hans/produce.md",
+        "zh_Hant": "design/stages/zh_Hant/produce.md"
+      },
+      "files": [
+        "proposal.md",
+        "interfaces.md",
+        "acceptance-plan.md",
+        "revision.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "review_design": {
+      "instructions": {
+        "en_US": "design/stages/en_US/review.md",
+        "zh_Hans": "design/stages/zh_Hans/review.md",
+        "zh_Hant": "design/stages/zh_Hant/review.md"
+      },
+      "files": [
+        "review.md",
+        "approval-request.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "freeze_design": {
+      "instructions": {
+        "en_US": "design/stages/en_US/freeze.md",
+        "zh_Hans": "design/stages/zh_Hans/freeze.md",
+        "zh_Hant": "design/stages/zh_Hant/freeze.md"
+      },
+      "files": [
+        "freeze-receipt.json"
+      ],
+      "requireExecutionReview": false
+    }
+  },
+  "resources": [
+    "design/README.md"
+  ],
+  "dependencies": [
+    "platform.document-subject@1",
+    "platform.file-stage-start@1",
+    "platform.file-stage@1",
+    "platform.file-stage-completion@1",
+    "platform.file-stage-approval@1",
+    "platform.file-stage-evidence-schema@1",
+    "platform.human-decision@1"
+  ]
+}

@@ -25,12 +25,13 @@ test('keeps the published feature version and distinguishes standard components 
   const prefix = 'agent-plugin:loopfactory-standard-sops:'
   const feature = [prefix + 'feature-pr@1.0.0', prefix + 'feature-pr@1.1.0']
   const bugfix = [prefix + 'bugfix@1.0.0']
+  const design = [prefix + 'design@1.0.0']
   const results = projectSops(catalog([
-    ...[...feature, ...bugfix].map(ref => item(ref)),
+    ...[...feature, ...bugfix, ...design].map(ref => item(ref)),
     item('agent-plugin:my-feature-pr:feature-pr@1.0.0'), item('agent-plugin:team:bugfix@1.0.0'),
-    item(prefix + 'bugfix@9.0.0')
+    item(prefix + 'bugfix@9.0.0'), item('agent-plugin:team:design@1.0.0'), item(prefix + 'design@2.0.0')
   ]))
-  for (const [key, expected] of [['feature-pr', feature], ['bugfix', bugfix]]) {
+  for (const [key, expected] of [['feature-pr', feature], ['bugfix', bugfix], ['design', design]]) {
     const result = results.find(s => s.key === `loopfactory.${key}@1`)
     assert.deepEqual(result.templates.map(template => template.templateRef), expected)
     assert.equal(result.canConfigure, true)

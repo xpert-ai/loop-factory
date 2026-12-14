@@ -13,6 +13,11 @@ Apply this guide, but do not edit files when the user has only asked for diagnos
 
 ## Create a new SOP or add a component
 
+用户要求新增或修改 SOP 时，流程中的“先澄清需求”“人工确认”都写进模板。
+除非用户明确要求先讨论或确有业务范围、权限冲突，读完现有声明就直接写文件，
+在本轮完成整包校验。沿用已给定的版本、语言和审批范围。自行选择节点名、
+槽位名和交付文件名。未要求可配置项时使用空参数。不要把这些选择列为待确认问题。
+
 When asked to create a package or component, inspect the destination first. An absent
 **new** directory is expected. Create the files there with `sandbox_write_file`.
 Do not require a pre-existing draft. For an addition, first read the package
@@ -94,6 +99,43 @@ stage documents. Apply the localization checklist below to **new** files too.
    this turn until the new key and every preserved sibling appear with no
    issues. Also audit business rules and translations. Schema validation
    cannot detect wrong-language prose or inappropriate approval conditions.
+
+### Design review and freeze
+
+When authoring a document-only design SOP, write these steps into the files
+directly. Clarification is a runtime task for the coordinator. Use these
+defaults unless the request specifies otherwise. Keep implementation,
+repository changes, PRs and deployment out of the graph.
+
+| Work node | Slot | Deliverables |
+| --- | --- | --- |
+| `clarify_requirements` | coordinator | requirements.md |
+| `produce_design` | designer | proposal.md, interfaces.md, acceptance-plan.md, revision.json |
+| `review_design` | reviewer | review.md, approval-request.json |
+| `freeze_design` | coordinator | freeze-receipt.json |
+
+1. Clarify the original request, constraints, non-goals and measurable success
+   criteria. Record open questions. A missing decision that affects scope
+   blocks acceptance until the requester clarifies it.
+2. Have the designer deliver the proposal, interface contracts and acceptance
+   plan. Link each requirement to an observable check. Record the exact
+   revision and the Artifact references, SHA-256 and byte counts for review.
+3. Have an independent reviewer check risks, feasibility, trade-offs and
+   coverage without rewriting the proposal. Only a clean review may request
+   approval of that exact document set.
+4. Use a native human gate with the requested project roles. Rework waits for
+   a new subject. Cancellation ends the round. Only approval leads to the
+   final work stage. Both the gate and that stage consume the review result
+   via `previous`. The gate's decision controls routing.
+5. The coordinator verifies the actual approval receipt for this run, round
+   and revision, then issues a freeze receipt referencing the unchanged
+   documents. Missing approval or changed content blocks delivery. Require
+   fresh review and approval for revisions. A later development request may
+   reference the frozen version explicitly. Never start development here.
+
+The coordinator may also handle clarification. Use separate designer and
+reviewer slots. In each locale state the files to deliver, the conditions for
+withholding summary acceptance and the limits of the authorization.
 
 ### Defect repair through PR
 

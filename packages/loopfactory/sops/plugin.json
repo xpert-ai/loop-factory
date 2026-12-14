@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "loopfactory-standard-sops",
-  "version": "1.1.0",
-  "description": "LoopFactory standard SOPs for feature implementation and bug fixes with independent verification, human approval and PR delivery.",
+  "version": "1.2.0",
+  "description": "LoopFactory standard SOPs for design review and freeze, feature implementation and bug fixes. Human approval is required before freezing a design or creating a PR.",
   "extensions": {
     "xpertai": {
       "version": 4,
@@ -14,6 +14,10 @@
         {
           "key": "bugfix",
           "path": "bugfix/sop.json"
+        },
+        {
+          "key": "design",
+          "path": "design/sop.json"
         }
       ]
     }
