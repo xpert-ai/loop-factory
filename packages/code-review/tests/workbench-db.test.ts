@@ -9,7 +9,8 @@ import { DataSource, Table } from 'typeorm'
 import {
   DefaultRuntimeCapabilityRegistry,
   ProjectAccessRuntimeCapability,
-  type PluginContext
+  type PluginContext,
+  type ProjectHumanAccess
 } from '@xpert-ai/plugin-sdk'
 import { Review } from '../src/entity.js'
 import { ReviewRepository, ReviewRun, ReviewDelivery } from '../src/automation-entities.js'
@@ -59,9 +60,11 @@ test(
     }
     const projectId = randomUUID(),
       capability = new DefaultRuntimeCapabilityRegistry()
+    let role: ProjectHumanAccess['role'] | undefined = 'owner'
+    let archived = false
     capability.register(ProjectAccessRuntimeCapability, {
       async listReadable() {
-        return []
+        return role ? [{ projectId, role, canManage: role === 'owner' || role === 'manager', archived }] : []
       },
       async assertEdit() {
         return { projectId, role: 'owner', canManage: true, archived: false }
@@ -214,5 +217,35 @@ test(
     assert.equal((await page({ history: managed.items[0].key })).items[0].status, 'pipeline_managed')
     assert.equal((await page({ recordId: local.id }, other)).total, 0)
     assert.equal((await page({ search: 'test-local' })).items[0].reviewId, local.id)
+
+    await t.test('project lists and history recheck edit access for shared reviews and their original author', async () => {
+      await db.getRepository(Review).update(local.id, { projectShared: true, summary: 'Verified project result' })
+      const reader = { ...s, userId: other.userId }
+      const visible = async (actor: Scope, expected: boolean) => {
+        const list = await reviews.list(actor)
+        const row = list.items.find(item => item.id === local.id)
+        assert.equal(!!row, expected)
+        if (expected) assert.equal(row?.summary, 'Verified project result')
+        assert.equal((await page({ search: 'test-local' }, actor)).total, Number(expected))
+        assert.equal((await page({ recordId: local.id }, actor)).total, Number(expected))
+        assert.equal((await page({ history: managed.items[0].key }, actor)).total, Number(expected))
+      }
+      for (const allowed of ['owner', 'manager', 'editor', 'assistant'] as const) {
+        role = allowed
+        await visible(reader, true)
+      }
+      role = 'member'
+      await visible(reader, false)
+      await visible(s, false)
+      role = 'editor'
+      await visible(reader, true)
+      archived = true
+      await visible(reader, false)
+      archived = false
+      role = undefined
+      await visible(reader, false)
+      await visible(s, false)
+      assert((await reviews.list(s)).items.some(item => item.id === manual.id))
+    })
   }
 )

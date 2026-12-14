@@ -98,16 +98,22 @@ export class Reviews {
   }
   /** The workbench uses the same ownership / project visibility boundary as list(). */
   async visibleQuery(s: Scope) {
-    const projectIds = (await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor: {
-      tenantId: s.tenantId, organizationId: s.organizationId, userId: s.userId
-    } })).map(p => p.projectId)
+    const actor = { tenantId: s.tenantId, organizationId: s.organizationId, userId: s.userId }
+    const projects = await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor })
+    // Match assertEdit for pipeline reviews before counting, paginating or returning summaries.
+    const editable = projects
+      .filter(p => !p.archived && ['owner', 'manager', 'editor', 'assistant'].includes(p.role))
+      .map(p => p.projectId)
     const access = await this.repositories.access(s)
     return this.records.createQueryBuilder('review')
       .where('review."tenantId" = :tenantId AND review."organizationId" = :organizationId ', s)
       .andWhere(new Brackets(q => {
-        q.where('review."userId" = :userId AND review."assistantId" = :assistantId', s)
+        const owned = 'review."userId" = :userId AND review."assistantId" = :assistantId'
+        q.where(`(review."pipelineProjectId" IS NULL AND ${owned})`, s)
         if (access.canRead) q.orWhere('review."organizationShared" = true AND review."assistantId" = :assistantId', s)
-        if (projectIds.length) q.orWhere('review."projectShared" = true AND review."pipelineProjectId" IN (:...projectIds)', { projectIds })
+        if (editable.length) {
+          q.orWhere(`(review."pipelineProjectId" IN (:...editable) AND (review."projectShared" = true OR (${owned})))`, { editable })
+        }
       }))
   }
   async get(s: Scope, id: string) {

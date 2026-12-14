@@ -20,6 +20,8 @@ The archive and its receipt are saved in one transaction. If a request repeats o
 
 Search by repository, title or commit SHA. Short SHAs distinguish snapshots of the same repository. “Pipeline review” indicates that the project pipeline manages the review. “Verified report” means the workbench retrieved the final report for that snapshot. A standalone archive still requires human confirmation.
 
+To read a pipeline review shared through a project, you need edit access to that project and the project must be active. If you move from editor to member, you can still see the pipeline graph. After you refresh the workbench, the report and its summary disappear from the list, search results and history. The original report link stops working until you regain edit access.
+
 Reviews embedded in file delivery retain their original snapshot and round. The workbench labels superseded results “Historical report”. Select “Open review pipeline” to go to the verification node in that round, or select a finding’s file location to inspect the corresponding change.
 
 Local snapshots contain no GitHub checks. An empty findings list does not establish that CI or delivery succeeded.
@@ -32,7 +34,7 @@ The existing `code-review.pull-request@1.0.0` and light templates implement fixe
 
 A local defect sample completed all three review roles, finding consolidation, rework routing and final-report retrieval. Browser checks covered search, reports, finding locations and navigation to current and historical rounds for embedded file reviews.
 
-A separate isolated run with a simulated model and a test administrator verified restart while awaiting approval, stale revision rejection, archive confirmation and receipt reuse on retry. This exercise covered the archive workflow. Model judgment, cross-user revocation and live GitHub commenting require separate verification.
+A separate isolated run with a simulated model and a test administrator verified restart while awaiting approval, stale revision rejection, archive confirmation and receipt reuse on retry. Two local test accounts also verified report access after a role downgrade, restoration of edit access and removal from the project. Model judgment and live GitHub commenting require separate verification.
 
 ## Related source
 
