@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { PluginSandboxOperationsCapability, XPERT_RUNTIME_CAPABILITIES_TOKEN,
-  type RuntimeCapabilityRegistry, type AgentSandboxProcess, type AgentSandboxReceipt } from '@xpert-ai/plugin-sdk'
+  type RuntimeCapabilityRegistry, type AgentSandboxProcess, type AgentSandboxReceipt, type SandboxPrivateFilesHandle } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod/v3'
 import type { CodingActor } from '../contracts.js'
 import { CONFIG, loginScript, proxyEnvironment, type Config } from '../config.js'
@@ -14,6 +14,11 @@ const LOGIN_MS = 15 * 60 * 1000
 const authSchema = z.object({ tokens: z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1) }).passthrough() }).passthrough()
 type Login = NonNullable<AccountPrivateState['login']>
 export type DeviceChallenge = { url: string; code: string; expiresAt: string }
+
+function checkAttachment(receipt: AgentSandboxReceipt, handle?: SandboxPrivateFilesHandle) {
+  if (handle && (handle.processId !== receipt.processId || handle.environmentId !== receipt.environmentId))
+    throw new Error('coding_account_process_mismatch')
+}
 
 function credentials(buffer: Uint8Array) {
   try {
@@ -116,21 +121,27 @@ export class CodingAccountSessions {
     await this.store.write(actor, LOGIN_AGENT, found.row.revision, found.row, state, found.row.id)
   }
 
+  private async forProcess(actor: CodingActor, agent: LocalAgent, receipt: AgentSandboxReceipt) {
+    const found = await this.store.forInvocation(actor, agent, receipt.invocationId)
+    checkAttachment(receipt, found?.state.use?.privateFiles)
+    return found
+  }
+
   async attach(actor: CodingActor, agent: LocalAgent, receipt: AgentSandboxReceipt, sandbox: AgentSandboxProcess) {
     if (!sandbox.privateFiles) throw new Error('coding_private_process_unavailable')
     await this.accounts.reserve(actor, agent, receipt.invocationId)
-    let found = await this.store.forInvocation(actor, agent, receipt.invocationId)
+    let found = await this.forProcess(actor, agent, receipt)
     if (!found?.state.use || !found.state.credentials) throw new Error('coding_account_changed')
     if (agent === 'claude' && found.row.method !== 'api_key') throw new Error('coding_account_key_required')
     if (!found.state.use.privateFiles) {
       const privateFiles = await sandbox.privateFiles.preparePrivateFiles(receipt)
+      checkAttachment(receipt, privateFiles)
       await this.store.write(actor, agent, found.row.revision, found.row,
         { ...found.state, use: { ...found.state.use, privateFiles } }, found.row.id)
-      found = await this.store.forInvocation(actor, agent, receipt.invocationId)
+      found = await this.forProcess(actor, agent, receipt)
     }
     const use = found?.state.use, handle = use?.privateFiles
-    if (!found || !use || !handle || handle.processId !== receipt.processId || handle.environmentId !== receipt.environmentId)
-      throw new Error('coding_account_process_mismatch')
+    if (!found || !use || !handle) throw new Error('coding_account_process_mismatch')
     if (!['reserved', 'attached'].includes(use.phase)) throw new Error('coding_account_use_settling')
     if (use.phase === 'reserved') {
       const content = found.row.method === 'account' ? found.state.credentials?.codexAuthJson : found.state.credentials?.apiKey
@@ -146,14 +157,17 @@ export class CodingAccountSessions {
     }
     return handle
   }
-  async abortUnstarted(actor: CodingActor, agent: LocalAgent, invocationId: string, sandbox: AgentSandboxProcess, onlyPending = false) {
-    let found = await this.store.forInvocation(actor, agent, invocationId)
-    if (!found?.state.use || found.state.use.invocationId !== invocationId) return !onlyPending
+  async abortUnstarted(actor: CodingActor, agent: LocalAgent, receipt: AgentSandboxReceipt, sandbox: AgentSandboxProcess,
+    reason: 'attach_failed' | 'inspect' | 'cancel') {
+    let found = await this.forProcess(actor, agent, receipt)
+    // Only the caller whose attachment failed knows that it never submitted a launch.
+    // A missing pin during later cancellation is not evidence that the process stopped.
+    if (!found?.state.use) return reason === 'attach_failed'
     if (found.state.use.phase !== 'aborting') {
-      if (onlyPending || found.state.use.phase !== 'reserved') return false
+      if (reason === 'inspect' || found.state.use.phase !== 'reserved') return false
       await this.store.write(actor, agent, found.row.revision, found.row,
         { ...found.state, use: { ...found.state.use, phase: 'aborting' } }, found.row.id)
-      found = await this.store.forInvocation(actor, agent, invocationId)
+      found = await this.forProcess(actor, agent, receipt)
     }
     if (!found?.state.use || found.state.use.phase !== 'aborting') throw new Error('coding_account_changed')
     const handle = found.state.use.privateFiles
@@ -167,21 +181,19 @@ export class CodingAccountSessions {
       found.row.status === 'stopping' ? {} : state, found.row.id)
     return true
   }
-  async stopRequested(actor: CodingActor, agent: LocalAgent, invocationId: string) {
-    const found = await this.store.forInvocation(actor, agent, invocationId)
-    return found?.row.status === 'stopping' && found.state.use?.invocationId === invocationId
+  async stopRequested(actor: CodingActor, agent: LocalAgent, receipt: AgentSandboxReceipt) {
+    const found = await this.forProcess(actor, agent, receipt)
+    return found?.row.status === 'stopping'
   }
   /** The original attachment proves quiescence; release prevents its process from claiming it later. */
-  async cancelQuiescent(actor: CodingActor, agent: LocalAgent, invocationId: string, sandbox: AgentSandboxProcess) {
-    const found = await this.store.forInvocation(actor, agent, invocationId)
-    if (!found?.state.use || !['attached', 'collected'].includes(found.state.use.phase)) return false
-    await this.collect(actor, agent, invocationId, sandbox, true)
-    return true
+  async cancelQuiescent(actor: CodingActor, agent: LocalAgent, receipt: AgentSandboxReceipt, sandbox: AgentSandboxProcess) {
+    return this.collect(actor, agent, receipt, sandbox, true)
   }
-  async collect(actor: CodingActor, agent: LocalAgent, invocationId: string, sandbox: AgentSandboxProcess, requireQuiescence = false) {
-    const found = await this.store.forInvocation(actor, agent, invocationId), use = found?.state.use
-    if (!found || !use) return
-    if (use.invocationId !== invocationId || !use.privateFiles || !sandbox.privateFiles) throw new Error('coding_account_process_mismatch')
+  async collect(actor: CodingActor, agent: LocalAgent, receipt: AgentSandboxReceipt, sandbox: AgentSandboxProcess, requireQuiescence = false) {
+    const found = await this.forProcess(actor, agent, receipt), use = found?.state.use
+    if (!found || !use) return false
+    if (!['attached', 'collected'].includes(use.phase) || !use.privateFiles || !sandbox.privateFiles)
+      throw new Error('coding_account_process_mismatch')
     if (use.phase !== 'collected') {
       if (requireQuiescence && found.row.method !== 'account')
         await sandbox.privateFiles.readPrivateFile(use.privateFiles, 'api-key', 512 * 1024)
@@ -193,11 +205,14 @@ export class CodingAccountSessions {
         { ...found.state, credentials: updated, use: { ...use, phase: 'collected' } }, found.row.id)
     }
     await sandbox.privateFiles.releasePrivateFiles(use.privateFiles)
-    const latest = await this.store.forInvocation(actor, agent, invocationId)
-    if (!latest || latest.state.use?.invocationId !== invocationId || latest.state.use.phase !== 'collected') throw new Error('coding_account_changed')
+    const latest = await this.forProcess(actor, agent, receipt)
+    if (!latest || latest.row.id !== found.row.id || latest.state.use?.phase !== 'collected' ||
+      latest.state.use.privateFiles?.attachmentId !== use.privateFiles.attachmentId ||
+      latest.state.use.privateFiles.generation !== use.privateFiles.generation) throw new Error('coding_account_changed')
     const { use: _use, ...state } = latest.state
     await this.store.write(actor, agent, latest.row.revision,
       latest.row.status === 'stopping' ? { ...latest.row, status: 'signed_out', identity: null } : latest.row,
       latest.row.status === 'stopping' ? {} : state, latest.row.id)
+    return true
   }
 }

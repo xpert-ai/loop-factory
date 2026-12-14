@@ -67,11 +67,11 @@ test('two programs reuse the same account and persist rotated credentials before
   assert.match(f.files.get(handle.processId).get('codex/auth.json').toString(),/synthetic-refresh-1/)
   await assert.rejects(f.sessions().attach(f.actor,'codex',second,sandbox),/busy/)
   f.files.get(handle.processId).set('codex/auth.json',Buffer.from(auth(2)))
-  f.failRelease();await assert.rejects(f.sessions().collect(f.actor,'codex',first.invocationId,sandbox),/transport lost/)
+  f.failRelease();await assert.rejects(f.sessions().collect(f.actor,'codex',first,sandbox),/transport lost/)
   const collected=await f.store.privateRead(f.actor,'codex')
   assert.equal(collected.state.use.phase,'collected');assert.match(collected.state.credentials.codexAuthJson,/synthetic-refresh-2/)
   const reads=f.events.filter(e=>e==='read').length
-  await f.sessions().collect(f.actor,'codex',first.invocationId,sandbox)
+  await f.sessions().collect(f.actor,'codex',first,sandbox)
   assert.equal(f.events.filter(e=>e==='read').length,reads)
   const next=await f.sessions().attach(f.actor,'codex',second,sandbox)
   assert.match(f.files.get(next.processId).get('codex/auth.json').toString(),/synthetic-refresh-2/)
@@ -83,9 +83,9 @@ test('signout waits for active execution collection and prevents new uses immedi
   await login(f);const receipt=f.receipt(),sandbox={privateFiles:f.fileApi}
   await f.sessions().attach(f.actor,'codex',receipt,sandbox)
   await f.accounts.signOut(f.actor,'codex',(await f.store.read(f.actor,'codex')).revision)
-  assert.equal(await f.sessions().stopRequested(f.actor,'codex',receipt.invocationId),true)
+  assert.equal(await f.sessions().stopRequested(f.actor,'codex',receipt),true)
   await assert.rejects(f.accounts.reserve(f.actor,'codex',randomUUID()),/login_required/)
-  await f.sessions().collect(f.actor,'codex',receipt.invocationId,sandbox)
+  await f.sessions().collect(f.actor,'codex',receipt,sandbox)
   assert.equal((await f.store.read(f.actor,'codex')).status,'signed_out')
   assert.deepEqual((await f.store.privateRead(f.actor,'codex')).state,{})
  }finally{await f.db.destroy()}
@@ -104,11 +104,11 @@ test('pre-launch failure reserves cleanup before releasing credentials, and reco
   await login(f);const receipt=f.receipt(),sandbox={privateFiles:f.fileApi}
   const original=f.fileApi.writePrivateFile;f.fileApi.writePrivateFile=async()=>{throw Error('write failed')}
   await assert.rejects(f.sessions().attach(f.actor,'codex',receipt,sandbox),/write failed/)
-  f.failRelease();await assert.rejects(f.sessions().abortUnstarted(f.actor,'codex',receipt.invocationId,sandbox),/transport lost/)
+  f.failRelease();await assert.rejects(f.sessions().abortUnstarted(f.actor,'codex',receipt,sandbox,'attach_failed'),/transport lost/)
   assert.equal((await f.store.privateRead(f.actor,'codex')).state.use.phase,'aborting')
   f.fileApi.writePrivateFile=original
   await assert.rejects(f.sessions().attach(f.actor,'codex',receipt,sandbox),/settling/)
-  assert.equal(await f.sessions().abortUnstarted(f.actor,'codex',receipt.invocationId,sandbox,true),true)
+  assert.equal(await f.sessions().abortUnstarted(f.actor,'codex',receipt,sandbox,'inspect'),true)
   assert.equal((await f.store.privateRead(f.actor,'codex')).state.use,undefined)
   assert.equal((await f.accounts.status(f.actor,'codex')).state,'ready')
  }finally{await f.db.destroy()}
@@ -160,12 +160,12 @@ test('restart after a default switch collects rotated credentials from the origi
   const second=await f.store.privateRead(f.actor,'codex',id),pref=await f.store.defaultSelection(f.actor,'codex')
   await f.store.setDefault(f.actor,'codex',id,second.row.revision,pref.revision)
   f.files.get(first.processId).set('codex/auth.json',Buffer.from(auth(2)))
-  await f.sessions().collect(f.actor,'codex',receipt.invocationId,sandbox)
+  await f.sessions().collect(f.actor,'codex',receipt,sandbox)
   assert.match((await f.store.privateRead(f.actor,'codex',original.id)).state.credentials.codexAuthJson,/synthetic-refresh-2/)
   assert.equal((await f.store.privateRead(f.actor,'codex',id)).state.credentials.codexAuthJson,second.state.credentials.codexAuthJson)
   const next=await f.sessions().attach(f.actor,'codex',f.receipt(),sandbox)
   assert.match(f.files.get(next.processId).get('codex/auth.json').toString(),/synthetic-refresh-20/)
-  await f.sessions().collect(f.actor,'codex',receipt.invocationId,sandbox)
+  await f.sessions().collect(f.actor,'codex',receipt,sandbox)
   assert.ok(await f.store.forInvocation(f.actor,'codex',next.processId))
  }finally{await f.db.destroy()}
 })
@@ -176,15 +176,15 @@ test('unknown-process cancellation needs the original quiescent attachment and p
   await f.sessions().attach(f.actor,'codex',receipt,sandbox)
   const read=f.fileApi.readPrivateFile
   f.fileApi.readPrivateFile=async()=>{throw Error('termination unconfirmed')}
-  await assert.rejects(f.sessions().cancelQuiescent(f.actor,'codex',receipt.invocationId,sandbox),/termination unconfirmed/)
+  await assert.rejects(f.sessions().cancelQuiescent(f.actor,'codex',receipt,sandbox),/termination unconfirmed/)
   assert.equal((await f.store.privateRead(f.actor,'codex')).state.use.phase,'attached')
   f.fileApi.readPrivateFile=read;f.failRelease()
-  await assert.rejects(f.sessions().cancelQuiescent(f.actor,'codex',receipt.invocationId,sandbox),/transport lost/)
+  await assert.rejects(f.sessions().cancelQuiescent(f.actor,'codex',receipt,sandbox),/transport lost/)
   assert.equal((await f.store.privateRead(f.actor,'codex')).state.use.phase,'collected')
-  assert.equal(await f.sessions().cancelQuiescent(f.actor,'codex',receipt.invocationId,sandbox),true)
+  assert.equal(await f.sessions().cancelQuiescent(f.actor,'codex',receipt,sandbox),true)
   assert.equal((await f.accounts.status(f.actor,'codex')).state,'ready')
   assert.match((await f.store.privateRead(f.actor,'codex')).state.credentials.codexAuthJson,/synthetic-refresh-1/)
-  assert.equal(await f.sessions().cancelQuiescent(f.actor,'codex',receipt.invocationId,sandbox),false)
+  assert.equal(await f.sessions().cancelQuiescent(f.actor,'codex',receipt,sandbox),false)
  }finally{await f.db.destroy()}
 })
 
@@ -253,5 +253,164 @@ test('Claude cannot fall back to a saved Codex device account',async()=>{
     assert.equal((await f.store.privateRead(f.actor,'codex')).state.use,undefined)
     assert.equal(f.files.has(receipt.processId),false)
     assert.equal(await f.sessions().ready(f.actor,'claude'),false)
+  } finally { await f.db.destroy() }
+})
+
+function execution(f, sandbox, Provider = LoopFactoryCodex) {
+  const receipt = f.receipt()
+  const context = { invocationId: receipt.invocationId, scope: { ...f.actor, projectId: randomUUID() },
+    capabilities: new DefaultRuntimeCapabilityRegistry().register(AgentSandboxProcessCapability, {
+      privateFiles: f.fileApi, async prepare() { return receipt }, async writeFile() {}, ...sandbox
+    }),
+    async checkpoint({handle}) { context.saved = structuredClone(handle) } }
+  const runtime = () => new Provider(async () => configSchema.parse({ enabled: true, claudeEnabled: true }), f.sessions())
+  const start = () => runtime().start({input: {prompt: 'Check the original execution'}}, context)
+  return { start, runtime, context, receipt }
+}
+
+for (const [agent, Provider] of [['codex', LoopFactoryCodex], ['claude', LoopFactoryClaude]]) {
+  test(agent + ' keeps the account pinned after a thrown launch and waits for the original exit', async () => {
+    const f = await fixture()
+    try {
+      if (agent === 'codex') await login(f)
+      else await f.accounts.configureKey(f.actor, agent, null, 'synthetic-key')
+      const original = await f.store.read(f.actor, agent)
+      f.events.length = 0
+      let launches = 0, observation = {state: 'unknown'}
+      const { start, runtime, context, receipt } = execution(f, {
+        async start(actual, args, checkpoint) {
+          launches++
+          await checkpoint()
+          throw Error('transport failed after dispatch: synthetic-sensitive')
+        },
+        async inspect(actual) { assert.deepEqual(actual, receipt); return observation }
+      }, Provider)
+      const lost = await start()
+      assert.equal(lost.status, 'unknown')
+      assert.equal(lost.controlEvidence, undefined)
+      assert.deepEqual(lost.handle, context.saved)
+      assert(!JSON.stringify(lost).includes('synthetic'))
+      assert.deepEqual(f.events, ['private'])
+      await assert.rejects(f.accounts.reserve(f.actor, agent, randomUUID()), /busy/)
+      const pinned = await f.store.forInvocation(f.actor, agent, receipt.invocationId)
+      assert.equal(pinned.row.id, original.id)
+      assert.equal(pinned.state.use.phase, 'attached')
+      for (const state of ['unknown', 'running']) {
+        observation = {state}
+        const result = await runtime().start({previous: context.saved}, context)
+        assert.equal(result.status, state)
+        assert.equal(result.controlEvidence, undefined)
+        assert.deepEqual(await f.store.forInvocation(f.actor, agent, receipt.invocationId), pinned)
+      }
+      if (agent === 'codex') f.files.get(receipt.processId).set('codex/auth.json', Buffer.from(auth(42)))
+      observation = {state: 'exited', exitCode: 9}
+      const completed = await runtime().inspect(context.saved, context)
+      assert.equal(completed.controlEvidence.outcome, 'failed')
+      assert.match(completed.error, /exited with code 9/)
+      assert.equal(launches, 1)
+      assert.equal(f.events.filter(e => e === 'release').length, 1)
+      const saved = await f.store.privateRead(f.actor, agent, original.id)
+      assert.equal(saved.state.use, undefined)
+      if (agent === 'codex') assert.match(saved.state.credentials.codexAuthJson, /synthetic-refresh-42/)
+      assert.equal((await f.accounts.reserve(f.actor, agent, randomUUID())).accountId, original.id)
+    } finally { await f.db.destroy() }
+  })
+}
+
+test('an absent account reservation cannot confirm cancellation of a checkpointed invocation', async () => {
+  const f = await fixture()
+  try {
+    let outcome = {state:'unknown'}, stops = 0
+    const {context, receipt, runtime} = execution(f, {
+      async stop(actual) { assert.deepEqual(actual, receipt); stops++; return outcome }
+    })
+    const handle = {runId: receipt.invocationId, sessionId: receipt.executionDirectory,
+      metadata: {account: {version: 1, agent: 'codex'}, sandbox: receipt}}
+    for (const [state, status] of [['unknown', 'unknown'], ['running', 'cancelling']]) {
+      outcome = {state}
+      const pending = await runtime().cancel(handle, context)
+      assert.equal(pending.status, status)
+      assert.equal(pending.controlEvidence, undefined)
+    }
+    outcome = {state:'not_started', reason:'cancelled'}
+    assert.equal((await runtime().cancel(handle, context)).controlEvidence.outcome, 'cancelled')
+    assert.equal(stops, 3)
+    assert.deepEqual(f.events, [])
+  } finally { await f.db.destroy() }
+})
+
+test('a rejected preparation for a busy account still settles only the new invocation', async () => {
+  const f = await fixture()
+  try {
+    await login(f)
+    const prior = f.receipt()
+    await f.sessions().attach(f.actor, 'codex', prior, {privateFiles: f.fileApi})
+    const saved = await f.store.privateRead(f.actor, 'codex')
+    const attempt = execution(f, {})
+    const result = await attempt.start()
+    assert.equal(result.controlEvidence.outcome, 'failed')
+    assert.equal(result.controlEvidence.subject.id, attempt.receipt.invocationId)
+    assert.deepEqual(await f.store.privateRead(f.actor, 'codex'), saved)
+    assert(f.files.has(prior.processId))
+  } finally { await f.db.destroy() }
+})
+
+test('a different process or environment cannot collect or cancel the original attachment', async () => {
+  const f = await fixture()
+  try {
+    await login(f)
+    const {start, context, runtime} = execution(f, {
+      async start() { return {state: 'unknown'} },
+      async inspect() { f.events.push('inspect'); return {state:'exited', exitCode: 1} },
+      async stop() { f.events.push('stop'); return {state:'unknown'} }
+    })
+    const { handle } = await start()
+    const saved = await f.store.privateRead(f.actor, 'codex')
+    f.events.length = 0
+    for (const key of ['processId', 'environmentId']) {
+      const foreign = structuredClone(handle)
+      foreign.metadata.sandbox[key] = randomUUID()
+      await assert.rejects(runtime().cancel(foreign, context), /process_mismatch/)
+      await assert.rejects(runtime().inspect(foreign, context), /process_mismatch/)
+    }
+    assert.deepEqual(f.events, [])
+    assert.deepEqual(await f.store.privateRead(f.actor, 'codex'), saved)
+  } finally { await f.db.destroy() }
+})
+
+test('a mismatched private handle never receives credentials and is not released as our own', async () => {
+  const f = await fixture()
+  try {
+    await login(f)
+    f.events.length = 0
+    const foreign = f.receipt()
+    const {start} = execution(f, {privateFiles: {
+      ...f.fileApi,
+      async preparePrivateFiles() { return f.fileApi.preparePrivateFiles(foreign) }
+    }})
+    const result = await start()
+    assert.equal(result.controlEvidence.outcome, 'failed')
+    assert.deepEqual(f.events, ['private'])
+    assert.equal(f.files.get(foreign.processId).size, 0)
+    assert.equal((await f.store.privateRead(f.actor, 'codex')).state.use, undefined)
+  } finally { await f.db.destroy() }
+})
+
+test('a stale release reply cannot clear a replacement attachment for the same invocation', async () => {
+  const f = await fixture()
+  try {
+    await login(f)
+    const receipt = f.receipt(), sandbox = {privateFiles: f.fileApi}
+    const original = await f.sessions().attach(f.actor, 'codex', receipt, sandbox)
+    const replacement = {...original, generation: 'new', attachmentId: randomUUID()}
+    sandbox.privateFiles.releasePrivateFiles = async () => {
+      const {row, state} = await f.store.forInvocation(f.actor, 'codex', receipt.invocationId)
+      await f.store.write(f.actor, 'codex', row.revision, row,
+        {...state, use: {...state.use, privateFiles: replacement}}, row.id)
+    }
+    await assert.rejects(f.sessions().collect(f.actor, 'codex', receipt, sandbox), /coding_account_changed/)
+    const saved = await f.store.forInvocation(f.actor, 'codex', receipt.invocationId)
+    assert.deepEqual(saved.state.use.privateFiles, replacement)
+    await assert.rejects(f.accounts.reserve(f.actor, 'codex', randomUUID()), /busy/)
   } finally { await f.db.destroy() }
 })

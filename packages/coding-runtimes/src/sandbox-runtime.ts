@@ -1,7 +1,7 @@
 import { AgentSandboxProcessCapability,
   agentOutputDeliverySchema, type AgentRuntimeDeliveryRecovery,
   type IAgentRuntimeStrategy, type AgentRuntimeContext, type AgentRuntimeStart,
-  type AgentRuntimeHandle, type AgentRuntimeObservation, type AgentInvocationScope,
+  type AgentSandboxObservation, type AgentRuntimeHandle, type AgentRuntimeObservation, type AgentInvocationScope,
   type AgentRuntimeDeploymentSpec, type ManagedAgentRuntimeProfile } from '@xpert-ai/plugin-sdk'
 import { CodingOutputDelivery, type DeliveryFingerprint } from './delivery.js'
 import type { LocalAgent } from './accounts/state.js'
@@ -36,7 +36,8 @@ export abstract class SandboxCodingRuntime implements IAgentRuntimeStrategy {
     if (request.previous) return this.inspect(request.previous, context)
     const sandbox = context.capabilities.get(AgentSandboxProcessCapability)
     if (!sandbox) return rejectedLaunch(context.invocationId)
-    const receipt = await sandbox.prepare(context.invocationId), handle = handleFor(receipt)
+    const handle = handleFor(await sandbox.prepare(context.invocationId))
+    const receipt = receiptFor(handle, context.invocationId)
     handle.metadata = { ...handle.metadata, account: { version: 1, agent: this.agent },
       ...(request.input.delivery ? { delivery: agentOutputDeliverySchema.parse(request.input.delivery) } : {}) }
     const task = Buffer.from(taskFile(request.input.prompt, receipt, request.input.delivery))
@@ -47,38 +48,44 @@ export abstract class SandboxCodingRuntime implements IAgentRuntimeStrategy {
       if (!Buffer.from(prior.buffer).equals(task)) throw error
     }
     await context.checkpoint({ status: 'running', handle })
+    const actor = accountActor(context.scope)
     let privateFiles
-    try { privateFiles = await this.accounts.attach(accountActor(context.scope), this.agent, receipt, sandbox) }
+    try { privateFiles = await this.accounts.attach(actor, this.agent, receipt, sandbox) }
     catch {
-      const settled = await this.accounts.abortUnstarted(accountActor(context.scope), this.agent, context.invocationId, sandbox).catch(() => false)
+      const settled = await this.accounts.abortUnstarted(actor, this.agent, receipt, sandbox, 'attach_failed').catch(() => false)
       return { status: settled ? 'failed' : 'unknown', handle, error: 'Coding account preparation failed. Check the account View.',
         ...(settled ? { controlEvidence: completion(receipt, handle, 'failed') } : {}) }
     }
-    let launched
+    let launched: AgentSandboxObservation
     try {
       launched = await sandbox.start(receipt, [`${receipt.executionDirectory}/task.md`, receipt.executionDirectory, privateFiles.directory],
         async () => { await context.checkpoint({ status: 'running', handle }) }, { privateFiles })
     } catch {
-      try { await this.accounts.collect(accountActor(context.scope), this.agent, context.invocationId, sandbox) }
-      catch { return { status: 'unknown', handle, error: 'Original process and account state require observation.' } }
-      return { status: 'failed', handle, error: 'Coding process did not start.', controlEvidence: completion(receipt, handle, 'failed') }
+      // A lost response may follow a successful launch. Keep the original account and checkpoint.
+      launched = { state: 'unknown' }
     }
     if (launched.state === 'unknown') return { status: 'unknown', handle, error: 'Launch outcome is unknown; inspect the original invocation.' }
-    return this.inspect(handle, context)
+    if (launched.state === 'running') return this.inspect(handle, context)
+    return this.observe(handle, context, launched)
   }
   async inspect(handle: AgentRuntimeHandle, context: AgentRuntimeContext): Promise<AgentRuntimeObservation> {
     this.checkAgent(handle)
     const rejection = rejectionObservation(handle, context.invocationId)
     if (rejection) return rejection
+    return this.observe(handle, context)
+  }
+  private async observe(handle: AgentRuntimeHandle, context: AgentRuntimeContext,
+    terminal?: Extract<AgentSandboxObservation, { state: 'exited' | 'not_started' }>): Promise<AgentRuntimeObservation> {
     const sandbox = context.capabilities.require(AgentSandboxProcessCapability)
     const receipt = receiptFor(handle, context.invocationId)
-    if (handle.metadata?.account && await this.accounts.abortUnstarted(accountActor(context.scope), this.agent, context.invocationId, sandbox, true))
+    const actor = accountActor(context.scope)
+    if (handle.metadata?.account && await this.accounts.abortUnstarted(actor, this.agent, receipt, sandbox, 'inspect'))
       return { status: 'failed', handle, error: 'Coding account preparation was interrupted.', controlEvidence: completion(receipt, handle, 'failed') }
-    const stopping = !!handle.metadata?.account && await this.accounts.stopRequested(accountActor(context.scope), this.agent, context.invocationId)
-    const state = stopping ? await sandbox.stop(receipt) : await sandbox.inspect(receipt)
+    const stopping = !!handle.metadata?.account && await this.accounts.stopRequested(actor, this.agent, receipt)
+    const state = terminal ?? (stopping ? await sandbox.stop(receipt) : await sandbox.inspect(receipt))
     if (state.state !== 'exited' && state.state !== 'not_started') return { status: state.state === 'running' ? 'running' : 'unknown', handle }
     if (handle.metadata?.account) {
-      try { await this.accounts.collect(accountActor(context.scope), this.agent, context.invocationId, sandbox) }
+      try { await this.accounts.collect(actor, this.agent, receipt, sandbox) }
       catch { return { status: 'unknown', handle, error: 'Coding account update awaits collection from the original process.' } }
     }
     if (stopping || state.state === 'not_started' && state.reason === 'cancelled')
@@ -131,18 +138,19 @@ export abstract class SandboxCodingRuntime implements IAgentRuntimeStrategy {
     if (rejection) return rejection
     const sandbox = context.capabilities.require(AgentSandboxProcessCapability)
     const receipt = receiptFor(handle, context.invocationId)
-    if (handle.metadata?.account && await this.accounts.abortUnstarted(accountActor(context.scope), this.agent, context.invocationId, sandbox))
+    const actor = accountActor(context.scope)
+    if (handle.metadata?.account && await this.accounts.abortUnstarted(actor, this.agent, receipt, sandbox, 'cancel'))
       return { status: 'cancelled', handle, controlEvidence: completion(receipt, handle, 'cancelled') }
     const state = await sandbox.stop(receipt)
     if (state.state === 'unknown' && handle.metadata?.account) {
       try {
-        if (await this.accounts.cancelQuiescent(accountActor(context.scope), this.agent, context.invocationId, sandbox))
+        if (await this.accounts.cancelQuiescent(actor, this.agent, receipt, sandbox))
           return { status: 'cancelled', handle, controlEvidence: completion(receipt, handle, 'cancelled') }
       } catch { /* A live, starting, missing or inaccessible original attachment is not termination evidence. */ }
     }
     const settled = state.state === 'exited' || state.state === 'not_started'
     if (settled && handle.metadata?.account) {
-      try { await this.accounts.collect(accountActor(context.scope), this.agent, context.invocationId, sandbox) }
+      try { await this.accounts.collect(actor, this.agent, receipt, sandbox) }
       catch { return { status: 'cancelling', handle, error: 'Coding account update awaits collection from the original process.' } }
     }
     return { status: settled ? 'cancelled' : state.state === 'running' ? 'cancelling' : 'unknown', handle,

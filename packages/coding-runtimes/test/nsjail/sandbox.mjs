@@ -23,7 +23,8 @@ export async function withRunner(image, run) {
   assert.match(runner, /^[0-9a-f]{64}$/)
   const request = (method, path, body) => {
     const result = JSON.parse(docker(['exec', '-i', runner, 'python3', '-c', rpc], JSON.stringify([method, path, body])))
-    if (result?.httpError) throw new Error(method + ' ' + path + ' HTTP ' + result.httpError + ' ' + result.code)
+    if (result?.httpError) throw Object.assign(new Error(method + ' ' + path + ' HTTP ' + result.httpError + ' ' + result.code),
+      { status: result.httpError })
     return result
   }
   try {
@@ -42,13 +43,18 @@ export async function withRunner(image, run) {
     const runtimeId = randomBytes(16).toString('hex')
     request('POST', '/v1/runtimes', { runtimeId, workingDirectory: '/workspace' })
     const api = (method, path, data) => request(method, '/v1/runtimes/' + runtimeId + path, data)
+    let removed = false
+    const remove = () => {
+      api('DELETE', '')
+      removed = true
+    }
     try {
       const [uploaded] = api('POST', '/files/upload', { files: [
         { path: '/workspace/messages.py', contentBase64: Buffer.from(messages).toString('base64') }
       ] })
       assert.equal(uploaded.error, null)
-      await run((...args) => sandbox(api, 'nsjail-' + runtimeId, ...args))
-    } finally { api('DELETE', '') }
+      await run((...args) => sandbox(api, 'nsjail-' + runtimeId, ...args), remove)
+    } finally { if (!removed) remove() }
   } finally {
     docker(['stop', '-t', '5', runner])
   }
@@ -64,9 +70,17 @@ function sandbox(api, environmentId, invocationId, deployment, mode) {
     if (['failed', 'stopped'].includes(service.status)) return { state: 'exited', exitCode: service.exitCode }
     return { state: 'running' }
   }
+  // Model a missing Runner runtime as an unconfirmed outcome, never as an exit.
+  const observe = get => {
+    try { return state(get()) } catch (error) {
+      if (error.status !== 404) throw error
+      return { state: 'unknown' }
+    }
+  }
   let handle, launches = 0, releases = 0
   return {
     get launches() { return launches },
+    get releases() { return releases },
     async prepare(id) {
       assert.equal(id, invocationId)
       return receipt
@@ -81,6 +95,12 @@ function sandbox(api, environmentId, invocationId, deployment, mode) {
         assert.deepEqual(actual, handle)
         assert.equal(path, 'api-key')
         return attachment('write', { handle, path, contentBase64: bytes.toString('base64'), expectedHash })
+      },
+      async readPrivateFile(actual, path, maxBytes) {
+        assert.deepEqual(actual, handle)
+        assert.equal(path, 'api-key')
+        const file = attachment('read', { handle, path, maxBytes })
+        return { buffer: Buffer.from(file.contentBase64, 'base64'), sha256: file.sha256 }
       },
       async releasePrivateFiles(actual) {
         assert.deepEqual(actual, handle)
@@ -120,16 +140,17 @@ function sandbox(api, environmentId, invocationId, deployment, mode) {
       const result = api('POST', '/services', { command, serviceId: processId, cwd: '/workspace',
         env: [], startupMode: 'process', privateFiles: handle, generation: handle.generation })
       assert.equal(result.generation, handle.generation)
-      // Simulate loss of the acknowledgement after Runner accepted a real process.
+      // Both forms of acknowledgement loss happen after Runner accepted the process.
+      if (mode === 'cancel' || mode === 'loss') throw Error('Launch response lost')
       return { state: 'unknown' }
     },
     async inspect(actual) {
       assert.deepEqual(actual, receipt)
-      return state(services()[0])
+      return observe(() => services()[0])
     },
     async stop(actual) {
       assert.deepEqual(actual, receipt)
-      return state(api('DELETE', '/services/' + processId + '?generation=' + handle.generation))
+      return observe(() => api('DELETE', '/services/' + processId + '?generation=' + handle.generation))
     },
     replace(name, text) {
       assert.equal(name, 'check.txt')

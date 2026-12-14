@@ -232,3 +232,25 @@ test('Claude exit zero still requires a matching handoff and collection never re
   assert.deepEqual(success.calls,[])
   assert.equal(success.deliveries.length,2)
 })
+
+test('a definitive launch receipt survives loss of the next Runner observation', async () => {
+  for (const [state, status] of [[{state:'not_started', reason:'startup_rejected'}, 'failed'],
+    [{state:'not_started', reason:'cancelled'}, 'cancelled'], [{state:'exited', exitCode: 71}, 'failed']]) {
+    const f = fixture()
+    f.state(state)
+    f.context.capabilities.require(AgentSandboxProcessCapability).inspect = async () => ({state:'unknown'})
+    const result = await f.provider.start(f.request, f.context)
+    assert.equal(result.status, status)
+    assert.equal(result.controlEvidence.outcome, status)
+    assert.equal(f.calls.filter(c => c === 'start').length, 1)
+  }
+})
+
+test('a foreign preparation receipt cannot write the task, checkpoint or attach an account', async () => {
+  const f = fixture()
+  f.context.capabilities.require(AgentSandboxProcessCapability).prepare = async () =>
+    ({ ...f.receipt, invocationId: randomUUID() })
+  f.provider.accounts.attach = async () => { f.calls.push('attach') }
+  await assert.rejects(f.provider.start(f.request, f.context), /does not belong/)
+  assert.deepEqual(f.calls, [])
+})

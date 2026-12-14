@@ -40,7 +40,7 @@ class Messages(http.server.BaseHTTPRequestHandler):
         steps.append(step)
         if step == 0:
             (directory / "connected").write_text("ok")
-        if mode == "cancel":
+        if mode in ("cancel", "loss"):
             threading.Event().wait(90)
             return
         self.send_response(200)

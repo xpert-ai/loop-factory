@@ -16,7 +16,9 @@ Device login runs as an independent managed sandbox operation. Refreshing observ
 
 `loopfactory-codex` and `loopfactory-claude` use the host Runtime Provider interface. Both use `task.md`, `report.md` and `result.json`. Codex also writes `last-message.md`. The Agent chooses implementation, tests and repairs. Credentials use process-private attachments outside Project Files. Both CLIs use temporary home and scratch directories. Claude uses a private configuration directory and ignores inherited CLI credentials. Code in the CLI's own process tree can still access that invocation's credentials.
 
-API restart observes the original environment and process; cancellation targets the original invocation. Missing environments, accounts or extensions never trigger replay, silent switching or host-shell fallback. Definitive pre-launch rejection differs from an uncertain outcome; missing evidence remains unknown. Process success, a passing report, task review and formal platform acceptance are separate facts.
+If the launch request is interrupted and the outcome is uncertain, the invocation stays `unknown` and keeps its original account reserved. Restore access to the original Runner, then inspect or cancel the original invocation. Changing the default only affects new tasks. Avoid resubmitting the same work.
+
+Recovery checks the invocation, environment and process identities. When the Runner has already confirmed a pre-launch rejection or an exit, the provider uses that receipt. A missing account reservation alone cannot confirm cancellation. Permanent loss of the environment can leave the account busy indefinitely if termination cannot be confirmed. Recovery never replays the command, switches environments or falls back to the host shell. Process exit, an agent report, task review and formal platform acceptance are separate outcomes.
 
 When file delivery is interrupted, recovery checks available file sizes and SHA-256 digests against the original invocation. New Artifact versions also record a digest for the entire selection. A `delivery_source_changed` error means a selected file or the batch no longer matches. Restore the original files and retry delivery. Matching versions are reused. Earlier versions without a batch digest retain only the checks supported by their existing evidence.
 
@@ -26,9 +28,9 @@ Independent adapters use public `@xpert-ai/plugin-loopfactory/contracts` and `/e
 
 ## Validation scope
 
-[Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) is disabled by default. The Linux ARM64 CLI ran in a disposable NsJail with a simulated API. Checks covered cancellation, missing reports and report recovery after a lost launch acknowledgement. The test uses a sandbox adapter. Live model access and end-to-end Xpert delivery remain unverified.
+[Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) is disabled by default. The Linux ARM64 CLI ran in a disposable NsJail through a test adapter with a simulated API. Checks covered cancellation, missing reports, lost launch responses and removal of the runtime during a request. Repeated cancellation after runtime loss kept the account reserved without launching another CLI. Live model access and end-to-end Xpert delivery remain unverified.
 
-Local Codex records cover real device login, preserving two accounts and switching defaults, reuse across tasks, API restart, cancellation and subsequent reuse. API keys, signout, refresh races and isolation have implementation/automated coverage. Real provider token rotation, real signout, the full cross-user revocation matrix and Runner-loss scenarios still need acceptance.
+A temporary PostgreSQL database covered eight workers competing for one account, tenant and user isolation, default switching and recovery after a lost cleanup response. Local Codex records cover real device login, reuse across tasks, API restart and cancellation. Real provider token rotation, real signout, cross-user revocation and outages of the shared Runner still need separate validation.
 
 ## Source and acceptance evidence
 

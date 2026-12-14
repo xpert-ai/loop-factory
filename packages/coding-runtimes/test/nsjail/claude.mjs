@@ -32,7 +32,7 @@ const provider = () => {
     new CodingOutputDelivery(capabilities))
 }
 
-async function exercise(createSandbox, mode) {
+async function exercise(createSandbox, mode, remove) {
   const invocationId = randomUUID()
   const deployment = await provider().resolveManagedDeployment('claude-sandbox', scope)
   const sandbox = createSandbox(invocationId, deployment, mode)
@@ -46,6 +46,10 @@ async function exercise(createSandbox, mode) {
   const started = await provider().start({ input: { prompt: 'Write the required files. literal $(exit 85)', delivery } }, context)
   assert.equal(started.status, 'unknown', started.error)
   assert.equal(sandbox.launches, 1)
+  assert.equal(started.controlEvidence, undefined)
+  const pin = await store.forInvocation(actor, 'claude', invocationId)
+  assert.equal(pin.state.use.phase, 'attached')
+  await assert.rejects(accounts.reserve(actor, 'claude', randomUUID()), /coding_account_busy/)
   assert.deepEqual(started.handle, checkpoint)
   assert(!JSON.stringify(checkpoint).includes('synthetic-claude-test'))
   const recovered = provider()
@@ -54,12 +58,27 @@ async function exercise(createSandbox, mode) {
   while (observation.status === 'running' || observation.status === 'cancelling') {
     assert(Date.now() < deadline, 'Timed out observing Claude')
     await delay(300)
-    if (mode === 'cancel') {
+    if (mode === 'cancel' || mode === 'loss') {
       try { await sandbox.readFile(checkpoint.metadata.sandbox, 'connected', 10) }
       catch (error) {
         if (error.code !== 'ENOENT') throw error
         observation = await recovered.inspect(checkpoint, context)
         continue
+      }
+      if (mode === 'loss') {
+        remove()
+        await assert.rejects(sandbox.privateFiles.readPrivateFile(pin.state.use.privateFiles, 'api-key', 1024), /HTTP 404/)
+        for (const attempt of ['inspect', 'cancel', 'cancel']) {
+          const result = await provider()[attempt](checkpoint, context)
+          assert.equal(result.status, 'unknown')
+          assert.equal(result.controlEvidence, undefined)
+          assert.equal((await store.forInvocation(actor, 'claude', invocationId)).row.revision, pin.row.revision)
+        }
+        await assert.rejects(accounts.reserve(actor, 'claude', randomUUID()), /coding_account_busy/)
+        assert.equal(sandbox.launches, 1)
+        assert.equal(sandbox.releases, 0)
+        console.log('PASS original runtime removed during CLI request, no replay, account remains pinned')
+        return
       }
       observation = await recovered.cancel(checkpoint, context)
     } else {
@@ -120,8 +139,10 @@ async function exercise(createSandbox, mode) {
 try {
   const row = await store.create(actor, 'claude', randomUUID(), 'Local fixture')
   await accounts.configureKey(actor, 'claude', row.revision, 'synthetic-claude-test', row.id)
-  await withRunner(process.env.LOOPFACTORY_NSJAIL_IMAGE, async createSandbox => {
+  await withRunner(process.env.LOOPFACTORY_NSJAIL_IMAGE, async (createSandbox, remove) => {
     for (const mode of ['cancel', 'missing', 'deliver']) await exercise(createSandbox, mode)
+    // Destructive only to this disposable runtime. Keep the unresolved pin until its in-memory DB is discarded.
+    await exercise(createSandbox, 'loss', remove)
   })
 } finally {
   await db.destroy()
