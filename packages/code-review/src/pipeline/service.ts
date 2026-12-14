@@ -148,7 +148,8 @@ export class ReviewPipelineService {
     const row = await this.evidence.findOneBy({ tenantId: context.actor.tenantId, organizationId: context.actor.organizationId ?? '', projectId: context.projectId, id: z.string().uuid().parse(ref.objectKey),
       ...(bindingId ? { reviewId: bindingId } : {}) })
     if (!row || ref.resolverRef !== refs.evidence || ref.digest !== row.digest || ref.version !== row.digest ||
-      ref.schemaRef !== row.schemaRef || ref.producerOperationId !== row.operationId) throw new ReviewError('pipeline_evidence_unavailable')
+      ref.schemaRef !== row.schemaRef || ref.producerOperationId !== row.operationId ||
+      row.id !== evidenceId(row.operationId, row.port) || digest(row.content) !== row.digest) throw new ReviewError('pipeline_evidence_unavailable')
     await this.root(context, row.reviewId)
     return row.content
   }
@@ -180,11 +181,18 @@ export class ReviewPipelineService {
     if (graph.definition.executionAuthority !== 'platform') return null
     if (!roundId) {
       // A manual binding can point at a new root before its new round has started.
-      const snapshotRef = graph.nodes.flatMap(node => node.projection.evidence).find(ref => ref.schemaRef === refs.snapshot)
-      if (!snapshotRef || pipelineSnapshotSchema.parse(await this.read(context, snapshotRef, bindingId)).reviewId !== record.id) return null
+      if (graph.historical) return null
+      const prepare = graph.nodes.find(({ projection: p }) => p.nodeKey === 'prepare' &&
+        p.state.lifecycle === 'completed' && p.state.freshness === 'current' && p.state.applicability === 'selected')
+      const snapshotRef = prepare?.projection.evidence.find(ref => ref.schemaRef === refs.snapshot)
+      if (!snapshotRef) return null
+      const snapshot = pipelineSnapshotSchema.parse(await this.read(context, snapshotRef, bindingId))
+      if (snapshot.reviewId !== record.id || snapshot.snapshot.baseSha !== record.snapshot.baseSha ||
+        snapshot.snapshot.headSha !== record.snapshot.headSha || digest(snapshot.ref) !== digest(record.ref)) return null
     }
     const finalNode = graph.definition.nodes.find(node => node.kind === 'work' && (node.operationRef === refs.verify || node.operationRef === refs.review))
-    const node = graph.nodes.find(node => node.projection.nodeKey === finalNode?.key && node.projection.state.lifecycle === 'completed')
+    const node = graph.nodes.find(({ projection: p }) => p.nodeKey === finalNode?.key && p.state.lifecycle === 'completed' &&
+      (roundId || (p.state.freshness === 'current' && p.state.applicability === 'selected')))
     const ref = node?.projection.evidence.find(ref => ref.schemaRef === refs.findings)
     if (!ref) return null
     const report = pipelineFindingsSchema.parse(await this.read(context, ref, bindingId))

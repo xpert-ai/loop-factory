@@ -2,7 +2,7 @@
 
 [中文](../zh-CN/review.md) · [English](../en/review.md) · [Index](index.md)
 
-Reviewed on 2026-12-09. Acceptance statements refer to existing records; this documentation review did not rerun business acceptance.
+Updated on 2026-12-14.
 
 ## Local Git review
 
@@ -11,6 +11,10 @@ A project administrator configures independent correctness, security and verific
 Review roles only read fixed source; they do not run repository scripts. Local review neither accesses nor comments on GitHub. When external CI is unnecessary it records `not_required`, not a passing test result. Changed source requires a new snapshot; reports retain their revision, round and execution identity.
 
 The workbench shows final verified findings and native execution links. `reviewed` means a verification conclusion exists; archival still requires an authorized user. Unavailable authorized evidence is shown as unavailable, never replaced with a candidate report or another round's report.
+
+Before saving a local review, the system checks the current snapshot, pipeline round and independently verified report. It also checks that the person who approved the report can still manage the project. A different round or report requires a new approval even when the HEAD is unchanged.
+
+The archive and its receipt are saved in one transaction. If a request repeats or its response is lost, the same operation can retrieve the receipt with the original approval and report references. The review revision increases only once. The workbench hides cached summaries and findings when the current report lacks valid evidence.
 
 ## GitHub PR review
 

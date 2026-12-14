@@ -2,17 +2,16 @@ import { Injectable, Inject } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { z } from 'zod/v3'
-import { ProjectAccessRuntimeCapability, ProjectPipelineEvidenceRuntimeCapability, type ProjectPipelineOperationContext,
+import { ProjectAccessRuntimeCapability, ProjectPipelinesRuntimeCapability, ProjectPipelineEvidenceRuntimeCapability, type ProjectPipelineOperationContext,
   XPERT_RUNTIME_CAPABILITIES_TOKEN, type RuntimeCapabilityRegistry } from '@xpert-ai/plugin-sdk'
-import type { ProjectPipelineOperationReceipt, ProjectPipelinePolicyReceipt } from '@xpert-ai/contracts'
+import { projectPipelineEvidenceRefSchema, type ProjectPipelineOperationReceipt, type ProjectPipelinePolicyReceipt } from '@xpert-ai/contracts'
 import { ReviewPipelineService } from './service.js'
 import { Reviews } from '../backend.js'
 import { claimRepositoryPublication } from '../publication.js'
 import { ReviewError, validateFindings } from '../domain.js'
 import { ReviewRun } from '../automation-entities.js'
 import { Review } from '../entity.js'
-import { ReviewPipelineEvidence } from './entity.js'
-import { ReviewPipelineDelivery } from './entity.js'
+import { ReviewPipelineBinding, ReviewPipelineDelivery, ReviewPipelineEvidence } from './entity.js'
 import { pipelineOwner, sourceVersion } from './access.js'
 import { digest, evidenceId, pipelineLocalDeliverySchema, pipelineChecksSchema, pipelineDeliverySchema, pipelineFindingsSchema, pipelineParametersSchema, refs } from './contract.js'
 
@@ -115,33 +114,93 @@ export class ReviewPipelineOperations {
       throw new ReviewError('stale_revision')
     return report
   }
+  private async checkLocalApproval(context: ProjectPipelineOperationContext) {
+    const { work, inputs: { approval, findings } } = context
+    if (approval?.kind !== 'evidence' || approval.value.resolverRef !== 'platform.pipeline-decision@1' ||
+      approval.value.schemaRef !== 'platform.human-decision@1' || approval.value.version !== String(work.generation) ||
+      findings?.kind !== 'evidence') throw new ReviewError('approval_required')
+    const ref = approval.value
+    const value = await this.capabilities.require(ProjectPipelineEvidenceRuntimeCapability).read(context, ref)
+    const decision = z.object({ id: z.literal(ref.objectKey), operationId: z.string().uuid(), nodeInstanceId: z.string().uuid(),
+      kind: z.literal('human'), policyRef: z.literal(refs.approval), outcome: z.literal('accepted'), actorId: z.string().uuid(),
+      inputDigest: z.literal(work.inputDigest), generation: z.literal(work.generation), roundId: z.literal(work.roundId),
+      evidence: z.array(projectPipelineEvidenceRefSchema) }).safeParse(value)
+    if (!decision.success || digest(value) !== ref.digest || decision.data.operationId !== ref.producerOperationId ||
+      !decision.data.evidence.some(item => digest(item) === digest(findings.value))) throw new ReviewError('approval_required')
+
+    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(context, work.instanceId)
+    const selected = (key: string) => graph.nodes.find(({ projection: p }) => p.nodeKey === key &&
+      p.state.freshness === 'current' && p.state.applicability === 'selected')
+    const gate = selected('approve'), verify = selected('verify'), archive = selected('publish')
+    if (graph.historical || graph.projectId !== context.projectId || graph.instance.id !== work.instanceId ||
+      graph.runId !== work.runId || graph.roundId !== work.roundId || graph.round.generation !== work.generation ||
+      graph.round.inputDigest !== work.inputDigest || graph.round.state !== 'active' || !['active', 'waiting'].includes(graph.runState) ||
+      graph.definition.executionAuthority !== 'platform' || graph.definition.key !== 'code-review.local-git' ||
+      archive?.id !== work.nodeInstanceId || archive.projection.state.lifecycle !== 'active' ||
+      gate?.id !== decision.data.nodeInstanceId || gate.projection.state.lifecycle !== 'completed' ||
+      digest(gate.projection.evidence) !== digest(decision.data.evidence) ||
+      verify?.projection.state.lifecycle !== 'completed' ||
+      !verify.projection.evidence.some(item => digest(item) === digest(findings.value))) throw new ReviewError('stale_revision')
+    await this.capabilities.require(ProjectAccessRuntimeCapability).assertManage({
+      projectId: context.projectId, actor: { ...context.actor, userId: decision.data.actorId }
+    })
+  }
+
   async archive(context: ProjectPipelineOperationContext, execute: boolean): Promise<ProjectPipelineOperationReceipt> {
-    const { record } = await this.pipeline.pinned(context)
+    const { record, binding } = await this.pipeline.pinned(context)
+    const { operationId, instanceId, inputDigest } = context.work
     if (record.ref.provider !== 'local_git') throw new ReviewError('local_snapshot_required')
-    const saved = await this.pipeline.saved(context, 'receipt')
-    if (saved) return { status: 'succeeded', receiptKey: context.work.operationId, outputs: { receipt: saved } }
-    if (!execute) return { status: 'unknown', receiptKey: context.work.operationId }
-    const report = await this.approvedReport(context, record.snapshot.headSha)
+    if (binding.instanceId !== instanceId || binding.id !== record.id || binding.userId !== context.actor.userId ||
+      context.context !== binding.id || digest(context.subjects) !== inputDigest) throw new ReviewError('stale_revision')
+
+    const { findings, approval } = context.inputs
+    const archiveDigest = digest({ work: context.work, approval, findings })
+    const recover = async () => {
+      const saved = await this.pipeline.saved(context, 'receipt')
+      if (!saved) return null
+      if (saved.schemaRef !== refs.localDelivery || saved.producerOperationId !== operationId ||
+        findings?.kind !== 'evidence' || approval?.kind !== 'evidence') throw new ReviewError('pipeline_evidence_unavailable')
+      const receipt = pipelineLocalDeliverySchema.parse(await this.pipeline.read(context, saved, binding.id))
+      if (receipt.reviewId !== record.id || receipt.headSha !== record.snapshot.headSha ||
+        receipt.findingsDigest !== findings.value.digest || (receipt.archiveDigest && receipt.archiveDigest !== archiveDigest))
+        throw new ReviewError('pipeline_evidence_unavailable')
+      // Older receipts lack the operation and approval digest. Verify their original report without rewriting them.
+      if (!receipt.archiveDigest) await this.finalReport(context, receipt.headSha, true)
+      return { status: 'succeeded' as const, receiptKey: operationId, outputs: { receipt: saved } }
+    }
+    const saved = await recover()
+    if (saved) return saved
+    if (!execute) return { status: 'unknown', receiptKey: operationId }
+
+    await this.checkLocalApproval(context)
+    const report = await this.finalReport(context, record.snapshot.headSha, true)
+    if (report.pass !== 'verify') throw new ReviewError('stale_revision')
+    validateFindings(record.snapshot, report.findings)
     const receipt = pipelineLocalDeliverySchema.parse({ kind: 'platform', headSha: report.headSha,
-      reviewId: record.id, findingsDigest: digest(report) })
-    const id = evidenceId(context.work.operationId, 'receipt'), hash = digest(receipt)
+      reviewId: record.id, findingsDigest: digest(report), archiveDigest })
+    const id = evidenceId(operationId, 'receipt'), hash = digest(receipt), owner = pipelineOwner(context)
     await this.deliveries.manager.transaction(async manager => {
-      const root = await manager.findOneOrFail(Review, { where: { id: record.id, tenantId: context.actor.tenantId,
-        organizationId: context.actor.organizationId!, userId: context.actor.userId }, lock: { mode: 'pessimistic_write' } })
-      if (sourceVersion(root).digest !== sourceVersion(record).digest) throw new ReviewError('stale_revision')
-      const prior = await manager.findOneBy(ReviewPipelineEvidence, { ...pipelineOwner(context), id })
+      const root = await manager.findOneOrFail(Review, { where: { id: record.id, tenantId: owner.tenantId,
+        organizationId: owner.organizationId, userId: owner.userId, pipelineProjectId: owner.projectId,
+        assistantId: binding.assistantId }, lock: { mode: 'pessimistic_write' } })
+      const current = await manager.findOne(ReviewPipelineBinding, { where: { ...owner, id: binding.id, instanceId },
+        lock: { mode: 'pessimistic_read' } })
+      if (!current || (current.currentReviewId ?? current.id) !== root.id || sourceVersion(root).digest !== context.subjects[0].digest)
+        throw new ReviewError('stale_revision')
+      const prior = await manager.findOneBy(ReviewPipelineEvidence, { ...owner, id })
       if (prior) {
         if (prior.digest !== hash) throw new ReviewError('pipeline_evidence_immutable')
         return
       }
+      if (root.status !== 'ready') throw new ReviewError('pipeline_evidence_immutable')
       root.summary = report.summary; root.findings = report.findings; root.status = 'reviewed'; root.revision++
       await manager.save(root)
-      await manager.insert(ReviewPipelineEvidence, { id, ...pipelineOwner(context), operationId: context.work.operationId,
+      await manager.insert(ReviewPipelineEvidence, { id, ...owner, operationId,
         reviewId: root.id, port: 'receipt', schemaRef: refs.localDelivery, digest: hash, content: receipt })
     })
-    const persisted = await this.pipeline.saved(context, 'receipt')
+    const persisted = await recover()
     if (!persisted) throw new ReviewError('pipeline_evidence_unavailable')
-    return { status: 'succeeded', receiptKey: context.work.operationId, outputs: { receipt: persisted } }
+    return persisted
   }
   async inspect(context: ProjectPipelineOperationContext): Promise<ProjectPipelineOperationReceipt> {
     const { record, scope } = await this.pipeline.root(context, context.subjects[0].objectKey)

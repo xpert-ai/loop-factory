@@ -15,6 +15,7 @@ test('local snapshot exposes only its completed, version-bound final pipeline re
   const record = { id, ref: { provider: 'local_git', repository: 'fixture', bundleDigest: 'c'.repeat(64) }, snapshot, pipelineProjectId: projectId }
   const snapshotRef = { schemaRef: refs.snapshot }, findingsRef = { schemaRef: refs.findings, producerOperationId: operationId }
   const report = { reviewId: operationId, headSha: snapshot.headSha, inputDigest: 'd'.repeat(64), pass: 'verify', summary: 'Regression confirmed', findings: [] }
+  const state = { lifecycle: 'completed', freshness: 'current', applicability: 'selected' }
   let lifecycle = 'completed', authorized = true, currentReviewId = id
   const service = Object.assign(Object.create(ReviewPipelineService.prototype), {
     bindings: { async findOneBy() { return { currentReviewId, instanceId } } },
@@ -25,8 +26,8 @@ test('local snapshot exposes only its completed, version-bound final pipeline re
         if (!authorized) throw new Error('project_access_revoked')
         return { projectId, instance: { id: instanceId }, round: { inputDigest: 'd'.repeat(64) },
           definition: localReviewPipelineConfiguration().template,
-          nodes: [{ projection: { nodeKey: 'prepare', evidence: [snapshotRef] } },
-            { projection: { nodeKey: 'verify', state: { lifecycle }, evidence: [findingsRef] } }] }
+          nodes: [{ projection: { nodeKey: 'prepare', state, evidence: [snapshotRef] } },
+            { projection: { nodeKey: 'verify', state: { ...state, lifecycle }, evidence: [findingsRef] } }] }
       } }
     } },
     async read(_context: unknown, ref: unknown, bindingId: string) {
@@ -35,6 +36,9 @@ test('local snapshot exposes only its completed, version-bound final pipeline re
     }
   })
   assert.equal((await service.finalReport(scope, record)).summary, report.summary)
+  state.freshness = 'superseded'; assert.equal(await service.finalReport(scope, record), null)
+  state.freshness = 'current'; state.applicability = 'excluded'; assert.equal(await service.finalReport(scope, record), null)
+  state.applicability = 'selected'
   lifecycle = 'active'; assert.equal(await service.finalReport(scope, record), null)
   lifecycle = 'completed'; report.headSha = 'e'.repeat(40)
   await assert.rejects(service.finalReport(scope, record), /pipeline_evidence_unavailable/)

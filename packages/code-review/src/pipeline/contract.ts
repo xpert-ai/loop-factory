@@ -27,7 +27,9 @@ export const pipelineChecksSchema = z.object({ headSha: shaSchema, state: z.enum
 export const pipelineDeliverySchema = z.object({ headSha: shaSchema, reviewId: z.number().int().positive(),
   url: z.string().url(), marker: z.string().min(1), event: z.literal('COMMENT') }).strict()
 export const pipelineLocalDeliverySchema = z.object({ kind: z.literal('platform'), headSha: shaSchema, reviewId: idSchema,
-  findingsDigest: z.string().regex(/^[a-f0-9]{64}$/) }).strict()
+  findingsDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  // Earlier receipts recorded only the findings digest.
+  archiveDigest: z.string().regex(/^[a-f0-9]{64}$/).optional() }).strict()
 export type ReviewPipelineEvidenceContent = z.output<typeof pipelineSnapshotSchema> | z.output<typeof pipelineFindingsSchema> |
   z.output<typeof pipelineChecksSchema> | z.output<typeof pipelineDeliverySchema> | z.output<typeof pipelineLocalDeliverySchema>
 export type ReviewPipelineDeliveryReceipt = z.output<typeof pipelineDeliverySchema>
