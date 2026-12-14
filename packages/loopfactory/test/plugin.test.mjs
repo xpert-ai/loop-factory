@@ -119,7 +119,7 @@ test('single root declares all entities and providers for host ownership/preflig
   assert.equal(new Set(namedObjects).size, namedObjects.length)
   const classes = [...root.providers, ...(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, root.module) ?? [])]
     .filter(provider => typeof provider === 'function')
-  for (const name of ['LoopFactoryMiddleware', 'LoopFactoryCodex', 'CodingAgentAccountService', 'FileDeliveryContribution', 'ReviewPipelineContribution', 'Contribution'])
+  for (const name of ['LoopFactoryMiddleware', 'LoopFactoryCodex', 'LoopFactoryClaude', 'ClaudeFileContribution', 'CodingAgentAccountService', 'FileDeliveryContribution', 'ReviewPipelineContribution', 'Contribution'])
     assert(classes.some(provider => provider.name === name), `Root declaration missing ${name}`)
   assert.equal(new Set(classes).size, classes.length)
   assert(root.controllers.some(controller => controller.name === 'GitHubWebhook'))

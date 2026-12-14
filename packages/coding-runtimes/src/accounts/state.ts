@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import { actorSchema } from '../extensions/schemas.js'
 import type { CodingActor } from '../contracts.js'
 
+export const localAgentSchema = z.enum(['codex', 'claude'])
+export type LocalAgent = z.infer<typeof localAgentSchema>
 export const agentSchema = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9._-]*$/)
 export const accountIdSchema = z.string().uuid()
 export const accountLabelSchema = z.string().trim().min(1).max(100)

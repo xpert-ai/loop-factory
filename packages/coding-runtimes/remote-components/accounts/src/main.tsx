@@ -170,9 +170,10 @@ function Accounts() {
             </form>}
             {account.identity && <p className="break-words">{account.identity}</p>}
             {!account.encryptionReady && <p role="status" className="text-sm text-muted-foreground">{i18n.t('keyUnavailable')}</p>}
-            {!account.nativeLoginReady && <p className="text-sm text-muted-foreground">{i18n.t('nativeUnavailable')}</p>}
+            {account.agent === 'claude' && <p className="text-sm text-muted-foreground">{i18n.t('keyOnly')}</p>}
+            {account.agent === 'codex' && !account.nativeLoginReady && <p className="text-sm text-muted-foreground">{i18n.t('nativeUnavailable')}</p>}
             {account.loginUnavailable && <p role="status" className="text-sm text-muted-foreground">{i18n.t('loginUnavailable')}</p>}
-            {account.state === 'signing_in' && <div className="space-y-3 border-b pb-4">
+            {account.agent === 'codex' && account.state === 'signing_in' && <div className="space-y-3 border-b pb-4">
               {account.challenge ? <><p className="text-sm">{i18n.t('deviceInstructions')}</p>
                 <code className="block text-xl font-semibold tracking-widest select-all">{account.challenge.code}</code>
                 <a className="text-sm underline" href={account.challenge.url} target="_blank" rel="noopener noreferrer">{i18n.t('openLogin')}</a>
@@ -186,7 +187,9 @@ function Accounts() {
               <Label htmlFor="api-key">{i18n.t('apiKey')}</Label><Input id="api-key" type="password" autoComplete="off" value={key} onChange={event => setKey(event.target.value)} disabled={busy} />
               <p className="text-xs text-muted-foreground">{i18n.t('keyHint')}</p><div className="flex gap-2">
                 <Button type="submit" disabled={busy || !key.trim()}>{i18n.t('save')}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => { setKey('');setEditing(false) }}>{i18n.t('cancel')}</Button>
-              </div></form> : <div className="flex flex-wrap gap-2"><Button disabled={!account.nativeLoginReady || busy || ['signing_in','stopping','ready'].includes(account.state)} onClick={() => void mutate('start_login')}>{i18n.t('native')}</Button><Button variant="outline" disabled={!account.encryptionReady || busy || ['signing_in','stopping'].includes(account.state)} onClick={() => setEditing(true)}>{i18n.t('configure')}</Button>
+              </div></form> : <div className="flex flex-wrap gap-2">
+                {account.agent === 'codex' && <Button disabled={!account.nativeLoginReady || busy || ['signing_in','stopping','ready'].includes(account.state)} onClick={() => void mutate('start_login')}>{i18n.t('native')}</Button>}
+                <Button variant="outline" disabled={!account.encryptionReady || busy || ['signing_in','stopping'].includes(account.state)} onClick={() => setEditing(true)}>{i18n.t('configure')}</Button>
                 {account.state === 'ready' && <Button variant="outline" disabled={busy} onClick={() => void mutate('sign_out')}>{i18n.t('signOut')}</Button>}</div>}
           </> : !result.meta.localManagement && selected.status.management ? <Button disabled={busy} onClick={() => void openManagement()}>{i18n.t('manage')}</Button> : !result.meta.localManagement ? <p className="text-sm text-muted-foreground">{i18n.t('sourceUnavailable')}</p> : null}
         </>}

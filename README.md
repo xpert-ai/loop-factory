@@ -20,7 +20,7 @@ This repository publishes **one complete Xpert plugin, `@xpert-ai/plugin-loopfac
 - **Code review workflows:** review immutable local Git snapshots or GitHub pull requests with correctness, security and findings-verification roles. Use the review workbench to inspect findings and control external submission.
 - **Project-level delivery:** use the Software Delivery and Coding Project SOPs for configured repositories, CI, approval and delivery targets. These scenarios have additional integration and execution prerequisites.
 - **A shared operations workbench:** browse authorized projects and SOPs, inspect native runs, then open the relevant project's pipeline. The catalog remains read-only; the coordinating Assistant can author SOP files and use platform tools to publish, configure and start authorized pipelines.
-- **Reusable Coding Agent accounts:** add named Codex accounts, log in from a dedicated View and select a default. New invocations reuse it within the same tenant, organization and user scope; running work keeps its original account.
+- **Reusable Coding Agent accounts:** manage named Codex and Claude Code accounts in a dedicated View. Select a default for each agent. New invocations reuse it within the same tenant, organization and user scope; running work keeps its original account.
 
 ## Why LoopFactory on Xpert
 
@@ -56,7 +56,7 @@ For a review-only start, use a **Code Review Project**, import an immutable Git 
 | Package | Responsibility | Package name |
 | --- | --- | --- |
 | [loopfactory](packages/loopfactory) | SOP directory, entry Assistant and operations dashboard | `@xpert-ai/plugin-loopfactory` |
-| [coding-runtimes](packages/coding-runtimes) | Codex Runtime Provider, account storage and management View, extension contracts | `@loopfactory/runtimes (private)` |
+| [coding-runtimes](packages/coding-runtimes) | Codex and Claude Code Runtime Providers, account storage and management View, extension contracts | `@loopfactory/runtimes (private)` |
 | [coding-project](packages/coding-project) | Coding Project type, local-package SOP, file coordinator and governed delivery scenarios | `@loopfactory/coding-project (private)` |
 | [code-review](packages/code-review) | Local/GitHub review, independent review roles, findings and review workbench | `@loopfactory/code-review (private)` |
 | [software-delivery](packages/software-delivery) | Repository delivery, approval, CI and release evidence workflows | `@loopfactory/software-delivery (private)` |
@@ -116,11 +116,11 @@ To edit the identity, update [`tools/brand.mjs`](tools/brand.mjs), run `corepack
 
 ## Compatibility and limits
 
-- **Current execution path:** Codex through the `loopfactory-codex` Runtime Provider and NsJail. Claude Code and additional external execution/authentication adapters are extension directions, not included implementations.
+- **Runtime selection.** Codex uses `loopfactory-codex`. The optional [Claude Code provider](packages/coding-runtimes/images/nsjail-claude/README.md) uses `loopfactory-claude` with a separate API key. It is disabled by default. The Linux CLI has been checked with a simulated API. Live Claude delivery through NsJail remains unverified.
 - **Paired host required:** generic runtime, sandbox and recovery capabilities must be present. Installing a plugin or upgrading an SDK does not upgrade the server. See the [host capability/change record](docs/plans/platform-change-review.md).
 - **Preview SOPs:** local-package delivery has working local success and rework paths, with remaining exception cases tracked in the [acceptance record](docs/implementation/acceptance.md). The [standard SOP bundle](docs/features/en/sop-authoring.md) covers design review and freeze, feature implementation, bug fixes, frontend preview approval and release to an approved external target. Remote PR delivery and external installation still require end-to-end verification.
 - **Environment prerequisites:** default templates use authorized Runtime Bindings and public capabilities. Coding Project formal review/acceptance and Software Delivery CI/release requirements still apply; their complete NsJail execution paths need separate acceptance. Core does not require a particular external execution product.
-- **Separate model and CLI connections:** role Assistants need a working platform model; Codex needs its own valid account. Logging in to one does not configure the other. Account reuse stays within the existing user and organization scope.
+- **Separate model and CLI connections:** role Assistants need a working platform model; each CLI needs its own valid account. Logging in to one does not configure the other. Account reuse stays within the existing user and organization scope.
 - **Bounded artifacts:** local-package candidates are limited to 24 MiB per file and 64 MiB total. Larger delivery artifacts require further work. An Agent's pass report does not approve a human gate or authorize external publication.
 
 ## Contribute

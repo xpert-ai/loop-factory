@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { CodingAccountView } from '../dist/accounts/view.js'
 import { CodingAccountMiddleware, ACCOUNT_FEATURE } from '../dist/accounts/middleware.js'
-import { ACCOUNT_PROVIDER, ACCOUNT_VIEW } from '../dist/extensions/codex-contribution.js'
+import { ACCOUNT_PROVIDER, ACCOUNT_VIEW } from '../dist/extensions/local-contributions.js'
 
 const actor = { tenantId:randomUUID(),organizationId:randomUUID(),userId:randomUUID() }
 const accountId = randomUUID()
@@ -68,4 +68,27 @@ test('an unavailable account selection never falls back to the default account',
  assert.equal(result.meta.missingAccountSelection,true)
  assert.equal(result.meta.defaultAccountId,accountId)
  await assert.rejects(view.executeViewAction(context,ACCOUNT_VIEW,'start_login',{input:{agent:'codex',revision:4}}))
+})
+
+test('Claude accepts API keys only and never polls or starts Codex device login',async()=>{
+  const {view,item,calls}=fixture()
+  item.descriptor.agent='claude'
+  view.store.list=async (_scope,agent)=>{
+    assert.equal(agent,'claude')
+    return [{id:accountId,label:'Claude',agent,method:'api_key',status:'ready',revision:4}]
+  }
+  view.sessions={ready:async (scope,agent)=>agent==='claude',observeLogin:async()=>assert.fail('unexpected poll'),
+    startLogin:async()=>assert.fail('unexpected login'),cancelLogin:async()=>assert.fail('unexpected cancel')}
+  const data=await view.getViewData(context,ACCOUNT_VIEW,{selectionId:item.descriptor.id})
+  assert.equal(data.meta.account.nativeLoginReady,false)
+  assert.equal(data.meta.account.executionReady,true)
+  assert.equal(data.meta.account.challenge,null)
+  const input={agent:'claude',revision:4,accountId}
+  for (const action of ['start_login','cancel_login']) {
+    await assert.rejects(view.executeViewAction(context,ACCOUNT_VIEW,action,{input}),{name:'ZodError'})
+  }
+  await view.executeViewAction(context,ACCOUNT_VIEW,'configure_key',{input:{...input,apiKey:'synthetic'}})
+  assert.deepEqual(calls,[[actor,'claude',4,'synthetic',accountId]])
+  await assert.rejects(view.executeViewAction(context,ACCOUNT_VIEW,'configure_key',
+    {input:{...input,agent:'unknown',apiKey:'synthetic'}}),{name:'ZodError'})
 })

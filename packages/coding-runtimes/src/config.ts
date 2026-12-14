@@ -3,6 +3,10 @@ import type { JsonSchemaObjectType } from '@xpert-ai/contracts'
 export const CONFIG = 'loopfactory_runtimes.config'
 export const configSchema = z.object({
   enabled: z.boolean().default(false),
+  claudeEnabled: z.boolean().default(false),
+  claudeExecutable: z.string().startsWith('/').refine(value => !/[\0\r\n]/.test(value))
+    .default('/opt/loopfactory-claude/2.1.223/claude'),
+  claudeModel: z.string().max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/).optional(),
   sandboxProvider: z.string().min(1).max(100).default('nsjail'),
   executable: z.string().min(1).default('/usr/local/bin/codex'),
   model: z.string().min(1).optional(),
@@ -18,10 +22,13 @@ export type Config = z.output<typeof configSchema>
 
 export const configForm: JsonSchemaObjectType = { type: 'object', properties: {
   enabled: { type: 'boolean', title: { en_US: 'Enable sandbox runtime', zh_Hans: '启用沙箱执行器' } },
+  claudeEnabled: { type: 'boolean', title: { en_US: 'Enable Claude Code in the sandbox', zh_Hans: '在沙箱中启用 Claude Code' } },
+  claudeExecutable: { type: 'string', title: { en_US: 'Claude Code path inside sandbox', zh_Hans: '沙箱内 Claude Code 路径' } },
+  claudeModel: { type: 'string', title: { en_US: 'Claude Code model', zh_Hans: 'Claude Code 模型' } },
   sandboxProvider: { type: 'string', title: { en_US: 'Login sandbox provider', zh_Hans: '登录沙箱 Provider' } },
   executable: { type: 'string', title: { en_US: 'Codex path inside sandbox', zh_Hans: '沙箱内 Codex 路径' } },
-  model: { type: 'string', title: { en_US: 'Model', zh_Hans: '模型' } },
-  baseUrl: { type: 'string', title: { en_US: 'API base URL', zh_Hans: 'API 基础地址' } },
+  model: { type: 'string', title: { en_US: 'Codex model', zh_Hans: 'Codex 模型' } },
+  baseUrl: { type: 'string', title: { en_US: 'Codex API base URL', zh_Hans: 'Codex API 基础地址' } },
   proxyUrl: { type: 'string', title: { en_US: 'Sandbox outbound proxy', zh_Hans: '沙箱出站代理' },
     description: { en_US: 'HTTP(S) proxy reachable inside the sandbox. No embedded credentials.',
       zh_Hans: '填写沙箱内可达的 HTTP(S) 代理地址，不包含账号密码。' } },

@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { XpertServerPlugin, type XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { configSchema, configForm, CONFIG } from './config.js'
 import { CodingOutputDelivery } from './delivery.js'
+import { LoopFactoryClaude } from './claude.js'
 import { LoopFactoryCodex } from './codex.js'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { CODING_CONTRIBUTIONS } from './contracts.js'
@@ -14,13 +15,13 @@ import { CodingAccountSessions } from './accounts/sessions.js'
 import { CodingAccountView } from './accounts/view.js'
 import { CodingAccountMiddleware } from './accounts/middleware.js'
 import { CodingIntegrations } from './extensions/catalog.js'
-import { CodexFileContribution } from './extensions/codex-contribution.js'
+import { CodexFileContribution, ClaudeFileContribution } from './extensions/local-contributions.js'
 import { brandIcons } from './brand.js'
 const manifest = createRequire(import.meta.url)('../package.json')
 export const entities = [CodingAgentAccount, CodingAccountDefault]
 @XpertServerPlugin({ imports: [TypeOrmModule.forFeature([CodingAgentAccount, CodingAccountDefault])], entities: [CodingAgentAccount, CodingAccountDefault],
-  providers: [LoopFactoryCodex, CodingOutputDelivery, AccountCipher, CodingAccountStore, CodingAgentAccountService, CodingAccountSessions, CodingAccountView,
-    CodingAccountMiddleware, CodingIntegrations, { provide: CODING_CONTRIBUTIONS, useExisting: CodingIntegrations }, CodexFileContribution],
+  providers: [LoopFactoryCodex, LoopFactoryClaude, CodingOutputDelivery, AccountCipher, CodingAccountStore, CodingAgentAccountService, CodingAccountSessions, CodingAccountView,
+    CodingAccountMiddleware, CodingIntegrations, { provide: CODING_CONTRIBUTIONS, useExisting: CodingIntegrations }, CodexFileContribution, ClaudeFileContribution],
   exports: [CodingAgentAccountService, CodingIntegrations, CODING_CONTRIBUTIONS] })
 export class CodingRuntimesModule {}
 export const plugin: XpertPlugin = {

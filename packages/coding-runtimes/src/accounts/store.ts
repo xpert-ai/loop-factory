@@ -37,7 +37,7 @@ export class CodingAccountStore {
     await this.rows.manager.transaction(async manager => {
       const rows = manager.getRepository(CodingAgentAccount)
       await rows.createQueryBuilder().insert().values({ id: accountId, ...actor, agent, label: name,
-        method: 'account', status: 'signed_out', identity: null, activeInvocationId: null, protectedState, revision: 1 }).orIgnore().execute()
+        method: agent === 'claude' ? 'api_key' : 'account', status: 'signed_out', identity: null, activeInvocationId: null, protectedState, revision: 1 }).orIgnore().execute()
       const saved = await rows.findOneBy(where)
       if (!saved || saved.label !== name) throw new Error('coding_account_changed')
       await manager.getRepository(CodingAccountDefault).createQueryBuilder().insert().values({

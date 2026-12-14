@@ -34,7 +34,7 @@ export class CodingAgentAccountService {
       { credentials, ...(retainReceipt ? { login: { ...found.state.login, collected: true } } : {}) }, found.row.id)
   }
   async configureKey(actor: CodingActor, agent: string, expectedRevision: number | null, apiKey: string, accountId?: string) {
-    if (!apiKey || apiKey.length > 16384 || /[\r\n\0]/.test(apiKey)) throw new Error('coding_account_key_invalid')
+    if (!apiKey.trim() || apiKey.length > 16384 || /[\r\n\0]/.test(apiKey)) throw new Error('coding_account_key_invalid')
     const found = await this.store.privateRead(actor, agent, accountId)
     if (found?.state.use || found?.state.login) throw new Error('coding_account_in_use')
     if ((found?.row.revision ?? null) !== expectedRevision) throw new Error('coding_account_changed')

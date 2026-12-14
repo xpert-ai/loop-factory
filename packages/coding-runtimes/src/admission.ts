@@ -4,8 +4,8 @@ import type { AgentRuntimeHandle, AgentRuntimeObservation } from '@xpert-ai/plug
 // This receipt records a rejected launch, never a sandbox process or a completed coding task.
 const rejectionSchema = z.object({ version: z.literal(1), invocationId: z.string().uuid(),
   code: z.literal('sandbox_capability_unavailable') }).strict()
-const message = 'Codex did not start: the selected Runtime binding has no authorized sandbox process capability. '
-  + 'Select the current managed Codex sandbox runtime from project_list_task_runtimes; do not reuse a manually created binding.'
+const message = 'Coding CLI did not start: the selected Runtime binding has no authorized sandbox process capability. '
+  + 'Select the current managed sandbox runtime for this CLI from project_list_task_runtimes; do not reuse a manually created binding.'
 
 export function rejectedLaunch(invocationId: string): AgentRuntimeObservation {
   const admission = rejectionSchema.parse({ version: 1, invocationId, code: 'sandbox_capability_unavailable' })

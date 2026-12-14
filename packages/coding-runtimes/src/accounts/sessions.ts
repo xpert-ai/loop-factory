@@ -6,9 +6,9 @@ import type { CodingActor } from '../contracts.js'
 import { CONFIG, loginScript, proxyEnvironment, type Config } from '../config.js'
 import { CodingAccountStore } from './store.js'
 import { CodingAgentAccountService } from './service.js'
-import { accountIdentity, type AccountPrivateState } from './state.js'
+import { accountIdentity, type AccountPrivateState, type LocalAgent } from './state.js'
 
-const AGENT = 'codex'
+const LOGIN_AGENT = 'codex'
 const AUTH_FILE = 'codex/auth.json'
 const LOGIN_MS = 15 * 60 * 1000
 const authSchema = z.object({ tokens: z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1) }).passthrough() }).passthrough()
@@ -30,9 +30,10 @@ export class CodingAccountSessions {
     @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry,
     @Inject(CONFIG) private readonly readConfig: () => Promise<Config>) {}
 
-  async ready(actor: CodingActor) {
-    return !!actor.organizationId && this.store.cipher.configured() && (await this.readConfig()).enabled &&
-      this.capabilities.has(PluginSandboxOperationsCapability)
+  async ready(actor: CodingActor, agent: LocalAgent = LOGIN_AGENT) {
+    const config = await this.readConfig()
+    return !!actor.organizationId && this.store.cipher.configured() && config.enabled &&
+      (agent === LOGIN_AGENT ? this.capabilities.has(PluginSandboxOperationsCapability) : config.claudeEnabled)
   }
   private operations(actor: CodingActor) {
     if (!actor.organizationId) throw new Error('coding_account_organization_required')
@@ -40,15 +41,15 @@ export class CodingAccountSessions {
       organizationId: actor.organizationId, pluginName: '@xpert-ai/plugin-loopfactory' })
   }
   private async updateLogin(actor: CodingActor, accountId: string | undefined, attemptId: string, update: Partial<Login>) {
-    const found = await this.store.privateRead(actor, AGENT, accountId)
+    const found = await this.store.privateRead(actor, LOGIN_AGENT, accountId)
     if (!found || found.row.status !== 'signing_in' || found.state.login?.attemptId !== attemptId) throw new Error('coding_login_superseded')
-    await this.store.write(actor, AGENT, found.row.revision, found.row, { ...found.state, login: { ...found.state.login, ...update } }, found.row.id)
+    await this.store.write(actor, LOGIN_AGENT, found.row.revision, found.row, { ...found.state, login: { ...found.state.login, ...update } }, found.row.id)
   }
   async startLogin(actor: CodingActor, expectedRevision: number | null, accountId?: string) {
     if (!(await this.ready(actor))) throw new Error('coding_private_process_unavailable')
-    accountId ??= (await this.store.defaultSelection(actor, AGENT)).accountId ?? accountIdentity(actor, AGENT)
+    accountId ??= (await this.store.defaultSelection(actor, LOGIN_AGENT)).accountId ?? accountIdentity(actor, LOGIN_AGENT)
     const config = await this.readConfig(), api = this.operations(actor)
-    let login: Login = await this.accounts.beginLogin(actor, AGENT, expectedRevision, accountId)
+    let login: Login = await this.accounts.beginLogin(actor, LOGIN_AGENT, expectedRevision, accountId)
     if (!login.receipt) {
       const receipt = await api.prepare({ operationId: login.attemptId, provider: config.sandboxProvider })
       await this.updateLogin(actor, accountId, login.attemptId, { receipt }); login = { ...login, receipt }
@@ -65,7 +66,7 @@ export class CodingAccountSessions {
 
   /** Passive login observation may collect a completed CLI's credentials; it never launches. */
   async observeLogin(actor: CodingActor, accountId?: string): Promise<DeviceChallenge | null> {
-    const found = await this.store.privateRead(actor, AGENT, accountId), login = found?.state.login
+    const found = await this.store.privateRead(actor, LOGIN_AGENT, accountId), login = found?.state.login
     if (!found || !login?.receipt || !login.privateFiles) return null
     accountId = found.row.id
     const api = this.operations(actor)
@@ -77,7 +78,7 @@ export class CodingAccountSessions {
     if (state.state === 'exited') {
       if (state.exitCode === 0) {
         const file = await api.readPrivateFile(login.privateFiles, AUTH_FILE, 512 * 1024)
-        await this.accounts.completeLogin(actor, AGENT, login.attemptId, credentials(file.buffer), null, true, found.row.id)
+        await this.accounts.completeLogin(actor, LOGIN_AGENT, login.attemptId, credentials(file.buffer), null, true, found.row.id)
         await this.finishLoginCleanup(actor, accountId, { ...login, collected: true })
       } else await this.failLogin(actor, accountId, login, 'reauthentication_required')
       return null
@@ -90,7 +91,7 @@ export class CodingAccountSessions {
     return { url: 'https://auth.openai.com/codex/device', code, expiresAt: new Date(Date.parse(login.startedAt) + LOGIN_MS).toISOString() }
   }
   async cancelLogin(actor: CodingActor, expectedRevision: number, accountId?: string) {
-    const found = await this.store.privateRead(actor, AGENT, accountId)
+    const found = await this.store.privateRead(actor, LOGIN_AGENT, accountId)
     if (!found || found.row.revision !== expectedRevision || !found.state.login) throw new Error('coding_account_changed')
     accountId = found.row.id
     const login = found.state.login
@@ -102,29 +103,30 @@ export class CodingAccountSessions {
   }
   private async failLogin(actor: CodingActor, accountId: string | undefined, login: Login, status: 'signed_out' | 'reauthentication_required') {
     // Keep a durable cleanup receipt before releasing volatile material.
-    const found = await this.store.privateRead(actor, AGENT, accountId)
+    const found = await this.store.privateRead(actor, LOGIN_AGENT, accountId)
     if (!found || found.state.login?.attemptId !== login.attemptId) throw new Error('coding_login_superseded')
-    await this.store.write(actor, AGENT, found.row.revision, { ...found.row, status }, { login: { ...login, collected: true } }, found.row.id)
+    await this.store.write(actor, LOGIN_AGENT, found.row.revision, { ...found.row, status }, { login: { ...login, collected: true } }, found.row.id)
     await this.finishLoginCleanup(actor, accountId, { ...login, collected: true })
   }
   private async finishLoginCleanup(actor: CodingActor, accountId: string | undefined, login: Login) {
     if (login.privateFiles) await this.operations(actor).releasePrivateFiles(login.privateFiles)
-    const found = await this.store.privateRead(actor, AGENT, accountId)
+    const found = await this.store.privateRead(actor, LOGIN_AGENT, accountId)
     if (!found || found.state.login?.attemptId !== login.attemptId || !found.state.login.collected) return
     const { login: _login, ...state } = found.state
-    await this.store.write(actor, AGENT, found.row.revision, found.row, state, found.row.id)
+    await this.store.write(actor, LOGIN_AGENT, found.row.revision, found.row, state, found.row.id)
   }
 
-  async attach(actor: CodingActor, receipt: AgentSandboxReceipt, sandbox: AgentSandboxProcess) {
+  async attach(actor: CodingActor, agent: LocalAgent, receipt: AgentSandboxReceipt, sandbox: AgentSandboxProcess) {
     if (!sandbox.privateFiles) throw new Error('coding_private_process_unavailable')
-    await this.accounts.reserve(actor, AGENT, receipt.invocationId)
-    let found = await this.store.forInvocation(actor, AGENT, receipt.invocationId)
+    await this.accounts.reserve(actor, agent, receipt.invocationId)
+    let found = await this.store.forInvocation(actor, agent, receipt.invocationId)
     if (!found?.state.use || !found.state.credentials) throw new Error('coding_account_changed')
+    if (agent === 'claude' && found.row.method !== 'api_key') throw new Error('coding_account_key_required')
     if (!found.state.use.privateFiles) {
       const privateFiles = await sandbox.privateFiles.preparePrivateFiles(receipt)
-      await this.store.write(actor, AGENT, found.row.revision, found.row,
+      await this.store.write(actor, agent, found.row.revision, found.row,
         { ...found.state, use: { ...found.state.use, privateFiles } }, found.row.id)
-      found = await this.store.forInvocation(actor, AGENT, receipt.invocationId)
+      found = await this.store.forInvocation(actor, agent, receipt.invocationId)
     }
     const use = found?.state.use, handle = use?.privateFiles
     if (!found || !use || !handle || handle.processId !== receipt.processId || handle.environmentId !== receipt.environmentId)
@@ -140,18 +142,18 @@ export class CodingAccountSessions {
         const existing = await sandbox.privateFiles.readPrivateFile(handle, path, buffer.length).catch(() => { throw error })
         if (!Buffer.from(existing.buffer).equals(buffer)) throw error
       }
-      await this.store.write(actor, AGENT, found.row.revision, found.row, { ...found.state, use: { ...use, phase: 'attached' } }, found.row.id)
+      await this.store.write(actor, agent, found.row.revision, found.row, { ...found.state, use: { ...use, phase: 'attached' } }, found.row.id)
     }
     return handle
   }
-  async abortUnstarted(actor: CodingActor, invocationId: string, sandbox: AgentSandboxProcess, onlyPending = false) {
-    let found = await this.store.forInvocation(actor, AGENT, invocationId)
+  async abortUnstarted(actor: CodingActor, agent: LocalAgent, invocationId: string, sandbox: AgentSandboxProcess, onlyPending = false) {
+    let found = await this.store.forInvocation(actor, agent, invocationId)
     if (!found?.state.use || found.state.use.invocationId !== invocationId) return !onlyPending
     if (found.state.use.phase !== 'aborting') {
       if (onlyPending || found.state.use.phase !== 'reserved') return false
-      await this.store.write(actor, AGENT, found.row.revision, found.row,
+      await this.store.write(actor, agent, found.row.revision, found.row,
         { ...found.state, use: { ...found.state.use, phase: 'aborting' } }, found.row.id)
-      found = await this.store.forInvocation(actor, AGENT, invocationId)
+      found = await this.store.forInvocation(actor, agent, invocationId)
     }
     if (!found?.state.use || found.state.use.phase !== 'aborting') throw new Error('coding_account_changed')
     const handle = found.state.use.privateFiles
@@ -160,24 +162,24 @@ export class CodingAccountSessions {
       await sandbox.privateFiles.releasePrivateFiles(handle)
     }
     const { use: _use, ...state } = found.state
-    await this.store.write(actor, AGENT, found.row.revision,
+    await this.store.write(actor, agent, found.row.revision,
       found.row.status === 'stopping' ? { ...found.row, status: 'signed_out', identity: null } : found.row,
       found.row.status === 'stopping' ? {} : state, found.row.id)
     return true
   }
-  async stopRequested(actor: CodingActor, invocationId: string) {
-    const found = await this.store.forInvocation(actor, AGENT, invocationId)
+  async stopRequested(actor: CodingActor, agent: LocalAgent, invocationId: string) {
+    const found = await this.store.forInvocation(actor, agent, invocationId)
     return found?.row.status === 'stopping' && found.state.use?.invocationId === invocationId
   }
   /** The original attachment proves quiescence; release prevents its process from claiming it later. */
-  async cancelQuiescent(actor: CodingActor, invocationId: string, sandbox: AgentSandboxProcess) {
-    const found = await this.store.forInvocation(actor, AGENT, invocationId)
+  async cancelQuiescent(actor: CodingActor, agent: LocalAgent, invocationId: string, sandbox: AgentSandboxProcess) {
+    const found = await this.store.forInvocation(actor, agent, invocationId)
     if (!found?.state.use || !['attached', 'collected'].includes(found.state.use.phase)) return false
-    await this.collect(actor, invocationId, sandbox, true)
+    await this.collect(actor, agent, invocationId, sandbox, true)
     return true
   }
-  async collect(actor: CodingActor, invocationId: string, sandbox: AgentSandboxProcess, requireQuiescence = false) {
-    const found = await this.store.forInvocation(actor, AGENT, invocationId), use = found?.state.use
+  async collect(actor: CodingActor, agent: LocalAgent, invocationId: string, sandbox: AgentSandboxProcess, requireQuiescence = false) {
+    const found = await this.store.forInvocation(actor, agent, invocationId), use = found?.state.use
     if (!found || !use) return
     if (use.invocationId !== invocationId || !use.privateFiles || !sandbox.privateFiles) throw new Error('coding_account_process_mismatch')
     if (use.phase !== 'collected') {
@@ -187,14 +189,14 @@ export class CodingAccountSessions {
         ? credentials((await sandbox.privateFiles.readPrivateFile(use.privateFiles, AUTH_FILE, 512 * 1024)).buffer)
         : found.state.credentials
       if (!updated) throw new Error('coding_account_refresh_missing')
-      await this.store.write(actor, AGENT, found.row.revision, found.row,
+      await this.store.write(actor, agent, found.row.revision, found.row,
         { ...found.state, credentials: updated, use: { ...use, phase: 'collected' } }, found.row.id)
     }
     await sandbox.privateFiles.releasePrivateFiles(use.privateFiles)
-    const latest = await this.store.forInvocation(actor, AGENT, invocationId)
+    const latest = await this.store.forInvocation(actor, agent, invocationId)
     if (!latest || latest.state.use?.invocationId !== invocationId || latest.state.use.phase !== 'collected') throw new Error('coding_account_changed')
     const { use: _use, ...state } = latest.state
-    await this.store.write(actor, AGENT, latest.row.revision,
+    await this.store.write(actor, agent, latest.row.revision,
       latest.row.status === 'stopping' ? { ...latest.row, status: 'signed_out', identity: null } : latest.row,
       latest.row.status === 'stopping' ? {} : state, latest.row.id)
   }

@@ -2,15 +2,15 @@
 
 [中文](../zh-CN/getting-started.md) · [English](../en/getting-started.md) · [Index](index.md)
 
-Reviewed on 2026-12-09. Acceptance statements refer to existing records; this documentation review did not rerun business acceptance.
+Updated on 2026-12-14. See [runtime validation scope](accounts-runtime.md#validation-scope) for the checks performed.
 
 LoopFactory ships as one `@xpert-ai/plugin-loopfactory` plugin containing Coding Project, Code Review and Software Delivery modules, plus shared runtimes, accounts and a dashboard. Internal packages are not installed separately. Project Pipeline owns scheduling; Agent Invocation owns execution lifecycle.
 
 ## Workflow
 
-1. An administrator installs the single plugin on a compatible host, checks the schema and configures `runtimes`. Codex / NsJail is the built-in execution implementation.
+1. An administrator installs the single plugin on a compatible host, checks the schema and configures `runtimes`. The local-package example uses Codex on NsJail. [Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) requires an additional runner layer and explicit enablement.
 2. Initialize the app with a main model to publish the coordinating entry Assistant and 14 scenario assistants. Create a project and configure its SOP and role bindings in the native Pipeline page.
-3. Save your Codex account in the account View, then select **Check configuration** in the SOP tab. Local package delivery requires six different published assistants: developer, verifier, correctness reviewer, security reviewer, review verifier and delivery assistant.
+3. Save an account for the selected CLI in the account View, then select **Check configuration** in the SOP tab. Local package delivery requires six different published assistants: developer, verifier, correctness reviewer, security reviewer, review verifier and delivery assistant.
 4. Start work through the scenario entry and monitor it in the dashboard. Catalog tools only read and navigate. The general Assistant separately receives platform file, pipeline-authoring and project-task tools; see [SOP authoring](sop-authoring.md).
 
 ## Check results

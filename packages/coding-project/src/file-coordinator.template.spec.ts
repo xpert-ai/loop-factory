@@ -21,3 +21,11 @@ it('requires the baseline and scoped Project Tasks without a Pro Computer depend
   expect(graph.team.options?.workspaceScope?.mode).toBe('project-required')
   expect(template.dependencies?.plugins).toContain('@xpert-ai/plugin-loopfactory')
 })
+
+it('respects the selected file runtime without changing the requested provider', () => {
+  expect(template.manifest?.version).toBe('7.0.0')
+  const prompt = graph.nodes.find(node => node.type === 'agent')?.entity.prompt
+  expect(prompt).toContain('loopfactory-claude')
+  expect(prompt).toContain('loopfactory-codex')
+  expect(prompt).toContain('Never substitute another runtime')
+})

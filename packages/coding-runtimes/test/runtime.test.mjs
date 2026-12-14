@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { DefaultRuntimeCapabilityRegistry, AgentSandboxProcessCapability } from '@xpert-ai/plugin-sdk'
+import { LoopFactoryClaude } from '../dist/claude.js'
 import { LoopFactoryCodex } from '../dist/codex.js'
 import { configSchema } from '../dist/config.js'
 import { handleFor, taskFile } from '../dist/handoff.js'
 
-function fixture() {
+function fixture(Provider = LoopFactoryCodex) {
   const id = randomUUID(), calls = [], files = new Map()
   const receipt = { version: 1, invocationId: id, processId: id, environmentId: 'sandbox-instance',
     workspacePath: '/workspace', executionDirectory: `/workspace/.agent-invocations/${id}` }
@@ -27,7 +28,7 @@ function fixture() {
     deliveries.push({handle,request,context})
     return {text:request.result.text,export:{mode:'files',status:'completed'},artifacts:[{id:'committed',versionId:'immutable',name:'implement.md'}]}
   } }
-  const provider = new LoopFactoryCodex(async () => configSchema.parse({ enabled: true, model: 'test-model' }), {attach:async()=>({directory:'/private'}),stopRequested:async()=>false,collect:async()=>undefined,abortUnstarted:async()=>false}, delivery)
+  const provider = new Provider(async () => configSchema.parse({ enabled: true, claudeEnabled: true, model: 'test-model' }), {attach:async()=>({directory:'/private'}),stopRequested:async()=>false,collect:async()=>undefined,abortUnstarted:async()=>false}, delivery)
   const request = { operationId: id, target: {}, input: { prompt: 'Implement the bounded task.' } }
   return { provider, context, request, receipt, calls, files, deliveries, state: (next) => { state = next } }
 }
@@ -206,4 +207,28 @@ test('provider pins standard delivery in its receipt and commits exports without
   assert.equal(result.result.data.acceptance,'agent-report-only')
   assert.deepEqual(f.deliveries[0].request.delivery,f.request.input.delivery)
   assert.equal(f.calls.filter(c=>c==='start').length,1)
+})
+
+test('Claude exit zero still requires a matching handoff and collection never replays the CLI',async()=>{
+  const f = fixture(LoopFactoryClaude)
+  f.state({state:'exited',exitCode:0})
+  const missing = await f.provider.start(f.request,f.context)
+  assert.equal(missing.status,'failed')
+  assert.match(missing.error,/report.md.*ENOENT/)
+  assert.equal(f.calls.filter(c=>c==='start').length,1)
+  const success = fixture(LoopFactoryClaude)
+  const delivery = {mode:'files',paths:['implement.md']}
+  const started = await success.provider.start({...success.request,input:{...success.request.input,delivery}},success.context)
+  success.files.set('report.md',Buffer.from('verified'))
+  success.files.set('result.json',Buffer.from(JSON.stringify({schemaVersion:1,invocationId:success.context.invocationId,
+    decision:'completed',summary:'checked',evidence:[]})))
+  success.state({state:'exited',exitCode:0})
+  const final = await success.provider.inspect(started.handle,success.context)
+  assert.equal(final.status,'succeeded')
+  assert.equal(final.result.data.acceptance,'agent-report-only')
+  assert.equal(final.result.export.status,'completed')
+  success.calls.length = 0
+  await success.provider.recoverDelivery(started.handle,{delivery,result:final.result},success.context)
+  assert.deepEqual(success.calls,[])
+  assert.equal(success.deliveries.length,2)
 })

@@ -5,7 +5,7 @@
 - Coding Project：文件交接、本地软件包实现、独立验证与交付。
 - Code Review：本地 Git / GitHub PR 审查、独立审查角色、问题工作台与受控评论。
 - Software Delivery：仓库、CI、人工审批和发布证据。
-- 共享能力：Codex 账号、多账号默认选择、沙箱执行、执行与认证扩展契约、原生流水线看板。
+- 共享能力：Codex 账号、可选的 Claude Code API Key 账号、各自的默认账号选择、沙箱执行、执行与认证扩展契约、原生流水线看板。
 
 平台继续拥有 Project Pipeline 调度与 Agent Invocation 生命周期。角色独立、项目权限和人工审批不会因为合并安装包而合并。
 

@@ -33,6 +33,8 @@ test('production account iframe restores navigation, saves privately, delegates 
     if(window!==window.top)return
     window.fixture={local,external,state:'signed_out',revision:1,accountId:'f1b8a6a3-21a1-40cf-90fd-393c6eb6e25d',selection:undefined,commands:[],actions:[],scopeRevision:1,hold:false,pending:null}
     const f=window.fixture
+    const claude={...local,status:{...local.status},descriptor:{...local.descriptor,id:'local.claude',agent:'claude',
+      label:{en_US:'Claude Code API key',zh_Hans:'Claude Code API Key'}}}
     f.accounts=[{id:f.accountId,label:'Personal',state:'signed_out',revision:1,method:'api_key',inUse:false}]
     f.defaultAccountId=f.accountId;f.defaultRevision=1
     const post=(target,message)=>target.postMessage({channel,protocolVersion:1,instanceId:'fixture',scopeRevision:f.scopeRevision,...message},'*')
@@ -44,10 +46,18 @@ test('production account iframe restores navigation, saves privately, delegates 
       if(m.type==='ready'){f.init({selectionId:f.selection});return}
       const respond=(type,data)=>post(event.source,{type,requestId:m.requestId,data})
       if(m.type==='requestData'){
-        const selected=[f.local,f.external].find(s=>s.descriptor.id===m.query.selectionId)??(!m.query.selectionId?f.local:null)
+        const selected=[f.local,claude,f.external].find(s=>s.descriptor.id===m.query.selectionId)??(!m.query.selectionId?f.local:null)
+        if(selected===claude){
+          const row={id:'640d011f-829f-48e9-9263-d380703e3095',label:'Claude QA',state:'signed_out',method:'api_key',inUse:false,isDefault:true}
+          respond('data',{items:[f.local,claude,f.external],meta:{page:1,pageSize:20,total:3,selected,missingSelection:false,
+            localManagement:{encryptionReady:true,nativeLoginReady:false},accounts:[row],defaultAccountId:row.id,defaultRevision:1,
+            missingAccountSelection:false,account:{...row,revision:1,agent:'claude',identity:null,encryptionReady:true,
+              nativeLoginReady:false,executionReady:false,executionReason:'fixture'}}})
+          return
+        }
         const current=f.accounts.find(a=>a.id===(m.query.parameters?.accountId??f.defaultAccountId))
         f.local.status.state=f.accounts.find(a=>a.id===f.defaultAccountId).state
-        respond('data',{items:[f.local,f.external],meta:{page:1,pageSize:20,total:2,selected,missingSelection:!!m.query.selectionId&&!selected,
+        respond('data',{items:[f.local,claude,f.external],meta:{page:1,pageSize:20,total:3,selected,missingSelection:!!m.query.selectionId&&!selected,
           localManagement:selected===f.local?{encryptionReady:true,nativeLoginReady:false}:null,
           accounts:selected===f.local?f.accounts.map(({revision,...a})=>({...a,isDefault:a.id===f.defaultAccountId})):[],
           defaultAccountId:selected===f.local?f.defaultAccountId:null,defaultRevision:f.defaultRevision,missingAccountSelection:!current&&selected===f.local,
@@ -97,6 +107,18 @@ test('production account iframe restores navigation, saves privately, delegates 
   await frame.getByRole('heading',{name:'Personal',exact:true}).waitFor()
   assert.equal(await frame.getByRole('button',{name:'设为默认',exact:true}).isEnabled(),true)
   assert.equal(await page.evaluate(()=>window.fixture.accounts.length),2)
+  await frame.getByRole('button',{name:/Claude Code API Key/}).click()
+  await frame.getByRole('heading',{name:'Claude QA',exact:true}).waitFor()
+  assert.equal(await frame.getByRole('button',{name:'账号登录',exact:true}).count(),0)
+  await frame.getByText('Claude Code 使用 Anthropic API Key，不支持设备登录。').waitFor()
+  await frame.getByRole('button',{name:'配置 API Key',exact:true}).click()
+  const keyField=frame.getByLabel('API Key',{exact:true})
+  assert.equal(await keyField.getAttribute('type'),'password')
+  if(process.env.LOOPFACTORY_CLAUDE_SCREENSHOT)await page.screenshot({path:process.env.LOOPFACTORY_CLAUDE_SCREENSHOT,animations:'disabled'})
+  await keyField.fill('unsaved-test-value')
+  await frame.getByRole('button',{name:/codex/}).click()
+  await frame.getByRole('heading',{name:'codex',exact:true}).waitFor()
+  assert.equal(await frame.locator('input[type=password]').count(),0)
   await frame.getByRole('button',{name:/new-cli/}).click()
   await frame.getByRole('button',{name:'打开账号管理'}).click()
   await page.waitForFunction(()=>window.fixture.commands.at(-1)?.viewKey==='fixture.accounts__manage')

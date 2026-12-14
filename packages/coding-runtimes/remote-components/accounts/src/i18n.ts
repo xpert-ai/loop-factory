@@ -8,6 +8,7 @@ const en = {
   loading: 'Loading accounts…', refresh: 'Refresh', empty: 'No account sources are available.', source: 'Account source',
   select: 'Select an account source', manage: 'Open account management', saved: 'Account configuration saved.',
   apiKey: 'API key', configure: 'Configure API key', save: 'Save key', signOut: 'Sign out', cancel: 'Cancel',
+  keyOnly: 'Claude Code uses an Anthropic API key. Device login is unavailable.',
   keyHint: 'The saved key is never displayed again. Leave this field empty until you want to replace it.',
   personal: 'Your account', native: 'Account login', keyUnavailable: 'Protected account storage is not configured. Ask your administrator to enable it.',
   executionUnavailable: 'The account is saved. Its execution environment is not ready yet.',
@@ -23,6 +24,7 @@ const en = {
   navigationFailed: 'The management page could not be opened. Your selection is unchanged.'
 }
 const zh: Record<keyof typeof en, string> = {
+  keyOnly: 'Claude Code 使用 Anthropic API Key，不支持设备登录。',
   title: 'Coding Agent 账号', description: '保存多个账号，当前范围内兼容的程序使用你选择的默认账号。',
   accountList: '已保存账号', addAccount: '新增账号', accountName: '账号名称', createAccount: '创建账号',
   defaultAccount: '默认', setDefault: '设为默认', rename: '修改名称', saveName: '保存名称', inUse: '使用中',

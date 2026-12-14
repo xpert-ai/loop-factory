@@ -20,7 +20,7 @@
 - **编排代码审查**：对不可变的本地 Git 快照或 GitHub PR，分别进行正确性、安全审查和问题复核；通过审查工作台查看发现并控制外部提交。
 - **管理项目交付**：使用 Software Delivery 和 Coding Project SOP，连接已配置的仓库、CI、审批与交付目标。这些场景需要额外的集成和执行环境。
 - **统一查看运行情况**：浏览有权访问的项目和 SOP，查看原生运行记录，进入对应项目流水线。目录工具保持只读；总 Assistant 可以编写 SOP 文件，通过平台工具发布、配置和启动获准流水线。
-- **复用 Coding Agent 账号**：在专用 View 中新增具名 Codex 账号、登录并设为默认。同一租户、组织和用户范围内的新调用复用默认账号，运行中的任务保留原账号。
+- **复用 Coding Agent 账号**：在专用 View 中管理具名的 Codex 和 Claude Code 账号，分别设置默认账号。同一租户、组织和用户范围内的新调用复用默认账号，运行中的任务保留原账号。
 
 ## 为什么基于 Xpert
 
@@ -56,7 +56,7 @@ LoopFactory 借鉴 LoopForge 的角色与 SOP 组织方式，应用层建立在 
 | 包 | 职责 | 包名 |
 | --- | --- | --- |
 | [loopfactory](packages/loopfactory) | SOP 目录、统一入口助手、运行看板 | `@xpert-ai/plugin-loopfactory` |
-| [coding-runtimes](packages/coding-runtimes) | Codex Runtime Provider、账号存储与管理 View、扩展契约 | `@loopfactory/runtimes (private)` |
+| [coding-runtimes](packages/coding-runtimes) | Codex 和 Claude Code Runtime Provider、账号存储与管理 View、扩展契约 | `@loopfactory/runtimes (private)` |
 | [coding-project](packages/coding-project) | Coding Project 类型、本地软件包 SOP、文件协调助手及受控交付场景 | `@loopfactory/coding-project (private)` |
 | [code-review](packages/code-review) | 本地/GitHub 审查、独立审查角色、问题与审查工作台 | `@loopfactory/code-review (private)` |
 | [software-delivery](packages/software-delivery) | 仓库交付、审批、CI 与发布证据流程 | `@loopfactory/software-delivery (private)` |
@@ -116,11 +116,11 @@ corepack pnpm test:archive packages/loopfactory
 
 ## 宿主要求与当前边界
 
-- **当前执行路径**：通过 `loopfactory-codex` Runtime Provider 在 NsJail 中运行 Codex。Claude Code 及其他外部执行环境、认证适配器是后续扩展方向，尚未包含实现。
+- **当前执行路径**：Codex 使用 `loopfactory-codex`。[Claude Code](packages/coding-runtimes/images/nsjail-claude/README.md) 使用 `loopfactory-claude` 和独立 API Key，默认关闭。Linux CLI 已通过模拟接口验证，尚未在 NsJail 中验证真实 Claude 交付。
 - **需要配对宿主**：通用执行器、沙箱与恢复能力必须就绪，安装插件或升级 SDK 不会自动升级服务端。参见[宿主能力与改造记录](docs/plans/platform-change-review.md)。
 - **预览 SOP**：本地软件包已跑通成功和返工路径，剩余异常场景见[验收记录](docs/implementation/acceptance.md)。[标准 SOP 包](docs/features/zh-CN/sop-authoring.md) 已包含方案评审与冻结、需求到 PR、缺陷修复到 PR、前端预览到 PR 和外部目标发布与安装。远端 PR 交付和实际安装仍需端到端验证。
 - **执行环境前提**：默认模板使用已授权 Runtime Binding 和公开能力。Coding Project 的正式评审/接受、Software Delivery 的 CI/发布要求继续保留，这些场景的完整 NsJail 路径仍需独立验收；核心不以具体外部执行产品为前置。
-- **模型与 CLI 分别连接**：角色助手需要可用的平台模型，Codex 需要独立有效账号。登录其中一方不会配置另一方；账号复用遵守现有用户与组织范围。
+- **模型与 CLI 分别连接**：角色助手需要可用的平台模型，每个 CLI 都需要独立有效的账号。登录其中一方不会配置另一方；账号复用遵守现有用户与组织范围。
 - **有界产物**：本地软件包候选单文件上限 24 MiB、总量上限 64 MiB，更大产物需要后续支持。Agent 的通过报告不会批准人工节点，也不授予对外发布权限。
 
 ## 参与贡献

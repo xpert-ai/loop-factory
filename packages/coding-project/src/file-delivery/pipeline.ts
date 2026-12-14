@@ -96,8 +96,8 @@ export class FileDeliveryContribution {
   readonly configurations = [fileConfiguration]
   readonly descriptors = fileDescriptors
   readonly forms = [projectPipelineConfigurationFormSchema.parse({ templateRef: TEMPLATE,
-    description: label('Codex implementation, independent verification, Code Review and immutable local package export.',
-      'Codex 实现、独立执行验证、Code Review 与原始包本地导出。不会发布或代表平台正式接受。'),
+    description: label('Coding Agent implementation, independent verification, Code Review and immutable local package export.',
+      'Coding Agent 实现、独立执行验证、Code Review 与原始包本地导出。不会发布或代表平台正式接受。'),
     assistantSlots: [['developer', '开发协调'], ['verifier', '执行验证'], ['correctness', '正确性审查'],
       ['security', '安全审查'], ['review-verifier', '审查复核'], ['delivery', '本地交付']]
       .map(([slot, title]) => ({ slot, label: label(slot, title) })),

@@ -21,7 +21,7 @@ alias or automatic migration is registered.
 ## File-based local package pipeline
 
 `loopfactory.package-local@1.0.0` is an additional native Project Pipeline for the
-open-source platform. Its independent roles coordinate Codex, verify the fixed
+open-source platform. Its independent roles coordinate the selected coding runtime, verify the fixed
 candidate in NsJail, reuse Code Review correctness/security/verification, and
 export the original local package bytes. Configure six distinct role Assistants;
 the package suite profile provisions entry/developer/verifier/delivery, and the

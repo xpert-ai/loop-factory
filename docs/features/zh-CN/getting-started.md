@@ -2,15 +2,15 @@
 
 [中文](../zh-CN/getting-started.md) · [English](../en/getting-started.md) · [Index](index.md)
 
-核对日期：2026-12-09。以下验收结论引用既有记录，本次文档审核未重新运行业务验收。
+更新于 2026-12-14。已验证的能力见[账号与执行器验收范围](accounts-runtime.md#验收范围)。
 
 LoopFactory 对外是一个 `@xpert-ai/plugin-loopfactory` 插件，包含 Coding Project、Code Review、Software Delivery 三个内部 SOP 模块，以及共享 Runtime、账号和看板。内部包不单独安装。Project Pipeline 负责调度，Agent Invocation 负责执行生命周期。
 
 ## 使用流程
 
-1. 管理员安装兼容宿主上的单一插件，完成 schema 检查并配置 `runtimes`。当前内置执行实现是 Codex / NsJail。
+1. 管理员安装兼容宿主上的单一插件，完成 schema 检查并配置 `runtimes`。本地软件包示例使用 Codex 和 NsJail。使用 [Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) 还需要在 Runner 中安装 CLI 并显式启用。
 2. 初始化应用并选择主模型，发布总协调入口与 14 个场景助手。创建项目，在原生 Pipeline 页面配置对应 SOP 和角色绑定。
-3. 在账号 View 保存自己的 Codex 账号，然后在 SOP 页选择“检查配置”。本地包交付需要开发、验证、正确性、安全、复核、交付六个不同的已发布助手。
+3. 在账号 View 保存所选 CLI 对应的个人账号，然后在 SOP 页选择“检查配置”。本地包交付需要开发、验证、正确性、安全、复核、交付六个不同的已发布助手。
 4. 通过场景入口发起任务，通过看板查看进度。目录工具保持只读与导航；总 Assistant 另外配置平台的文件、流水线编写和项目任务工具，参见 [SOP 编写](sop-authoring.md)。
 
 ## 检查结果
