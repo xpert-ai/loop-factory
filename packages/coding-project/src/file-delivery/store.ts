@@ -148,12 +148,17 @@ export class FileDeliveryStore {
   async progress(c: ProjectPipelineContext, id: string) {
     const row = await this.get(c, id)
     const graph = row.instanceId ? await this.caseGraph(c, row.instanceId) : null
+    const budget = graph?.statistics?.nativeModelBudget
+    // A reservation can block new admissions without any denied call in this round.
+    const denied = graph?.attentions?.some(item => item.source === 'model_budget' && item.state === 'open' &&
+      item.reasonCode === 'MODEL_BUDGET_EXCEEDED' && item.generation === graph.round.generation && item.inputDigest === graph.round.inputDigest)
     return { caseId: row.id, projectId: c.projectId, title: row.title, revision: row.revision,
       specification: row.specification, instanceId: row.instanceId, runId: graph?.runId,
       requirementState: graph && this.matchesRound(row, graph) ? 'current' : 'unconfirmed',
       roundSequence: graph?.round.sequence, roundId: graph?.roundId, runState: graph?.runState, roundState: graph?.round.state,
       nodes: graph?.nodes.map(node => ({ id: node.id, state: node.projection.state, executionIds: node.executionIds })),
-      blockers: graph?.attentions, nextAction: 'observe_pipeline' }
+      ...(budget ? { nativeModelBudget: budget } : {}),
+      blockers: graph?.attentions, nextAction: denied ? 'report_model_budget_blocker' : 'observe_pipeline' }
   }
   async revise(c: ProjectPipelineContext, input: { caseId: string; expectedRevision: number; requirement: string }) {
     const row = await this.get(c, input.caseId), access = await this.access(c)

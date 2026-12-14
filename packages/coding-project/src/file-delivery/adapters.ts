@@ -103,8 +103,9 @@ export class FileExport {
 export class FileImplementationSubscription {
   readonly kind = 'subscription'; readonly ref = refs.implementation
   constructor(private readonly implementation: FileImplementation) {}
-  async execute(c: ProjectPipelineOperationContext): Promise<ProjectPipelineOperationReceipt> {
-    try { return await this.implementation.observe(c) }
+  execute(c: ProjectPipelineOperationContext) { return this.inspect(c) }
+  async inspect(c: ProjectPipelineOperationContext, receiptKey?: string): Promise<ProjectPipelineOperationReceipt> {
+    try { return await this.implementation.observe(c, false, receiptKey) }
     catch (error) {
       // Confirmed invalid domain output cannot become an endlessly pending execution.
       // Infrastructure/authorization errors remain uncertain and retain their cause.
@@ -114,8 +115,7 @@ export class FileImplementationSubscription {
       throw error
     }
   }
-  inspect(c: ProjectPipelineOperationContext) { return this.execute(c) }
-  cancel(c: ProjectPipelineOperationContext) { return this.implementation.observe(c, true) }
+  cancel(c: ProjectPipelineOperationContext, receiptKey?: string) { return this.implementation.observe(c, true, receiptKey) }
 }
 @Injectable() @Adapter('operation', refs.snapshot)
 export class FileReviewInput {

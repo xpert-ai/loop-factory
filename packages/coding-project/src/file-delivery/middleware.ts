@@ -80,7 +80,7 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
       }),
       tool(input => call(() => this.store.progress(scope(), input.caseId)), {
         name: 'file_delivery_get', schema: z.object({ caseId: z.string().uuid() }).strict(),
-        description: 'Read progress and blockers for this Project case. requirementState=current means this round uses the saved requirement. An unconfirmed revision does not prove a new round started. This read never starts or resumes work.',
+        description: 'Read progress and blockers for this Project case. requirementState=current means this round uses the saved requirement. An unconfirmed revision does not prove a new round started. nativeModelBudget covers platform model calls only. Report a current model budget blocker to the user without retrying, revising the requirement or raising limits. This read never starts or resumes work.',
         metadata: { toolName: label('Read delivery progress', '读取交付进度') }
       }),
       tool(input => call(async () => {

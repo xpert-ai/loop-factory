@@ -22,7 +22,11 @@ Use `file_delivery_get` to compare the saved requirement version (`revision`) wi
 
 After `file_revision_unconfirmed`, inspect the original Case first. If access is denied, report the restriction. While the saved revision is unconfirmed, `file_revision_pending` prevents skipping ahead. For an authorized retry, reuse the original `expectedRevision` and the complete revised requirement. If the current round already uses that revision, the retry returns that round without requesting another one.
 
-Implementation waiting observes the original invocation. If a child notification wakes the coordinator after a valid dispatch receipt has been sealed, it ends its coordination role without redispatching. Technical retries retain failed attempts and are distinct from business rework.
+In `file_delivery_get`, `nativeModelBudget` covers platform-native model calls and tokens across the instance. External Coding CLI usage is excluded. A true `admissionBlocked` means new calls cannot currently be admitted. Reservations alone can cause this. Only an open `MODEL_BUDGET_EXCEEDED` blocker for the current round prompts `report_model_budget_blocker`. Report it to the user. Reading progress never changes the limit or retries the work.
+
+The implementation stage follows the original invocation. Cancellation checks the operation, dispatch receipt and caller scope. The subscription can still confirm that the original execution stopped after a requirement change. Conflicting identities or completion evidence leave the outcome `unknown`. Do not dispatch a replacement. A success status without a result cannot seal a new candidate.
+
+If a child notification wakes the coordinator after a valid dispatch receipt has been sealed, it ends its coordination role without redispatching. Technical retries retain failed attempts and are distinct from business rework.
 
 Before export, LoopFactory matches the case, requirement revision, pipeline instance, run and round. It checks the candidate, verification and final review against the evidence accepted by the current completed nodes. If an input changes during export, the old evidence cannot produce a successful receipt. Check the results selected for the current round.
 

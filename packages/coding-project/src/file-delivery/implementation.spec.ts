@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, type AgentInvocation } from '@xpert-ai/plugin-sdk'
-import { fileFixture } from './delivery.fixture'
+import { fileFixture, postgresFixture } from './delivery.fixture'
+import { FileImplementation } from './implementation'
 import { operationRoot } from './store'
 import { refs, candidateSchema } from './contracts'
 import { FileImplementationSubscription } from './adapters'
 import { codingIntegrations } from './runtime-handoff'
 
-describe('CLI candidate provenance', () => {
+const database = process.env.XPERT_PIPELINE_TEST_DATABASE_URL
+describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate provenance (%s)', engine => {
   let f: Awaited<ReturnType<typeof fileFixture>>
-  beforeEach(async () => { f = await fileFixture() })
-  afterEach(async () => { await f.db.destroy() })
+  let pg: Awaited<ReturnType<typeof postgresFixture>> | undefined
+  beforeAll(async () => { if (engine === 'postgres' && database) pg = await postgresFixture(database) })
+  afterAll(async () => { await pg?.close() })
+  beforeEach(async () => { f = await fileFixture(pg?.db) })
+  afterEach(async () => { if (!pg) await f.db.destroy() })
   async function setup(extension = false) {
     const dispatch = f.context(); await f.store.begin(dispatch, 'dispatch')
     const invocationId = randomUUID(), directory = extension ? `external-evidence/${invocationId}` : `.agent-invocations/${invocationId}`
@@ -32,7 +37,9 @@ describe('CLI candidate provenance', () => {
     const candidate = await f.files.putJson(c, `${directory}/candidate.json`, manifest)
     const report = await f.files.put(c, `${directory}/report.md`, Buffer.from('Implemented and tested'))
     const invocation: AgentInvocation = { id: invocationId, status: 'succeeded', revision: 1,
-      scope: { ...f.actor, parentExecutionId: dispatch.executor.executionId, callerAgentKey: 'developer' },
+      scope: { ...f.actor, projectId: scope.projectId, workspaceId: scope.workspaceId, conversationId: scope.conversationId,
+        callerXpertId: scope.xpertId, parentExecutionId: scope.executionId, callerAgentKey: scope.agentKey },
+      handle: { sessionId: invocationId, runId: invocationId },
       request: { target: { bindingId: 'codex', provider: 'loopfactory-codex', revision: '1', reference: 'codex', configuration: {} }, callId: 'fixture', input: { prompt: 'Implement' } },
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       controlEvidence: { version: 1, source: 'provider', subject: { kind: 'invocation', id: invocationId }, scope: 'operation', state: 'settled',
@@ -52,10 +59,172 @@ describe('CLI candidate provenance', () => {
             artifacts: [{ ...report, path: 'report.md' }, { ...candidate, path: 'candidate.json' }] }
         } })
     }
-    f.capabilities.register(AgentRuntimeFactoryCapability, { createScopedApi: () => ({ inspect: async () => invocation,
-      start: async () => { throw Error('must_not_start') }, cancel: async () => { throw Error('unused') }, respond: async () => { throw Error('unused') } }) })
-    return { c, dispatch, scope, invocation, manifest, source, pack, bundle, candidate, directory, adapter: new FileImplementationSubscription(f.implementation) }
+    const inspect = jest.fn(async () => invocation), cancel = jest.fn(async () => invocation)
+    const start = jest.fn(async () => { throw Error('must_not_start') })
+    f.capabilities.register(AgentRuntimeFactoryCapability, { createScopedApi: () => ({
+      inspect, start, cancel, respond: async () => { throw Error('unused') } }) })
+    return { c, dispatch, scope, invocation, inspect, cancel, start, manifest, source, pack, bundle, candidate, directory, adapter: new FileImplementationSubscription(f.implementation) }
   }
+  it('never follows a replacement dispatch on cancellation, even within the same round', async () => {
+    const original = await setup(), other = await setup()
+    await f.store.begin(original.c, 'implementation')
+    const changed = { ...original.c, inputs: other.c.inputs }
+    await expect(original.adapter.cancel(changed)).rejects.toMatchObject({ code: 'file_operation_identity_conflict' })
+    expect(other.cancel).not.toHaveBeenCalled()
+  })
+
+  it('refuses a stored runtime scope from another conversation before issuing control', async () => {
+    const s = await setup()
+    await f.store.begin(s.c, 'implementation')
+    await f.store.operations.update(s.dispatch.work.operationId, { runtimeScope: { ...s.scope, conversationId: randomUUID() } })
+    await expect(s.adapter.cancel(s.c)).rejects.toMatchObject({ code: 'file_runtime_scope_mismatch' })
+    expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  it.each(['subject', 'outcome', 'session', 'run', 'generation', 'status'])(
+    'keeps a contradictory %s receipt uncertain and recovers on the original invocation', async change => {
+      const s = await setup(), original = structuredClone(s.invocation)
+      const proof = s.invocation.controlEvidence
+      if (proof?.source !== 'provider') throw Error('Missing provider proof')
+      if (change === 'subject') proof.subject.id = randomUUID()
+      if (change === 'outcome') proof.outcome = 'cancelled'
+      if (change === 'session') proof.sessionId = randomUUID()
+      if (change === 'run') proof.runId = randomUUID()
+      if (change === 'status') s.invocation.status = 'unknown'
+      if (change === 'generation') {
+        s.invocation.completionEvidence = 2
+        s.invocation.executionTarget = { kind: 'provider', version: 1, generation: randomUUID() }
+        proof.target = { ...s.invocation.executionTarget, generation: randomUUID() }
+      }
+      const before = new Map(f.memory)
+      const result = await s.adapter.execute(s.c)
+      expect(result).toMatchObject({ status: 'unknown', receiptKey: s.c.work.operationId })
+      expect(result.control).toBeUndefined()
+      expect(f.memory).toEqual(before)
+      expect(await f.store.collect(s.c)).toBeNull()
+      s.inspect.mockResolvedValueOnce(original)
+      const recovered = new FileImplementationSubscription(new FileImplementation(f.store))
+      expect(await recovered.inspect(s.c)).toMatchObject({ status: 'succeeded' })
+      expect(s.inspect.mock.calls).toEqual([[original.id], [original.id]])
+      expect(s.start).not.toHaveBeenCalled()
+    })
+
+  it('rejects a different invocation or scope even after a candidate has been sealed', async () => {
+    const s = await setup()
+    const saved = await s.adapter.execute(s.c)
+    s.inspect.mockResolvedValueOnce({ ...s.invocation, id: randomUUID() })
+    expect(await s.adapter.inspect(s.c)).toMatchObject({ status: 'unknown', code: 'file_invocation_mismatch' })
+    s.inspect.mockResolvedValueOnce({ ...s.invocation, scope: { ...s.invocation.scope, projectId: randomUUID() } })
+    expect(await s.adapter.inspect(s.c)).toMatchObject({ status: 'unknown', code: 'file_invocation_mismatch' })
+    expect(await s.adapter.inspect(s.c)).toEqual(saved)
+  })
+
+  it('rechecks the pinned target on a duplicate callback', async () => {
+    const s = await setup()
+    expect(await s.adapter.execute(s.c)).toMatchObject({ status: 'succeeded' })
+    s.invocation.request.target.revision = 'other'
+    expect(await s.adapter.inspect(s.c)).toMatchObject({ status: 'failed', code: 'file_runtime_binding_changed' })
+  })
+
+  it('waits for confirmed cancellation and never accepts another invocation’s stop receipt', async () => {
+    const s = await setup()
+    s.invocation.status = 'cancelling'
+    delete s.invocation.controlEvidence
+    expect(await s.adapter.execute(s.c)).toMatchObject({ status: 'pending' })
+    s.invocation.status = 'cancelled'
+    s.invocation.controlEvidence = { version: 1, source: 'host_admission', state: 'settled', scope: 'operation',
+      outcome: 'cancelled', reason: 'not_started', subject: { kind: 'invocation', id: randomUUID() }, observedAt: new Date().toISOString() }
+    delete s.invocation.handle
+    expect(await s.adapter.cancel(s.c)).toMatchObject({ status: 'unknown' })
+    s.invocation.controlEvidence.subject.id = s.invocation.id
+    expect(await s.adapter.inspect(s.c)).toMatchObject({ status: 'cancelled', control: s.invocation.controlEvidence })
+    expect(s.cancel).toHaveBeenCalledTimes(1)
+    expect(s.start).not.toHaveBeenCalled()
+    expect(await f.store.collect(s.c)).toBeNull()
+  })
+
+  it('converges simultaneous observations and a restarted subscriber on the same sealed candidate', async () => {
+    const s = await setup()
+    const receipts = await Promise.all([s.adapter.execute(s.c), s.adapter.inspect(s.c)])
+    expect(receipts[0].status).toBe('succeeded')
+    expect(receipts[1]).toEqual(receipts[0])
+    const restart = new FileImplementationSubscription(new FileImplementation(f.store))
+    const before = new Map(f.memory)
+    expect(await restart.inspect(s.c)).toEqual(receipts[0])
+    expect(f.memory).toEqual(before)
+    expect(s.start).not.toHaveBeenCalled()
+    expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  it('observes an outstanding cancellation after the requirement changed, including after restart', async () => {
+    const s = await setup()
+    s.invocation.status = 'running'
+    delete s.invocation.controlEvidence
+    const id = s.c.work.operationId
+    expect(await s.adapter.execute(s.c)).toMatchObject({ status: 'pending' })
+    s.invocation.status = 'cancelling'
+    expect(await s.adapter.cancel(s.c, id)).toMatchObject({ status: 'pending' })
+    await f.store.cases.update(f.row.id, { revision: 2 })
+    const resumed = new FileImplementationSubscription(new FileImplementation(f.store))
+    expect(await resumed.inspect(s.c, id)).toMatchObject({ status: 'pending' })
+    s.invocation.status = 'cancelled'
+    s.invocation.controlEvidence = { version: 1, source: 'provider', state: 'settled', scope: 'operation',
+      outcome: 'cancelled', sessionId: s.invocation.id, runId: s.invocation.id, receiptKey: s.invocation.id,
+      subject: { kind: 'invocation', id: s.invocation.id }, observedAt: new Date().toISOString() }
+    expect(await resumed.inspect(s.c, id)).toMatchObject({ status: 'cancelled', control: s.invocation.controlEvidence })
+    expect(s.cancel).toHaveBeenCalledTimes(1)
+    expect(s.inspect).toHaveBeenCalledTimes(3)
+    expect(s.start).not.toHaveBeenCalled()
+    expect((await f.store.operation(s.c, id)).outputs).toBeNull()
+  })
+
+  it('checks the operation receipt key before contacting the runtime', async () => {
+    const s = await setup()
+    await f.store.begin(s.c, 'implementation')
+    await expect(s.adapter.cancel(s.c, randomUUID())).rejects.toMatchObject({ code: 'file_operation_identity_conflict' })
+    expect(await s.adapter.inspect(s.c, randomUUID())).toMatchObject({ status: 'failed', code: 'file_operation_identity_conflict' })
+    expect(s.inspect).not.toHaveBeenCalled()
+    expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  it('does not write candidate files after a late success in a superseded round', async () => {
+    const s = await setup(), before = new Map(f.memory)
+    await f.store.begin(s.c, 'implementation')
+    f.supersede()
+    expect(await s.adapter.inspect(s.c, s.c.work.operationId)).toMatchObject({ status: 'failed', code: 'file_operation_not_active' })
+    expect(f.memory).toEqual(before)
+  })
+
+  it('accepts a settled v2 provider proof only with its original target generation', async () => {
+    const s = await setup()
+    const proof = s.invocation.controlEvidence
+    if (proof?.source !== 'provider') throw Error('Missing provider proof')
+    s.invocation.completionEvidence = 2
+    s.invocation.executionTarget = { version: 1, kind: 'provider', generation: randomUUID() }
+    expect(await s.adapter.execute(s.c)).toMatchObject({ status: 'unknown', code: 'file_control_mismatch' })
+    proof.target = structuredClone(s.invocation.executionTarget)
+    expect(await s.adapter.inspect(s.c)).toMatchObject({ status: 'succeeded', control: proof })
+  })
+
+  it('keeps a settled success without a result open until the same invocation supplies it', async () => {
+    const s = await setup()
+    s.inspect.mockResolvedValueOnce({ ...s.invocation, result: undefined })
+    expect(await s.adapter.execute(s.c)).toMatchObject({ status: 'unknown', code: 'file_implementation_result_missing' })
+    expect(await f.store.collect(s.c)).toBeNull()
+    expect(await s.adapter.inspect(s.c, s.c.work.operationId)).toMatchObject({ status: 'succeeded' })
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('does not cancel or inspect after membership is revoked', async () => {
+    const s = await setup()
+    await f.store.begin(s.c, 'implementation')
+    f.revoke()
+    await expect(s.adapter.cancel(s.c, s.c.work.operationId)).rejects.toThrow('project_denied')
+    await expect(s.adapter.inspect(s.c, s.c.work.operationId)).rejects.toThrow('project_denied')
+    expect(s.cancel).not.toHaveBeenCalled()
+    expect(s.inspect).not.toHaveBeenCalled()
+  })
+
   it('seals only the manifest named and hashed by the successful CLI receipt', async () => {
     const s = await setup(), result = await s.adapter.execute(s.c)
     expect(result.status).toBe('succeeded')
@@ -123,9 +292,12 @@ describe('CLI candidate provenance', () => {
     f.capabilities.register(codingIntegrations, { sources: async () => [], pin, readHandoff: () => { throw Error('unused') } })
     f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => ({ executions: [{ id: executionId, taskId, invocationId }] }) })
     f.capabilities.register(AgentRuntimeFactoryCapability.id, { createScopedApi: () => ({ inspect: async () => ({ id: invocationId,
-      scope: { ...f.actor, projectId: f.projectId, conversationId: c.executor.conversationId, callerXpertId: c.executor.xpertId }, request: { target } }) }) })
+      scope: { ...f.actor, projectId: f.projectId, workspaceId: caller.workspaceId, callerAgentKey: caller.agentKey,
+        conversationId: c.executor.conversationId, callerXpertId: c.executor.xpertId }, request: { target } }) }) })
     const input = { operationId: row.id, taskId, executionId }, saved = await f.implementation.register(c, caller, input)
     expect(await f.implementation.register(c, caller, input)).toEqual(saved)
+    await expect(f.implementation.register(c, { ...caller, workspaceId: randomUUID() }, input))
+      .rejects.toMatchObject({ code: 'file_runtime_scope_mismatch' })
     expect(pin).toHaveBeenCalledTimes(1)
     const stored = await f.store.operation(c, row.id)
     expect(stored.runtimeBinding).toMatchObject({ version: 1, target: { provider: 'another-runtime' }, contribution: pin.mock.results[0].value })

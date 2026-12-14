@@ -45,6 +45,38 @@ describe.each(engines)('entry start discovery and recovery receipts (%s)', engin
       call: async (args = input) => JSON.parse(await startTool.invoke(args)) }
   }
 
+  it('reports a current native model denial without retrying, revising or changing the budget', async () => {
+    const api = f.capabilities.require(ProjectPipelinesRuntimeCapability), s = setup()
+    const graph = await api.graph(f.scope, f.row.instanceId)
+    const nativeModelBudget = { scope: 'instance_native_llm' as const,
+      policy: { maxCalls: 10, maxTokens: 1000, reservationTokens: 100 },
+      calls: 3, heldCalls: 1, actualTokens: 600, chargedAndReservedTokens: 720, admissionBlocked: true }
+    const denial = { id: randomUUID(), source: 'model_budget' as const, state: 'open' as const, kind: 'blocked' as const,
+      revision: 1, nodeInstanceId: graph.nodes[0].id, generation: graph.round.generation, inputDigest: graph.round.inputDigest,
+      reasonCode: 'MODEL_BUDGET_EXCEEDED', outcomes: [], inputEvidence: [] }
+    graph.statistics = { ...graph.statistics, nativeModelBudget }
+    graph.attentions = [denial]
+    graph.runState = 'waiting'
+    jest.spyOn(api, 'graph').mockResolvedValue(graph)
+    const query = async () => JSON.parse(await s.getTool.invoke({ caseId: f.row.id }))
+    expect(await query()).toMatchObject({ nativeModelBudget, blockers: [denial], nextAction: 'report_model_budget_blocker',
+      requirementState: 'current', revision: 1, runState: 'waiting' })
+    graph.attentions = [{ ...denial, state: 'resolved' }, { ...denial, generation: 2 }, { ...denial, inputDigest: '0'.repeat(64) }]
+    expect(await query()).toMatchObject({ nativeModelBudget, nextAction: 'observe_pipeline' })
+    graph.statistics.nativeModelBudget = { ...nativeModelBudget, admissionBlocked: false }
+    graph.attentions = []
+    expect(await query()).toMatchObject({ nativeModelBudget: { admissionBlocked: false }, nextAction: 'observe_pipeline' })
+    expect(s.start).not.toHaveBeenCalled()
+    expect(f.nextRound).not.toHaveBeenCalled()
+    expect(await f.store.operations.countBy({ caseId: f.row.id })).toBe(0)
+  })
+
+  it('does not invent a budget on a host without native budget statistics', async () => {
+    const result = await f.store.progress(f.scope, f.row.id)
+    expect(result).not.toHaveProperty('nativeModelBudget')
+    expect(result.nextAction).toBe('observe_pipeline')
+  })
+
   it('rejects a fabricated binding before writes, then starts exactly one case with the original key', async () => {
     const s = setup(), initialCases = await f.store.cases.count(), initialFiles = new Map(f.memory)
     const bad = { ...input, bindingId: '00000000-0000-0000-0000-000000000001' }

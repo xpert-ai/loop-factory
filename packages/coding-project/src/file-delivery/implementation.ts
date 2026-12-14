@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common'
 import { IsNull, Raw } from 'typeorm'
 import {
-  AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability,
+  AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, isAgentInvocationTerminal,
   type ProjectPipelineContext, type ProjectPipelineOperationContext, type RuntimeIdentityScope
 } from '@xpert-ai/plugin-sdk'
 import { projectPipelineJsonSchema, type ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
 import { FileDeliveryStore, operationRoot, where } from './store'
-import { refs, runtimeScopeSchema, dispatchSchema, candidateManifestSchema, candidateSchema, bundleSourcesSchema,
+import { refs, contextSchema, runtimeScopeSchema, dispatchSchema, candidateManifestSchema, candidateSchema, bundleSourcesSchema,
   FileDeliveryError, type Candidate, type FileRef } from './contracts'
 import { digest, canonical } from '../constants'
 import { bytesHash, MAX_TOTAL } from './files'
-import { codingIntegrations, runtimeBindingSchema, evidenceSchema } from './runtime-handoff'
+import { codingIntegrations, runtimeBindingSchema, evidenceSchema, matchesInvocation, matchesControl } from './runtime-handoff'
 
 @Injectable()
 export class FileImplementation {
@@ -41,21 +41,19 @@ export class FileImplementation {
     const row = await this.store.operation(c, input.operationId), executor = row.context.executor
     if (row.phase !== 'dispatch' || !executor || executor.conversationId !== caller.conversationId || executor.xpertId !== caller.xpertId ||
       (executor.userId ?? row.context.actor.userId) !== c.actor.userId) throw new FileDeliveryError('file_producer_mismatch')
+    const scope = runtimeScopeSchema.parse(caller)
+    this.checkScope(c, row.context, scope)
     if (row.outputs) {
       const saved = dispatchSchema.parse(await this.store.read(c, this.store.references(row.id, row.outputs).dispatch))
       if (saved.taskId !== input.taskId || saved.executionId !== input.executionId) throw new FileDeliveryError('file_dispatch_already_registered')
       return { registered: true, ...saved }
     }
     await this.store.active(c, row)
-    const scope = runtimeScopeSchema.parse(caller)
     const graph = await this.store.capabilities.require(ProjectTasksRuntimeCapability).graph(c)
     const attempt = graph.executions.find(item => item.id === input.executionId && item.taskId === input.taskId)
     if (!attempt?.invocationId) throw new FileDeliveryError('file_task_execution_required')
     const invocation = await this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope).inspect(attempt.invocationId)
-    if (invocation.scope.projectId !== c.projectId || invocation.scope.conversationId !== executor.conversationId ||
-      invocation.scope.callerXpertId !== executor.xpertId || invocation.scope.tenantId !== c.actor.tenantId ||
-      invocation.scope.organizationId !== c.actor.organizationId || invocation.scope.userId !== c.actor.userId)
-      throw new FileDeliveryError('file_runtime_scope_mismatch')
+    if (!matchesInvocation(scope, attempt.invocationId, invocation)) throw new FileDeliveryError('file_runtime_scope_mismatch')
     const { bindingId, provider, reference, revision } = invocation.request.target
     const runtimeBinding = runtimeBindingSchema.parse({ version: 1, target: { bindingId, provider, reference, revision },
       contribution: this.store.capabilities.require(codingIntegrations).pin({ ...c.actor, organizationId: c.actor.organizationId ?? null }, invocation.request.target) })
@@ -76,34 +74,47 @@ export class FileImplementation {
     return { registered: true, ...saved }
   }
 
-  private async delegated(c: ProjectPipelineOperationContext) {
+  private checkScope(c: ProjectPipelineContext, producer: ReturnType<typeof contextSchema.parse>, scope: ReturnType<typeof runtimeScopeSchema.parse>) {
+    const executor = producer.executor
+    if (!executor || scope.projectId !== c.projectId || scope.tenantId !== c.actor.tenantId ||
+      scope.organizationId !== c.actor.organizationId || scope.userId !== (executor.userId ?? producer.actor.userId) ||
+      scope.workspaceId !== executor.workspaceId || scope.conversationId !== executor.conversationId || scope.xpertId !== executor.xpertId)
+      throw new FileDeliveryError('file_runtime_scope_mismatch')
+  }
+
+  async observe(c: ProjectPipelineOperationContext, cancel = false, receiptKey?: string): Promise<ProjectPipelineOperationReceipt> {
+    const id = c.work.operationId
+    if (receiptKey !== undefined && receiptKey !== id) throw new FileDeliveryError('file_operation_identity_conflict')
+    // A pending cancellation remains observable after the subject changes.
+    const row = cancel || receiptKey !== undefined
+      ? await this.store.operation(c, id) : await this.store.begin(c, 'implementation')
+    if (row.phase !== 'implementation' || row.caseId !== c.subjects[0]?.objectKey ||
+      canonical(row.context) !== canonical(contextSchema.parse(c))) throw new FileDeliveryError('file_operation_identity_conflict')
     const dispatch = dispatchSchema.parse(await this.store.input(c, 'dispatch'))
     const producer = await this.store.operation(c, dispatch.operationId)
     const scope = runtimeScopeSchema.parse(producer.runtimeScope)
-    return { dispatch, producer, api: this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope) }
-  }
-
-  async observe(c: ProjectPipelineOperationContext, cancel = false): Promise<ProjectPipelineOperationReceipt> {
-    const row = cancel ? await this.store.operation(c, c.work.operationId) : await this.store.begin(c, 'implementation')
-    if (row.phase !== 'implementation' || canonical(row.context.work) !== canonical(c.work))
-      throw new FileDeliveryError('file_operation_identity_conflict')
-    const { dispatch, producer, api } = await this.delegated(c)
+    this.checkScope(c, producer.context, scope)
+    const pinned = runtimeBindingSchema.parse(producer.runtimeBinding)
+    const api = this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope)
     const invocation = await (cancel ? api.cancel(dispatch.invocationId) : api.inspect(dispatch.invocationId))
-    // This subscription observes a Project Task's existing Invocation. It does not
-    // own a native runtime_binding intent or another TaskExecution for that Invocation.
-    // Preserve control evidence here; dispatch/candidate files retain its exact identity.
-    const receipt = { receiptKey: c.work.operationId, control: invocation.controlEvidence }
-    if (invocation.controlEvidence?.state !== 'settled')
+    if (!matchesInvocation(scope, dispatch.invocationId, invocation))
+      return { status: 'unknown', receiptKey: id, code: 'file_invocation_mismatch' }
+    if (!matchesControl(invocation))
+      return { status: 'unknown', receiptKey: id, code: 'file_control_mismatch' }
+    // The Project Task owns the Invocation. This subscription never claims another native execution.
+    const receipt = { receiptKey: id, control: invocation.controlEvidence }
+    if (invocation.controlEvidence?.state !== 'settled' || !isAgentInvocationTerminal(invocation.status))
       return { ...receipt, status: invocation.status === 'unknown' ? 'unknown' : 'pending' }
+    const { bindingId, provider, reference, revision } = invocation.request.target
+    if (canonical(pinned.target) !== canonical({ bindingId, provider, reference, revision }))
+      throw new FileDeliveryError('file_runtime_binding_changed')
     if (invocation.status === 'cancelled') return { ...receipt, status: 'cancelled' }
     if (invocation.status !== 'succeeded') return { ...receipt, status: 'failed', code: 'file_implementation_failed' }
     if (cancel) return { ...receipt, status: 'cancelled' }
     const existing = await this.store.collect(c)
     if (existing) return { ...receipt, status: 'succeeded', outputs: existing }
-    const pinned = runtimeBindingSchema.parse(producer.runtimeBinding)
-    const { bindingId, provider, reference, revision } = invocation.request.target
-    if (canonical(pinned.target) !== canonical({ bindingId, provider, reference, revision }))
-      throw new FileDeliveryError('file_runtime_binding_changed')
+    if (!invocation.result) return { status: 'unknown', receiptKey: id, code: 'file_implementation_result_missing' }
+    await this.store.active(c, row)
     const handoff = evidenceSchema.parse(this.store.capabilities.require(codingIntegrations)
       .readHandoff({ ...c.actor, organizationId: c.actor.organizationId ?? null }, pinned.contribution, invocation))
     const { directory } = handoff

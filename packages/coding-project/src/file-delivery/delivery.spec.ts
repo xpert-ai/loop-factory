@@ -333,13 +333,16 @@ describe('file delivery isolation and evidence', () => {
     const invocationId = randomUUID(), taskId = randomUUID(), executionId = randomUUID()
     const caller = { ...f.actor, projectId: f.projectId, xpertId: dispatch.executor.xpertId, workspaceId: dispatch.executor.workspaceId,
       executionId: dispatch.executor.executionId, conversationId: dispatch.executor.conversationId, agentKey: 'developer' }
-    await f.store.operations.update(dispatch.work.operationId, { runtimeScope: caller })
+    const target = { bindingId: 'codex', provider: 'loopfactory-codex', revision: '1', reference: 'codex' }
+    await f.store.operations.update(dispatch.work.operationId, { runtimeScope: caller, runtimeBinding: { version: 1, target,
+      contribution: { id: 'fixture', contractVersion: 1, source: { kind: 'builtin', scopeKey: 'system:global' } } } })
     const output = await f.store.seal(dispatch, { dispatch: { schemaRef: refs.dispatchSchema, value: { schemaVersion: 1,
       operationId: dispatch.work.operationId, invocationId, taskId, executionId, summary: 'delegated' } } })
     const c = f.context({ dispatch: { kind: 'evidence', value: output.dispatch } })
     const current: AgentInvocation = { id: invocationId, status: 'running', revision: 1,
-      scope: { ...f.actor, projectId: f.projectId, conversationId: dispatch.executor.conversationId, parentExecutionId: executionId, callerAgentKey: 'developer' },
-      request: { target: { bindingId: 'codex', provider: 'loopfactory-codex', revision: '1', reference: 'codex', configuration: {} }, callId: 'fixture', input: { prompt: 'Implement' } },
+      scope: { ...f.actor, projectId: f.projectId, conversationId: caller.conversationId, parentExecutionId: caller.executionId,
+        callerAgentKey: caller.agentKey, workspaceId: caller.workspaceId, callerXpertId: caller.xpertId },
+      request: { target: { ...target, configuration: {} }, callId: 'fixture', input: { prompt: 'Implement' } },
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
     const inspect = jest.fn(async () => current), cancel = jest.fn(async () => current), start = jest.fn(async () => { throw Error('must_not_replay') })
     f.capabilities.register(AgentRuntimeFactoryCapability, { createScopedApi: scope => {
