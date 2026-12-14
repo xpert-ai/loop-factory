@@ -20,6 +20,10 @@ The entry can select a unique binding in the current project. Multiple bindings 
 
 Implementation waiting observes the original invocation. If a child notification wakes the coordinator after a valid dispatch receipt has been sealed, it ends its coordination role without redispatching. Technical retries retain failed attempts and are distinct from business rework.
 
+Before export, LoopFactory matches the case, requirement revision, pipeline instance, run and round. It checks the candidate, verification and final review against the evidence accepted by the current completed nodes. If an input changes during export, the old evidence cannot produce a successful receipt. Check the results selected for the current round.
+
+Retries and output collection recheck the sealed manifest and the files it references. `sealed_file_missing` indicates a missing file and `sealed_file_changed` indicates changed content. Check the originals and restore the exact bytes before retrying. Duplicate callbacks never rebuild the package or recreate missing files. Earlier receipts that list only packages still allow downloads and retain their original digests.
+
 Reads recheck project access, ownership, hash and size. Candidate limits are 24 MiB per file and 64 MiB total; verification evidence allows up to 32 files of 256 KiB each. Larger artifacts need further design. Delivery remains `agent-report-only`: it does not formally accept a task, push remotely, merge or publish to production.
 
 ## Validation scope

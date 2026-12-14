@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common'
 import { z } from 'zod/v3'
 import { zodToJsonSchema } from 'zod-to-json-schema'
 import type { ProjectPipelineAssistantContext, ProjectPipelineContext, ProjectPipelineOperationContext } from '@xpert-ai/plugin-sdk'
-import { projectPipelineJsonSchema, type ProjectPipelinePolicyReceipt } from '@xpert-ai/contracts'
+import { projectPipelineJsonSchema, type ProjectPipelineGraph, type ProjectPipelinePolicyReceipt } from '@xpert-ai/contracts'
 import { FileDeliveryStore, operationRoot } from './store'
 import { refs, candidateManifestSchema, candidateSchema, verificationSchema, deliverySchema,
-  bundleSourcesSchema, FileDeliveryError, type Candidate } from './contracts'
+  bundleSourcesSchema, FileDeliveryError } from './contracts'
 import { digest } from '../constants'
 
 const reviewSchema = z.object({ reviewId: z.string().uuid(), headSha: z.string(), pass: z.literal('verify'),
@@ -50,29 +50,26 @@ export class FileDeliveryStages {
     const row = await this.owned(c, caller, id)
     const current = await this.store.current(c, row.context.subjects[0])
     const contract = await this.store.files.read(c, `${operationRoot(row.caseId, row.id)}/contract.json`, 128 * 1024)
-    const candidate = row.context.inputs.candidate ? await this.store.input({ ...row.context, actor: c.actor }, 'candidate') : null
-    if (candidate) await this.verifyCandidate(c, candidateSchema.parse(candidate))
+    const operation = { ...row.context, actor: c.actor }
+    const candidate = row.context.inputs.candidate ? await this.candidate(operation) : null
     return { operationId: row.id, phase: row.phase, specification: current.specification,
       requirement: (await this.store.files.verified(c, current.specification)).toString('utf8'),
       contract: projectPipelineJsonSchema.parse(JSON.parse(contract.buffer.toString('utf8'))), candidate,
-      verification: row.context.inputs.verification ? await this.store.input({ ...row.context, actor: c.actor }, 'verification') : null,
-      review: row.context.inputs.review ? await this.store.input({ ...row.context, actor: c.actor }, 'review') : null,
+      verification: row.context.inputs.verification ? await this.store.input(operation, 'verification') : null,
+      review: row.context.inputs.review ? await this.store.input(operation, 'review') : null,
       submitted: Boolean(row.outputs) }
   }
-  async verifyCandidate(c: ProjectPipelineContext, candidate: Candidate) {
-    if (candidate.candidateDigest !== digest({ files: candidate.files, bundle: candidate.bundle }))
-      throw new FileDeliveryError('file_candidate_digest_mismatch')
-    await this.store.files.verified(c, candidate.report)
-    for (const file of candidate.files) await this.store.files.verified(c, file)
-    if (candidate.bundle) await this.store.files.verified(c, candidate.bundle)
+  async candidate(c: ProjectPipelineOperationContext) {
+    const candidate = candidateSchema.parse(await this.store.input(c, 'candidate'))
+    await this.store.files.verifyCandidate(c, operationRoot(c.subjects[0].objectKey, candidate.operationId), candidate)
+    return candidate
   }
   async submitVerification(c: ProjectPipelineContext, caller: { conversationId?: string; xpertId?: string }, id: string) {
     const row = await this.owned(c, caller, id, 'verify')
     const operation = { ...row.context, actor: c.actor }
     if (row.outputs) return { submitted: true, outputs: await this.store.collect(operation) }
     await this.store.active(c, row)
-    const candidate = candidateSchema.parse(await this.store.input(operation, 'candidate'))
-    await this.verifyCandidate(c, candidate)
+    const candidate = await this.candidate(operation)
     const root = operationRoot(row.caseId, row.id), prefix = `${root}/work/`
     const file = await this.store.files.read(c, `${prefix}verification.json`, 256 * 1024)
     const report = verificationSchema.parse(JSON.parse(file.buffer.toString('utf8')))
@@ -94,30 +91,35 @@ export class FileDeliveryStages {
       verification: { schemaRef: refs.verificationSchema, value: { ...report, evidence } }
     }) }
   }
-  async readiness(c: ProjectPipelineOperationContext): Promise<ProjectPipelinePolicyReceipt> {
-    const candidate = candidateSchema.parse(await this.store.input(c, 'candidate'))
-    await this.verifyCandidate(c, candidate)
+  private async reviewed(c: ProjectPipelineOperationContext, graph?: ProjectPipelineGraph) {
+    const candidate = await this.candidate(c)
+    if (candidate.decision !== 'completed') throw new FileDeliveryError('file_candidate_not_ready')
     const verification = verificationSchema.parse(await this.store.input(c, 'verification'))
-    const review = reviewSchema.parse(await this.store.input(c, 'review'))
+    const review = await this.store.input(c, 'review')
+    const finalReview = reviewSchema.parse(review)
     if (!candidate.bundle) throw new FileDeliveryError('file_review_bundle_missing')
     const bundle = bundleSourcesSchema.parse(await this.store.files.json(c, candidate.bundle))
-    if (verification.candidateDigest !== candidate.candidateDigest || review.headSha !== bundle.headSha ||
-      review.inputDigest !== c.work.inputDigest) throw new FileDeliveryError('file_verification_candidate_mismatch')
-    for (const ref of verification.evidence) await this.store.files.verified(c, ref)
+    if (verification.candidateDigest !== candidate.candidateDigest || finalReview.headSha !== bundle.headSha ||
+      finalReview.inputDigest !== c.work.inputDigest) throw new FileDeliveryError('file_verification_candidate_mismatch')
+    await this.store.files.verifyChecks(c, operationRoot(c.subjects[0].objectKey, verification.operationId), verification)
+    await this.store.checkReviewedInputs(c, graph)
     const priorities = z.array(z.enum(['P0', 'P1', 'P2', 'P3'])).min(1).max(4).parse(c.parameters.blockingPriorities)
-    if (verification.decision === 'needs_input') return { status: 'blocked', code: 'file_verification_needs_input' }
-    const refs = Object.values(c.inputs).flatMap(input => input.kind === 'evidence' ? [input.value] : [])
-    return { status: 'decided', outcome: verification.decision === 'pass' && !review.findings.some(f => priorities.includes(f.priority))
-      ? 'deliver' : 'rework', evidence: refs }
+    const evidence = Object.values(c.inputs).flatMap(input => input.kind === 'evidence' ? [input.value] : [])
+    const decision: ProjectPipelinePolicyReceipt = verification.decision === 'needs_input'
+      ? { status: 'blocked', code: 'file_verification_needs_input' }
+      : { status: 'decided', outcome: verification.decision === 'pass' && !finalReview.findings.some(f => priorities.includes(f.priority))
+        ? 'deliver' : 'rework', evidence }
+    return { candidate, verification, review, decision }
+  }
+  async readiness(c: ProjectPipelineOperationContext) {
+    return (await this.reviewed(c)).decision
   }
   async export(c: ProjectPipelineContext, caller: { conversationId?: string; xpertId?: string }, id: string, summary: string) {
     const row = await this.owned(c, caller, id, 'deliver'), operation = { ...row.context, actor: c.actor }
     if (row.outputs) return { delivered: true, outputs: await this.store.collect(operation) }
-    await this.store.active(c, row)
-    const decision = await this.readiness(operation)
+    const graph = await this.store.active(c, row)
+    const { candidate, verification, review, decision } = await this.reviewed(operation, graph)
     if (decision.status !== 'decided' || decision.outcome !== 'deliver') throw new FileDeliveryError('file_delivery_not_ready')
-    const candidate = candidateSchema.parse(await this.store.input(operation, 'candidate'))
-    const verification = await this.store.input(operation, 'verification'), review = await this.store.input(operation, 'review')
     // Preserve the downstream reports as files alongside the package receipt.
     const verificationFile = await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/delivery/reports/verification.json`, verification)
     const reviewFile = await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/delivery/reports/code-review.json`, review)
@@ -131,7 +133,8 @@ export class FileDeliveryStages {
     }
     const receipt = deliverySchema.parse({ schemaVersion: 1, operationId: row.id, candidateDigest: candidate.candidateDigest,
       acceptance: 'agent-report-only', summary, files: [...sourceFiles, ...files], verification: digest(verification), review: digest(review) })
-    await this.verifyCandidate(c, candidate)
+    await this.store.files.verifyCandidate(c, operationRoot(row.caseId, candidate.operationId), candidate)
+    await this.store.files.verifyChecks(c, operationRoot(row.caseId, verification.operationId), verification)
     return { delivered: true, receipt, outputs: await this.store.seal(operation, { delivery: { schemaRef: refs.deliverySchema, value: receipt } }) }
   }
 }

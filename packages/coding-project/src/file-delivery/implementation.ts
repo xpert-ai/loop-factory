@@ -79,8 +79,6 @@ export class FileImplementation {
   private async delegated(c: ProjectPipelineOperationContext) {
     const dispatch = dispatchSchema.parse(await this.store.input(c, 'dispatch'))
     const producer = await this.store.operation(c, dispatch.operationId)
-    if (producer.context.work.roundId !== c.work.roundId || producer.context.work.inputDigest !== c.work.inputDigest ||
-      producer.context.work.generation !== c.work.generation) throw new FileDeliveryError('file_dispatch_superseded')
     const scope = runtimeScopeSchema.parse(producer.runtimeScope)
     return { dispatch, producer, api: this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope) }
   }

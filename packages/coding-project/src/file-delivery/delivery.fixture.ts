@@ -40,7 +40,7 @@ export async function fileFixture() {
     } })
   capabilities.register(ProjectFilesRuntimeCapability, {
     list: async c => { await access(c); return [...memory].map(([path, buffer]) => ({ path, size: buffer.length, kind: 'file', updatedAt: '' })) },
-    read: async c => { await access(c); const buffer = memory.get(c.path); if (!buffer) throw Error('file_missing'); return { buffer, sha256: bytesHash(buffer) } },
+    read: async c => { await access(c); const buffer = memory.get(c.path); if (!buffer) throw Object.assign(Error('file_missing'), { code: 'ENOENT' }); return { buffer, sha256: bytesHash(buffer) } },
     mkdir: async c => { await access(c) }, move: async () => { throw Error('unused') },
     write: async c => { await access(c); const previous = memory.get(c.path)
       if ((previous ? bytesHash(previous) : null) !== c.expectedHash) throw Error('write_conflict')
@@ -58,11 +58,13 @@ export async function fileFixture() {
     idempotencyKey: randomUUID(), subjects: [store.version(row)], inputs: {}, context: id, parameters: { blockingPriorities: ['P0', 'P1'] },
     executor: { xpertId: randomUUID(), workspaceId: randomUUID(), publishedVersion: '1', executionId: randomUUID(), conversationId: randomUUID() } }
   const contexts: ProjectPipelineOperationContext[] = [base]
+  const completed = new Map<string, ProjectPipelineEvidenceRef>()
   let runState = 'active', roundState = 'active', roundId = base.work.roundId
   capabilities.register(ProjectPipelinesRuntimeCapability, {
     graph: async () => Object.assign({} as ProjectPipelineGraph, { projectId, instance: { id: instanceId, revision: 1 },
       runId: base.work.runId, runState, roundId, round: { sequence: 1, state: roundState, generation: 1, inputDigest: base.work.inputDigest },
-      nodes: contexts.map(c => ({ id: c.work.nodeInstanceId, projection: { state: { freshness: 'current', lifecycle: 'active' } } })) }),
+      nodes: [...contexts.map(c => ({ id: c.work.nodeInstanceId, projection: { state: { freshness: 'current', lifecycle: 'active' } } })),
+        ...Array.from(completed, ([nodeKey, ref]) => ({ projection: { nodeKey, evidence: [ref], state: { freshness: 'current', lifecycle: 'completed' } } }))] }),
     list: async () => ({ items: [], next: null }), rounds: async () => ({ items: [], next: null }), refresh: async () => ({ status: 'queued' }), synchronize: async () => null
   })
   const evidence = new Map<string, ProjectPipelineJsonValue>()
@@ -77,16 +79,16 @@ export async function fileFixture() {
   capabilities.register(ProjectPipelineCommandsRuntimeCapability, { nextRound,
     configure: async () => { throw Error('unused') }, start: async () => { throw Error('unused') }, decide: async () => { throw Error('unused') },
     cancel: async () => { throw Error('unused') }, retry: async () => { throw Error('unused') } })
-  const input = (value: ProjectPipelineJsonValue, schemaRef: string): ProjectPipelineEvidenceRef => {
+  const input = (value: ProjectPipelineJsonValue, schemaRef: string, producerOperationId: string): ProjectPipelineEvidenceRef => {
     const id = randomUUID(), hash = digest(value); evidence.set(id, value)
-    return { resolverRef: 'fixture.evidence@1', objectKey: id, schemaRef, version: hash, digest: hash, producerOperationId: randomUUID() }
+    return { resolverRef: 'fixture.evidence@1', objectKey: id, schemaRef, version: hash, digest: hash, producerOperationId }
   }
   const context = (inputs: ProjectPipelineOperationContext['inputs'] = {}): ProjectPipelineAssistantContext => {
     const c = { ...base, inputs, work: { ...base.work, operationId: randomUUID(), nodeInstanceId: randomUUID() },
       executor: { ...base.executor, xpertId: randomUUID(), executionId: randomUUID(), conversationId: randomUUID() }, idempotencyKey: randomUUID() }
     contexts.push(c); return c
   }
-  return { db, actor, projectId, row, base, scope, files, memory, store, capabilities, input, context, nextRound,
+  return { db, actor, projectId, row, base, scope, files, memory, store, capabilities, input, context, nextRound, completed,
     stages: new FileDeliveryStages(store), implementation: new FileImplementation(store),
     revoke: () => { permitted = false }, setState: (state: string, round = roundState) => { runState = state; roundState = round },
     supersede: () => { roundId = randomUUID() } }

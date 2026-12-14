@@ -68,6 +68,14 @@ describe('CLI candidate provenance', () => {
     expect(value.files.map(file => file.sha256)).toEqual([s.source.sha256, s.pack.sha256])
     expect(await s.adapter.inspect(s.c)).toEqual(result)
   })
+  it('does not report success again after the sealed candidate package was changed', async () => {
+    const s = await setup(), result = await s.adapter.execute(s.c)
+    if (result.status !== 'succeeded') throw Error('Expected completed candidate')
+    const value = candidateSchema.parse(await f.store.read(s.c, result.outputs.candidate))
+    const pack = value.files.find(item => item.kind === 'package')!
+    f.memory.set(pack.path, Buffer.alloc(pack.bytes))
+    await expect(s.adapter.inspect(s.c)).resolves.toMatchObject({ status: 'failed', code: 'sealed_file_changed' })
+  })
   it('rejects an unpinned runtime instead of interpreting a legacy result directly', async () => {
     const s = await setup()
     await f.store.operations.update(s.dispatch.work.operationId, { runtimeBinding: null })

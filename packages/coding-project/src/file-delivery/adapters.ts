@@ -3,7 +3,7 @@ import { z } from 'zod/v3'
 import { projectPipelineSubjectVersionSchema, type ProjectPipelineJsonValue, type ProjectPipelineEvidenceRef,
   type ProjectPipelineSubjectVersion, type ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
 import { ProjectPipelineRuntimeAdapterProvider as Adapter, type ProjectPipelineContext,
-  type ProjectPipelineOperationContext, type ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
+  type ProjectPipelineOperationContext, type ProjectPipelineAssistantContext, type ProjectPipelineOutputRejection } from '@xpert-ai/plugin-sdk'
 import { deliveryCards } from './delivery-view'
 import { canonical } from '../constants'
 import { FileDeliveryStore } from './store'
@@ -59,19 +59,32 @@ export class FileEvidence {
   constructor(private readonly store: FileDeliveryStore) {}
   read(c: ProjectPipelineContext, ref: ProjectPipelineEvidenceRef) { return this.store.read(c, ref) }
 }
+// Only confirmed contract failures are final. Access and transport failures stay observable.
+class RejectedOutput extends Error implements ProjectPipelineOutputRejection {
+  readonly kind = 'pipeline_output_rejected' as const
+  constructor(readonly code: string) { super(code) }
+}
+async function collectOutput(store: FileDeliveryStore, c: ProjectPipelineAssistantContext) {
+  try { return await store.collect(c) }
+  catch (error) {
+    if (error instanceof FileDeliveryError) throw new RejectedOutput(error.code)
+    throw error
+  }
+}
+
 @Injectable() @Adapter('assistant_operation', refs.dispatch)
 export class FileDispatch {
   readonly kind = 'assistant_operation'; readonly ref = refs.dispatch
   constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'dispatch') }
-  collect(c: ProjectPipelineAssistantContext) { return this.store.collect(c) }
+  collect(c: ProjectPipelineAssistantContext) { return collectOutput(this.store, c) }
 }
 @Injectable() @Adapter('assistant_operation', refs.verify)
 export class FileVerify {
   readonly kind = 'assistant_operation'; readonly ref = refs.verify
   constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'verify') }
-  collect(c: ProjectPipelineAssistantContext) { return this.store.collect(c) }
+  collect(c: ProjectPipelineAssistantContext) { return collectOutput(this.store, c) }
 }
 @Injectable() @Adapter('assistant_operation', refs.deliver)
 export class FileExport {
@@ -84,7 +97,7 @@ export class FileExport {
     if (canonical(reference) !== canonical(outputs.delivery)) throw new FileDeliveryError('file_evidence_invalid')
     return deliveryCards(this.store, c, c.work.operationId)
   }
-  collect(c: ProjectPipelineAssistantContext) { return this.store.collect(c) }
+  collect(c: ProjectPipelineAssistantContext) { return collectOutput(this.store, c) }
 }
 @Injectable() @Adapter('subscription', refs.implementation)
 export class FileImplementationSubscription {
@@ -110,8 +123,7 @@ export class FileReviewInput {
   constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
   async execute(c: ProjectPipelineOperationContext): Promise<ProjectPipelineOperationReceipt> {
     await this.store.begin(c, 'review-input')
-    const candidate = candidateSchema.parse(await this.store.input(c, 'candidate'))
-    await this.stages.verifyCandidate(c, candidate)
+    const candidate = await this.stages.candidate(c)
     if (candidate.decision !== 'completed' || !candidate.bundle) throw new FileDeliveryError('file_candidate_not_ready')
     const outputs = await this.store.seal(c, { snapshot: { schemaRef: refs.reviewBundle,
       value: await this.store.files.json(c, candidate.bundle) } })
@@ -122,10 +134,9 @@ export class FileReviewInput {
 @Injectable() @Adapter('policy', refs.implementationOutcome)
 export class FileImplementationOutcome {
   readonly kind = 'policy'; readonly ref = refs.implementationOutcome
-  constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
+  constructor(private readonly stages: FileDeliveryStages) {}
   async evaluate(c: ProjectPipelineOperationContext) {
-    const candidate = candidateSchema.parse(await this.store.input(c, 'candidate'))
-    await this.stages.verifyCandidate(c, candidate)
+    const candidate = await this.stages.candidate(c)
     if (candidate.decision !== 'completed') return { status: 'blocked' as const, code: `file_implementation_${candidate.decision}` }
     return { status: 'decided' as const, outcome: 'ready', evidence: Object.values(c.inputs)
       .flatMap(input => input.kind === 'evidence' ? [input.value] : []) }

@@ -8,12 +8,18 @@ import {
   XPERT_RUNTIME_CAPABILITIES_TOKEN, type RuntimeCapabilityRegistry,
   type ProjectPipelineContext, type ProjectPipelineOperationContext
 } from '@xpert-ai/plugin-sdk'
-import type { ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
+import type { ProjectPipelineGraph, ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
 import { FileDeliveryCase, FileDeliveryOperation } from './entities'
 import { FileDeliveryFiles } from './files'
-import { refs, TEMPLATE, contextSchema, outputsSchema, fileRefSchema, deliverySchema, FileDeliveryError } from './contracts'
+import { refs, TEMPLATE, contextSchema, outputsSchema, fileRefSchema, storedDelivery, FileDeliveryError } from './contracts'
 import { canonical, digest, identity, TYPE } from '../constants'
 import { readForStart } from './start-errors'
+
+const producers = {
+  dispatch: { phase: 'dispatch', schema: refs.dispatchSchema },
+  candidate: { phase: 'implementation', schema: refs.candidateSchema },
+  verification: { phase: 'verify', schema: refs.verificationSchema }
+} as const
 
 export const where = (c: ProjectPipelineContext) => ({ tenantId: c.actor.tenantId,
   organizationId: c.actor.organizationId ?? IsNull(), projectId: c.projectId })
@@ -143,29 +149,54 @@ export class FileDeliveryStore {
     if (!row) throw new FileDeliveryError('file_operation_unavailable')
     return { ...row, context: contextSchema.parse(row.context), outputs: row.outputs ? outputsSchema.parse(row.outputs) : null }
   }
+  private async graph(c: ProjectPipelineContext, work: ProjectPipelineOperationContext['work']) {
+    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, work.instanceId)
+    if (graph.projectId !== c.projectId || graph.instance.id !== work.instanceId || graph.runId !== work.runId ||
+      graph.historical || graph.roundId !== work.roundId || graph.round.inputDigest !== work.inputDigest ||
+      graph.round.generation !== work.generation || graph.round.state !== 'active' || !['active', 'waiting'].includes(graph.runState))
+      throw new FileDeliveryError('file_operation_not_active')
+    return graph
+  }
   async active(c: ProjectPipelineContext, row: Awaited<ReturnType<FileDeliveryStore['operation']>>) {
     await this.current(c, row.context.subjects[0])
-    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, row.context.work.instanceId)
+    const graph = await this.graph(c, row.context.work)
     const node = graph.nodes.find(item => item.id === row.context.work.nodeInstanceId)
-    if (graph.roundId !== row.context.work.roundId || graph.round.inputDigest !== row.context.work.inputDigest ||
-      graph.round.generation !== row.context.work.generation || !['active', 'waiting'].includes(graph.runState) ||
-      node?.projection.state.freshness !== 'current' || ['completed', 'cancelled', 'failed'].includes(node.projection.state.lifecycle))
+    if (node?.projection.state.freshness !== 'current' || ['completed', 'cancelled', 'failed'].includes(node.projection.state.lifecycle))
       throw new FileDeliveryError('file_operation_not_active')
+    return graph
+  }
+  async checkReviewedInputs(c: ProjectPipelineOperationContext, active?: ProjectPipelineGraph) {
+    // A new attempt in the same round can supersede a report without changing the head SHA.
+    const graph = active ?? await this.graph(c, c.work)
+    for (const [port, nodeKey] of Object.entries({ candidate: 'implementation', verification: 'verify', review: 'review-verify' })) {
+      const input = c.inputs[port]
+      if (input?.kind !== 'evidence' || !graph.nodes.some(({ projection }) =>
+        projection.nodeKey === nodeKey && projection.state.freshness === 'current' && projection.state.lifecycle === 'completed' &&
+        projection.evidence.some(ref => canonical(ref) === canonical(input.value))))
+        throw new FileDeliveryError('file_evidence_superseded')
+    }
+  }
+  private checkOperation(c: ProjectPipelineOperationContext, saved: ProjectPipelineOperationContext) {
+    if (canonical(saved.work) !== canonical(c.work) || canonical(saved.subjects) !== canonical(c.subjects) ||
+      canonical(saved.inputs) !== canonical(c.inputs)) throw new FileDeliveryError('file_operation_identity_conflict')
   }
   async seal(c: ProjectPipelineOperationContext, values: Record<string, { schemaRef: string; value: ProjectPipelineJsonValue }>) {
     const row = await this.operation(c, c.work.operationId)
-    if (canonical(row.context.work) !== canonical(c.work)) throw new FileDeliveryError('file_operation_identity_conflict')
+    this.checkOperation(c, row.context)
+    const root = operationRoot(row.caseId, row.id)
     const outputs: z.output<typeof outputsSchema> = {}
     for (const [port, output] of Object.entries(values)) {
       if (!/^[a-z][a-z0-9_-]*$/.test(port)) throw new FileDeliveryError('file_port_invalid')
+      await this.files.verifyOutput(c, row.id, root, output.schemaRef, output.value)
       outputs[port] = { schemaRef: output.schemaRef,
-        file: await this.files.putJson(c, `${operationRoot(row.caseId, row.id)}/sealed/${port}.json`, output.value) }
+        file: await this.files.putJson(c, `${root}/sealed/${port}.json`, output.value) }
     }
     if (row.outputs) {
       if (canonical(row.outputs) !== canonical(outputs)) throw new FileDeliveryError('file_evidence_immutable')
       return this.references(row.id, row.outputs)
     }
-    await this.active(c, row)
+    const graph = await this.active(c, row)
+    if (row.phase === 'deliver') await this.checkReviewedInputs(c, graph)
     await this.operations.update({ ...where(c), id: row.id, outputs: IsNull() }, { outputs })
     const saved = await this.operation(c, row.id)
     if (!saved.outputs || canonical(saved.outputs) !== canonical(outputs)) throw new FileDeliveryError('file_evidence_immutable')
@@ -185,10 +216,32 @@ export class FileDeliveryStore {
       throw new FileDeliveryError('file_evidence_invalid')
     return this.files.json(c, output.file)
   }
-  async input(c: ProjectPipelineOperationContext, port: string) {
+  async input(c: ProjectPipelineOperationContext, port: keyof typeof producers | 'review') {
     const input = c.inputs[port]
     if (input?.kind !== 'evidence') throw new FileDeliveryError('file_input_missing', `Missing evidence port: ${port}`)
-    return this.capabilities.require(ProjectPipelineEvidenceRuntimeCapability).read(c, input.value)
+    const ref = input.value
+    if (!ref.producerOperationId) throw new FileDeliveryError('file_evidence_invalid')
+    if (port === 'review') {
+      if (ref.schemaRef !== refs.findings) throw new FileDeliveryError('file_evidence_invalid')
+    } else {
+      const expected = producers[port]
+      if (ref.resolverRef !== refs.evidence || ref.schemaRef !== expected.schema ||
+        ref.objectKey !== `${ref.producerOperationId}:${port}`) throw new FileDeliveryError('file_evidence_invalid')
+      const producer = await this.operation(c, ref.producerOperationId)
+      const work = producer.context.work
+      if (producer.phase !== expected.phase || work.operationId !== producer.id ||
+        producer.caseId !== c.subjects[0].objectKey || canonical(producer.context.subjects) !== canonical(c.subjects) ||
+        work.instanceId !== c.work.instanceId || work.runId !== c.work.runId || work.roundId !== c.work.roundId ||
+        work.generation !== c.work.generation || work.inputDigest !== c.work.inputDigest ||
+        (port === 'verification' && (!producer.context.inputs.candidate || !c.inputs.candidate ||
+          canonical(producer.context.inputs.candidate) !== canonical(c.inputs.candidate))))
+        throw new FileDeliveryError(port === 'dispatch' ? 'file_dispatch_superseded' : 'file_evidence_superseded')
+    }
+    const value = await this.capabilities.require(ProjectPipelineEvidenceRuntimeCapability).read(c, ref)
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      value[port === 'review' ? 'reviewId' : 'operationId'] !== ref.producerOperationId)
+      throw new FileDeliveryError('file_evidence_invalid')
+    return value
   }
   async delivery(c: ProjectPipelineContext, operationId: string) {
     const readable = await this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({
@@ -197,17 +250,22 @@ export class FileDeliveryStore {
     if (!readable.length) throw new FileDeliveryError('file_delivery_unavailable')
     const row = await this.operations.findOneBy({ ...where(c), id: z.string().uuid().parse(operationId), phase: 'deliver' })
     const output = row?.outputs ? outputsSchema.parse(row.outputs).delivery : undefined
-    if (!output || output.schemaRef !== refs.deliverySchema) throw new FileDeliveryError('file_delivery_unavailable')
-    const receipt = deliverySchema.parse(await this.files.json(c, output.file))
+    if (!row || !output || output.schemaRef !== refs.deliverySchema) throw new FileDeliveryError('file_delivery_unavailable')
+    const receipt = storedDelivery(await this.files.json(c, output.file), operationRoot(row.caseId, row.id))
     if (receipt.operationId !== operationId) throw new FileDeliveryError('file_delivery_unavailable')
     return { receipt, reference: this.references(operationId, { delivery: output }).delivery }
   }
   async collect(c: ProjectPipelineOperationContext) {
     const row = await this.operation(c, c.work.operationId)
     await this.current(c, c.subjects[0])
-    if (canonical(row.context.work) !== canonical(c.work)) throw new FileDeliveryError('file_operation_identity_conflict')
+    this.checkOperation(c, row.context)
     if (!row.outputs) return null
-    for (const output of Object.values(row.outputs)) await this.files.verified(c, output.file)
+    for (const output of Object.values(row.outputs)) {
+      const root = operationRoot(row.caseId, row.id)
+      const value = await this.files.json(c, output.file)
+      await this.files.verifyOutput(c, row.id, root, output.schemaRef,
+        output.schemaRef === refs.deliverySchema ? storedDelivery(value, root) : value)
+    }
     return this.references(row.id, row.outputs)
   }
 }

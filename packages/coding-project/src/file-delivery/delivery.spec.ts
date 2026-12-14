@@ -3,13 +3,13 @@ import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
 import { randomUUID } from 'node:crypto'
 import { HttpException } from '@nestjs/common'
 import { checkProjectPipelineConfiguration, WorkflowNodeTypeEnum, type ProjectPipelineExtensionDescriptor } from '@xpert-ai/contracts'
-import { projectPipelineContributionSchema, AgentRuntimeFactoryCapability, ProjectPipelineCatalogRuntimeCapability,
+import { isProjectPipelineOutputRejection, projectPipelineContributionSchema, AgentRuntimeFactoryCapability, ProjectPipelineCatalogRuntimeCapability,
   ProjectPipelineCommandsRuntimeCapability, type AgentInvocation } from '@xpert-ai/plugin-sdk'
 import { fileFixture } from './delivery.fixture'
 import { FileDeliveryStore, operationRoot } from './store'
 import { FileDeliveryContribution, fileConfiguration, fileDescriptors } from './pipeline'
-import { FileImplementationSubscription } from './adapters'
-import { refs, candidateSchema, candidateManifestSchema, type Candidate } from './contracts'
+import { FileExport, FileImplementationSubscription, FileVerify } from './adapters'
+import { refs, candidateSchema, candidateManifestSchema, deliverySchema } from './contracts'
 import { bytesHash } from './files'
 import { digest } from '../constants'
 import { FileDeliveryMiddleware } from './middleware'
@@ -18,24 +18,38 @@ describe('file delivery isolation and evidence', () => {
   let f: Awaited<ReturnType<typeof fileFixture>>
   beforeEach(async () => { f = await fileFixture() })
   afterEach(async () => { await f.db.destroy() })
-  const candidate = async (): Promise<Candidate> => {
-    const operationId = randomUUID(), root = `${operationRoot(f.row.id, operationId)}/candidate`
+  const candidate = async () => {
+    const producer = f.context()
+    await f.store.begin(producer, 'implementation')
+    const operationId = producer.work.operationId, root = `${operationRoot(f.row.id, operationId)}/candidate`
     const file = await f.files.put(f.scope, `${root}/files/package.tgz`, Buffer.from('exact-package-bytes'))
     const bundle = await f.files.putJson(f.scope, `${root}/review-bundle.json`, { baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), files: [], sources: [] })
     const source = await f.files.put(f.scope, `${root}/files/index.js`, Buffer.from('export const answer = 42'))
     const test = await f.files.put(f.scope, `${root}/files/index.test.js`, Buffer.from('test evidence'))
     const files = [{ ...file, kind: 'package' as const }, { ...source, kind: 'source' as const }, { ...test, kind: 'test' as const }]
-    return candidateSchema.parse({ schemaVersion: 1, operationId, invocationId: randomUUID(), decision: 'completed', summary: 'Fixture candidate',
+    const value = candidateSchema.parse({ schemaVersion: 1, operationId, invocationId: randomUUID(), decision: 'completed', summary: 'Fixture candidate',
       report: await f.files.put(f.scope, `${root}/report.md`, Buffer.from('CLI evidence')), files, bundle, candidateDigest: digest({ files, bundle }) })
+    const output = await f.store.seal(producer, { candidate: { schemaRef: refs.candidateSchema, value } })
+    return { value, input: { kind: 'evidence' as const, value: output.candidate } }
   }
   const reviewed = async (decision = 'pass', priority?: string) => {
-    const value = await candidate()
-    const c = f.context({ candidate: { kind: 'evidence', value: f.input(value, refs.candidateSchema) },
-      verification: { kind: 'evidence', value: f.input({ schemaVersion: 1, operationId: randomUUID(), candidateDigest: value.candidateDigest,
-        decision, summary: 'Actual checks', markdown: 'Independent report', evidence: [] }, refs.verificationSchema) },
-      review: { kind: 'evidence', value: f.input({ reviewId: randomUUID(), headSha: 'b'.repeat(40), pass: 'verify',
-        inputDigest: f.base.work.inputDigest, summary: 'Verified findings', findings: priority ? [{ priority }] : [] }, refs.findings) } })
-    return { c, value }
+    const { value, input } = await candidate()
+    const verify = f.context({ candidate: input }), operationId = verify.work.operationId
+    await f.stages.prepare(verify, 'verify')
+    const work = `${operationRoot(f.row.id, operationId)}/work`
+    await f.files.putJson(verify, `${work}/verification.json`, { schemaVersion: 1, operationId, candidateDigest: value.candidateDigest,
+      decision, summary: 'Actual checks', markdown: 'Independent report',
+      evidence: [await f.files.put(verify, `${work}/test.log`, Buffer.from('Checks ran'))] })
+    const { outputs } = await f.stages.submitVerification(verify, verify.executor, operationId)
+    const reviewId = randomUUID()
+    const c = f.context({ candidate: input, verification: { kind: 'evidence', value: outputs!.verification },
+      review: { kind: 'evidence', value: f.input({ reviewId, headSha: 'b'.repeat(40), pass: 'verify',
+        inputDigest: f.base.work.inputDigest, summary: 'Verified findings', findings: priority ? [{ priority }] : [] }, refs.findings, reviewId) } })
+    for (const [port, node] of Object.entries({ candidate: 'implementation', verification: 'verify', review: 'review-verify' })) {
+      const ref = c.inputs[port]
+      if (ref.kind === 'evidence') f.completed.set(node, structuredClone(ref.value))
+    }
+    return { c, value, verify, log: `${operationRoot(f.row.id, operationId)}/sealed/checks/test.log` }
   }
 
   it('uses the current catalog protocol and keeps start idempotent after requirement revision', async () => {
@@ -104,7 +118,7 @@ describe('file delivery isolation and evidence', () => {
     await expect(recreated.collect(c)).rejects.toMatchObject({ code: 'sealed_file_changed' })
   })
   it('requires an actual verification file, correct candidate identity and evidence for pass', async () => {
-    const value = await candidate(), c = f.context({ candidate: { kind: 'evidence', value: f.input(value, refs.candidateSchema) } })
+    const { value, input } = await candidate(), c = f.context({ candidate: input })
     await f.stages.prepare(c, 'verify')
     const root = operationRoot(f.row.id, c.work.operationId), path = `${root}/work/verification.json`
     const report = { schemaVersion: 1, operationId: c.work.operationId, candidateDigest: value.candidateDigest, decision: 'pass', summary: 'Checked', markdown: 'Ran test', evidence: [] }
@@ -147,6 +161,123 @@ describe('file delivery isolation and evidence', () => {
     expect((await f.stages.export(c, c.executor, c.work.operationId, 'Retry')).outputs).toEqual(first.outputs)
     expect(f.memory.has(`${operationRoot(f.row.id, c.work.operationId)}/delivery/reports/code-review.json`)).toBe(true)
   })
+  it.each(['package', 'report'] as const)('checks the delivered %s again on retry and collection', async kind => {
+    const { c } = await reviewed(), id = c.work.operationId
+    await f.stages.prepare(c, 'deliver')
+    const first = await f.stages.export(c, c.executor, id, 'Original receipt')
+    const file = first.receipt!.files.find(item => item.kind === kind)!
+    const original = f.memory.get(file.path)!
+    f.memory.set(file.path, Buffer.alloc(original.length))
+    const retry = () => f.stages.export(c, c.executor, id, 'Retry')
+    await expect(retry()).rejects.toMatchObject({ code: 'sealed_file_changed' })
+    const adapter = new FileExport(f.stages, f.store)
+    await expect(adapter.collect(c)).rejects.toMatchObject({ kind: 'pipeline_output_rejected', code: 'sealed_file_changed' })
+    f.memory.delete(file.path)
+    await expect(retry()).rejects.toMatchObject({ code: 'sealed_file_missing' })
+    expect(f.memory.has(file.path)).toBe(false)
+    f.memory.set(file.path, original)
+    expect((await retry()).outputs).toEqual(first.outputs)
+  })
+  it('rechecks sealed test output on a duplicate verification callback', async () => {
+    const { verify, log } = await reviewed()
+    f.memory.set(log, Buffer.from('Bad result'))
+    await expect(f.stages.submitVerification(verify, verify.executor, verify.work.operationId))
+      .rejects.toMatchObject({ code: 'sealed_file_changed' })
+    await expect(new FileVerify(f.stages, f.store).collect(verify)).rejects.toMatchObject({ code: 'sealed_file_changed' })
+  })
+  it.each(['roundId', 'instanceId', 'runId', 'generation', 'inputDigest'] as const)(
+    'rejects a complete set of earlier evidence with a different %s', async field => {
+      const { c } = await reviewed()
+      const work = { ...c.work, [field]: field === 'generation' ? 2 : field === 'inputDigest' ? 'f'.repeat(64) : randomUUID() }
+      await expect(f.stages.readiness({ ...c, work })).rejects.toMatchObject({ code: 'file_evidence_superseded' })
+    })
+  it('rejects a complete set of evidence from a different case in the same project', async () => {
+    const { c } = await reviewed()
+    const other = await f.store.cases.save({ ...f.row, id: randomUUID() })
+    await expect(f.stages.readiness({ ...c, context: other.id, subjects: [f.store.version(other)] }))
+      .rejects.toMatchObject({ code: 'file_evidence_superseded' })
+  })
+  it('checks that the final review was issued by its referenced operation', async () => {
+    const { c } = await reviewed()
+    const review = c.inputs.review
+    if (review.kind !== 'evidence') throw Error('Expected review evidence')
+    review.value.producerOperationId = randomUUID()
+    await expect(f.stages.readiness(c)).rejects.toMatchObject({ code: 'file_evidence_invalid' })
+  })
+
+  it.each(['implementation', 'verify', 'review-verify'])('requires the current %s reference even for the same head', async node => {
+    const { c } = await reviewed()
+    await f.stages.prepare(c, 'deliver')
+    const previous = f.completed.get(node)!
+    f.completed.set(node, { ...previous, producerOperationId: randomUUID() })
+    await expect(f.stages.readiness(c)).rejects.toMatchObject({ code: 'file_evidence_superseded' })
+    await expect(f.stages.export(c, c.executor, c.work.operationId, 'Stale receipt'))
+      .rejects.toMatchObject({ code: 'file_evidence_superseded' })
+    expect(await f.store.collect(c)).toBeNull()
+    expect([...f.memory.keys()].some(path => path.includes('/delivery/'))).toBe(false)
+  })
+  it('rejects a verification issued for a different candidate operation', async () => {
+    const previous = await reviewed(), next = await reviewed()
+    next.c.inputs.verification = previous.c.inputs.verification
+    await expect(f.stages.readiness(next.c)).rejects.toMatchObject({ code: 'file_evidence_superseded' })
+  })
+  it('checks current inputs again if review changes during the export', async () => {
+    const { c } = await reviewed()
+    await f.stages.prepare(c, 'deliver')
+    const copy = f.files.copy.bind(f.files)
+    jest.spyOn(f.files, 'copy').mockImplementationOnce(async (...args) => {
+      const result = await copy(...args)
+      f.completed.delete('review-verify')
+      return result
+    })
+    await expect(f.stages.export(c, c.executor, c.work.operationId, 'Interrupted export'))
+      .rejects.toMatchObject({ code: 'file_evidence_superseded' })
+    expect(await f.store.collect(c)).toBeNull()
+  })
+  it('concurrent callbacks reuse one sealed receipt, with no writes on later observation', async () => {
+    const { c } = await reviewed(), id = c.work.operationId
+    await f.stages.prepare(c, 'deliver')
+    const submit = () => f.stages.export(c, c.executor, id, 'One delivery')
+    const [one, two] = await Promise.all([submit(), submit()])
+    expect(two.outputs).toEqual(one.outputs)
+    const writes = jest.spyOn(f.files, 'put')
+    const adapter = new FileExport(f.stages, f.store)
+    expect(await adapter.collect(c)).toEqual(one.outputs)
+    expect((await submit()).outputs).toEqual(one.outputs)
+    await expect(adapter.collect({ ...c, inputs: {} })).rejects.toMatchObject({ code: 'file_operation_identity_conflict' })
+    expect(writes).not.toHaveBeenCalled()
+  })
+  it('keeps access and transport errors distinct from confirmed invalid files', async () => {
+    const { c } = await reviewed()
+    await f.stages.prepare(c, 'deliver')
+    await f.stages.export(c, c.executor, c.work.operationId, 'Original')
+    const collect = () => new FileExport(f.stages, f.store).collect(c)
+    const unavailable = Error('service unavailable')
+    jest.spyOn(f.files, 'read').mockRejectedValueOnce(unavailable)
+    await expect(collect()).rejects.toBe(unavailable)
+    f.revoke()
+    await expect(collect()).rejects.toThrow('project_denied')
+  })
+  it('reads package-only v1 history without rewriting receipts or relaxing the new export schema', async () => {
+    const c = f.context(), id = c.work.operationId, root = operationRoot(f.row.id, id)
+    await f.store.begin(c, 'deliver')
+    const pack = await f.files.put(c, `${root}/delivery/archive.tgz`, Buffer.from('original'))
+    const receipt = { schemaVersion: 1, operationId: id, candidateDigest: digest('candidate'),
+      acceptance: 'agent-report-only', summary: 'Archived', files: [pack], verification: digest('verification'), review: digest('review') }
+    expect(deliverySchema.safeParse(receipt).success).toBe(false)
+    const file = await f.files.putJson(c, `${root}/sealed/delivery.json`, receipt)
+    await f.store.operations.update(id, { outputs: { delivery: { schemaRef: refs.deliverySchema, file } } })
+    const saved = await f.store.delivery(c, id)
+    expect(saved.receipt.files).toEqual([{ ...pack, kind: 'package' }])
+    expect(saved.reference.digest).toBe(file.sha256)
+    expect(await f.store.read(c, saved.reference)).toEqual(receipt)
+    expect((await f.store.collect(c))?.delivery).toEqual(saved.reference)
+    expect(await deliveryCards(f.store, f.scope, id)).toHaveLength(1)
+    f.memory.delete(pack.path)
+    await expect(deliveryCards(f.store, f.scope, id)).rejects.toMatchObject({ code: 'sealed_file_missing' })
+    await expect(new FileExport(f.stages, f.store).collect(c).catch(isProjectPipelineOutputRejection)).resolves.toBe(true)
+  })
+
   it('presents every sealed deliverable with authorized file handles and rejects tampering', async () => {
     const { c, value } = await reviewed(); await f.stages.prepare(c, 'deliver')
     const exported = await f.stages.export(c, c.executor, c.work.operationId, 'Ready to download')

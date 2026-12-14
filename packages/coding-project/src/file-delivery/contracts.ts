@@ -50,9 +50,20 @@ export const verificationSchema = z.object({ schemaVersion: z.literal(1), operat
     path: pathSchema.describe('Project-root-relative path inside this verification operation workingDirectory. Include the full .loopfactory/cases/.../operations/.../work/ prefix; not a bare filename, working-directory-relative path, or /workspace absolute path.'),
     bytes: fileRefSchema.shape.bytes.describe('Actual evidence file size, at most 262144 bytes (256 KiB).')
   })).max(32) }).strict()
+export type Verification = z.output<typeof verificationSchema>
 export const deliverySchema = z.object({ schemaVersion: z.literal(1), operationId: z.string().uuid(),
   candidateDigest: hashSchema, acceptance: z.literal('agent-report-only'), summary: z.string().min(1).max(12000),
   files: z.array(fileRefSchema.extend({ kind: z.enum(['source', 'test', 'package', 'report']) })).min(1).max(232), verification: hashSchema, review: hashSchema }).strict()
+// Early v1 receipts listed packages only. Keep their original evidence bytes and digest.
+const packageReceipt = deliverySchema.extend({ files: z.array(fileRefSchema).min(1).max(32) })
+  .transform(receipt => ({ ...receipt, files: receipt.files.map(file => ({ ...file, kind: 'package' as const })) }))
+export function storedDelivery(value: unknown, root: string) {
+  const parsed = deliverySchema.safeParse(value)
+  const receipt = parsed.success ? parsed.data : packageReceipt.parse(value)
+  if (receipt.files.some(file => !file.path.startsWith(`${root}/delivery/`)))
+    throw new FileDeliveryError('file_evidence_invalid')
+  return receipt
+}
 // Only these fields are used here; the Code Review schema owns and validates the full import protocol.
 export const bundleSourcesSchema = z.object({ baseSha: z.string().regex(/^[a-f0-9]{40}$/), headSha: z.string().regex(/^[a-f0-9]{40}$/),
   sources: z.array(z.object({ path: pathSchema, base: z.string().nullable(), head: z.string().nullable() }).strict()).max(200),

@@ -5,8 +5,9 @@ import {
   type RuntimeCapabilityRegistry, type ProjectPipelineContext
 } from '@xpert-ai/plugin-sdk'
 import { projectPipelineJsonSchema, type ProjectPipelineJsonValue } from '@xpert-ai/contracts'
-import { canonical } from '../constants'
-import { FileDeliveryError, fileRefSchema, pathSchema, type FileRef } from './contracts'
+import { canonical, digest } from '../constants'
+import { FileDeliveryError, fileRefSchema, pathSchema, type FileRef, type Candidate, type Verification,
+  refs, candidateSchema, verificationSchema, deliverySchema } from './contracts'
 
 export const MAX_FILE = 24 * 1024 * 1024
 export const MAX_TOTAL = 64 * 1024 * 1024
@@ -28,10 +29,53 @@ export class FileDeliveryFiles {
   }
   async verified(c: ProjectPipelineContext, reference: FileRef) {
     const ref = fileRefSchema.parse({ path: reference.path, sha256: reference.sha256, bytes: reference.bytes })
-    const file = await this.read(c, ref.path, ref.bytes)
+    const file = await this.read(c, ref.path, ref.bytes).catch(error => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+        throw new FileDeliveryError('sealed_file_missing')
+      throw error
+    })
     if (file.sha256 !== ref.sha256 || file.buffer.length !== ref.bytes)
       throw new FileDeliveryError('sealed_file_changed', `File changed after sealing: ${ref.path}`)
     return file.buffer
+  }
+  async verifyCandidate(c: ProjectPipelineContext, root: string, candidate: Candidate) {
+    if (candidate.candidateDigest !== digest({ files: candidate.files, bundle: candidate.bundle }))
+      throw new FileDeliveryError('file_candidate_digest_mismatch')
+    if (candidate.report.path !== `${root}/candidate/report.md` ||
+      (candidate.bundle && candidate.bundle.path !== `${root}/candidate/review-bundle.json`) ||
+      candidate.files.some(file => !file.path.startsWith(`${root}/candidate/files/`)))
+      throw new FileDeliveryError('file_candidate_path_mismatch')
+    await this.verified(c, candidate.report)
+    for (const file of candidate.files) await this.verified(c, file)
+    if (candidate.bundle) await this.verified(c, candidate.bundle)
+  }
+  async verifyChecks(c: ProjectPipelineContext, root: string, report: Verification) {
+    if (report.decision === 'pass' && !report.evidence.length)
+      throw new FileDeliveryError('file_verification_evidence_required')
+    for (const file of report.evidence) {
+      if (!file.path.startsWith(`${root}/sealed/checks/`) || file.bytes > 256 * 1024)
+        throw new FileDeliveryError('file_verification_evidence_scope')
+      await this.verified(c, file)
+    }
+  }
+  // A sealed manifest protects its references. The referenced Project files remain editable.
+  async verifyOutput(c: ProjectPipelineContext, operationId: string, root: string, schema: string, value: ProjectPipelineJsonValue) {
+    if (schema === refs.candidateSchema) {
+      const candidate = candidateSchema.parse(value)
+      if (candidate.operationId !== operationId) throw new FileDeliveryError('file_evidence_invalid')
+      await this.verifyCandidate(c, root, candidate)
+    } else if (schema === refs.verificationSchema) {
+      const report = verificationSchema.parse(value)
+      if (report.operationId !== operationId) throw new FileDeliveryError('file_evidence_invalid')
+      await this.verifyChecks(c, root, report)
+    } else if (schema === refs.deliverySchema) {
+      const receipt = deliverySchema.parse(value)
+      if (receipt.operationId !== operationId) throw new FileDeliveryError('file_evidence_invalid')
+      for (const file of receipt.files) {
+        if (!file.path.startsWith(`${root}/delivery/`)) throw new FileDeliveryError('file_evidence_invalid')
+        await this.verified(c, file)
+      }
+    }
   }
   async json(c: ProjectPipelineContext, ref: FileRef): Promise<ProjectPipelineJsonValue> {
     return projectPipelineJsonSchema.parse(JSON.parse((await this.verified(c, ref)).toString('utf8')))
