@@ -13,7 +13,7 @@ const { t } = i18n
 
 function FileRow({ file }: { file: DeliveryPage['items'][number] }) {
   const Icon = icons[file.kind]
-  const [state, setState] = useState<'idle' | 'pending' | 'failed' | 'mismatch'>('idle')
+  const [state, setState] = useState<'idle' | 'pending' | 'requested' | 'failed' | 'mismatch'>('idle')
   const active = useRef<AbortController | null>(null)
   useLayoutEffect(() => () => active.current?.abort(), [])
   async function save() {
@@ -22,7 +22,7 @@ function FileRow({ file }: { file: DeliveryPage['items'][number] }) {
     setState('pending')
     try {
       await download(file, current.signal)
-      if (!current.signal.aborted) setState('idle')
+      if (!current.signal.aborted) setState('requested')
     } catch (error) {
       if (!current.signal.aborted) setState(error instanceof DeliveryMismatch ? 'mismatch' : 'failed')
     } finally {
@@ -38,6 +38,7 @@ function FileRow({ file }: { file: DeliveryPage['items'][number] }) {
         <summary className="cursor-pointer">SHA-256</summary>
         <code className="break-all select-all">{file.sha256}</code>
       </details>
+      {state === 'requested' && <p role="status" className="mt-1 text-muted-foreground">{t(state)}</p>}
       {(state === 'failed' || state === 'mismatch') && <p role="alert" className="mt-1 text-destructive">{t(state)}</p>}
     </div>
     <Button type="button" variant="outline" size="sm" disabled={state === 'pending'}

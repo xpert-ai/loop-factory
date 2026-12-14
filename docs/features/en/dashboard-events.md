@@ -24,6 +24,8 @@ Download a file from the delivery card in the original conversation, or select *
 
 The workbench supports English, Simplified Chinese and Traditional Chinese. The server checks project access and file contents for each download. The workbench also checks the received size and SHA-256 before saving. If validation fails, refresh the list and check access and the original file. Refreshing and downloading do not repeat the export. Formal acceptance requires a separate decision.
 
+When the workbench requests a download, a reminder appears below the file name. A browser can cancel the save even after the content request returns HTTP 200. Check your download history or destination folder to confirm the file was saved. If the download was canceled, select **Download** again for the same file. If an embedded browser keeps canceling downloads, open the original conversation in your usual browser and retry.
+
 When a member leaves the project, existing download links, previews and range requests stop working even if the file list is still open. If the member rejoins, unexpired links work again while the file session remains open. After that session closes, reopen the list to request another download.
 
 The download API returns 404 for a missing file or receipt and 409 when the content differs from the sealed record. If one file changes, you can still download the other intact files. If the receipt changes, the entire list and its downloads become unavailable. Restore the original bytes before retrying.
@@ -32,7 +34,7 @@ The download API returns 404 for a missing file or receipt and 409 when the cont
 
 Local checks covered dashboard navigation, historical rounds, budget rejection, failure and cancellation notifications, and recovery without duplicate event consumption after restart. One completed delivery displayed seven files automatically in the original chat.
 
-Chrome, WebKit and a local macOS build of Bosi each saved all seven files from both the chat card and the workbench. Every set matched the receipt by name, size and SHA-256. All six tests passed with each restored set.
+Chrome, Firefox, WebKit and a local macOS build of Bosi each saved all seven files from both the chat card and the workbench. Every set matched the receipt by name, size and SHA-256. All six tests passed with each restored set.
 
 The earlier download cancellation in the Codex embedded browser still needs a retest. Desktop coverage is limited to the local build above. Consumer failure, access revocation and busy, paused or terminated threads mainly have automated coverage. The host must support Xpert P8 events and notifications.
 
