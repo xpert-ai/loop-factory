@@ -1,8 +1,9 @@
 import { z } from 'zod/v3'
 export const actorSchema = z.object({ tenantId: z.string().uuid(), organizationId: z.string().uuid().nullable(), userId: z.string().uuid() }).strict()
 const identifier = z.string().min(1).max(200).regex(/^[a-zA-Z0-9@._:/-]+$/)
+const labelText = z.string().min(1).max(150)
 export const descriptorSchema = z.object({
-  id: identifier, contractVersion: z.literal(1), label: z.object({ en_US: z.string().min(1).max(150), zh_Hans: z.string().min(1).max(150) }).strict(),
+  id: identifier, contractVersion: z.literal(1), label: z.object({ en_US: labelText, zh_Hans: labelText, zh_Hant: labelText.optional() }).strict(),
   agent: identifier, sourceId: identifier, runtime: z.object({ provider: identifier, reference: identifier }).strict(),
   handoff: z.object({ schema: z.literal('loopfactory.files'), version: z.literal(1) }).strict()
 }).strict()

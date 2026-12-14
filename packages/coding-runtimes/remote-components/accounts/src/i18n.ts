@@ -8,6 +8,7 @@ const en = {
   loading: 'Loading accounts…', refresh: 'Refresh', empty: 'No account sources are available.', source: 'Account source',
   select: 'Select an account source', manage: 'Open account management', saved: 'Account configuration saved.',
   apiKey: 'API key', configure: 'Configure API key', save: 'Save key', signOut: 'Sign out', cancel: 'Cancel',
+  claudeDisabled: 'Claude Code is disabled. You can save an API key now. Ask an administrator to enable Claude Code before running tasks.',
   keyOnly: 'Claude Code uses an Anthropic API key. Device login is unavailable.',
   keyHint: 'The saved key is never displayed again. Leave this field empty until you want to replace it.',
   personal: 'Your account', native: 'Account login', keyUnavailable: 'Protected account storage is not configured. Ask your administrator to enable it.',
@@ -24,6 +25,7 @@ const en = {
   navigationFailed: 'The management page could not be opened. Your selection is unchanged.'
 }
 const zh: Record<keyof typeof en, string> = {
+  claudeDisabled: 'Claude Code 尚未启用。你可以先保存 API Key，执行任务前请联系管理员启用 Claude Code。',
   keyOnly: 'Claude Code 使用 Anthropic API Key，不支持设备登录。',
   title: 'Coding Agent 账号', description: '保存多个账号，当前范围内兼容的程序使用你选择的默认账号。',
   accountList: '已保存账号', addAccount: '新增账号', accountName: '账号名称', createAccount: '创建账号',
@@ -47,9 +49,33 @@ const zh: Record<keyof typeof en, string> = {
   page: '第 {{page}} 页', status: '状态', sourceUnavailable: '此账号来源暂时不可用。',
   navigationFailed: '暂时无法打开管理页面，已保留当前选择。'
 }
-export const i18n = createRemoteI18n({ en, 'zh-Hans': zh }, 'en')
+const zhHant: Record<keyof typeof en, string> = {
+  title: 'Coding Agent 帳號', description: '你可以儲存多個帳號。相容的程式會使用你在目前範圍內選擇的預設帳號。',
+  accountList: '已儲存的帳號', addAccount: '新增帳號', accountName: '帳號名稱', createAccount: '建立帳號',
+  defaultAccount: '預設', setDefault: '設為預設', rename: '重新命名', saveName: '儲存名稱', inUse: '使用中',
+  noAccounts: '請先新增帳號再登入。', missingAccount: '所選的帳號無法使用，請選擇現有帳號。',
+  defaultHint: '變更預設帳號只會影響新啟動的程式，執行中的程式會繼續使用原帳號。',
+  loading: '正在讀取帳號…', refresh: '重新整理', empty: '目前沒有可用的帳號來源。', source: '帳號來源',
+  select: '選擇帳號來源', manage: '開啟帳號管理', saved: '已儲存帳號設定。',
+  apiKey: 'API 金鑰', configure: '設定 API 金鑰', save: '儲存金鑰', signOut: '登出', cancel: '取消',
+  claudeDisabled: 'Claude Code 尚未啟用。你可以先儲存 API 金鑰，執行工作前請聯絡管理員啟用 Claude Code。',
+  keyOnly: 'Claude Code 使用 Anthropic API 金鑰，不支援裝置登入。',
+  keyHint: '已儲存的金鑰不會再次顯示。需要更換時才輸入新金鑰。',
+  personal: '我的帳號', native: '登入帳號', keyUnavailable: '尚未設定安全的帳號儲存空間，請聯絡管理員啟用。',
+  executionUnavailable: '帳號已儲存，執行環境尚未就緒。',
+  nativeUnavailable: '登入環境尚未就緒，請聯絡管理員。',
+  loginUnavailable: '暫時無法連線至原本的登入操作。請重新整理以查看進度，系統未發起新的登入。',
+  deviceInstructions: '開啟登入頁面，使用你的 Codex 帳號輸入這組驗證碼。', openLogin: '開啟 Codex 登入頁面',
+  deviceExpiry: '此要求將於 {{time}} 到期。請保持此頁面開啟以接收結果。', waitingCode: '正在等待登入驗證碼…',
+  cancelLogin: '取消登入', signOutPending: '正在停止目前的程式，完成後將移除帳號憑證。',
+  signed_out: '尚未登入', signing_in: '登入中', ready: '帳號已儲存', reauthentication_required: '請重新登入',
+  unavailable: '無法使用', stopping: '正在停止使用', failed: '操作未完成，請重新整理以確認目前狀態。',
+  missing: '所選的擴充功能無法使用，已保留原有選項。', previous: '上一頁', next: '下一頁',
+  page: '第 {{page}} 頁', status: '狀態', sourceUnavailable: '此帳號來源暫時無法使用。',
+  navigationFailed: '暫時無法開啟管理頁面，已保留目前的選項。'
+}
+export const i18n = createRemoteI18n({ en, 'zh-Hans': zh, 'zh-Hant': zhHant }, 'en')
 export type MessageKey = keyof typeof en
 const states: Record<string, MessageKey> = { ready:'ready', signed_out:'signed_out', signing_in:'signing_in',
   reauthentication_required:'reauthentication_required', unavailable:'unavailable', stopping:'stopping' }
 export const stateLabel = (value: string) => i18n.t(states[value] ?? 'unavailable')
-export const sourceLabel = (label: { en_US: string; zh_Hans: string }, _locale: string) => i18n.label(label)

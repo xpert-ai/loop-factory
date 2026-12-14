@@ -14,7 +14,7 @@ import { ACCOUNT_FEATURE } from './middleware.js'
 import { CodingAccountSessions } from './sessions.js'
 import { brandIcons } from '../brand.js'
 
-const title = { en_US: 'Coding Agent accounts', zh_Hans: 'Coding Agent 账号' }
+const title = { en_US: 'Coding Agent accounts', zh_Hans: 'Coding Agent 账号', zh_Hant: 'Coding Agent 帳號' }
 const selection = z.object({ agent: localAgentSchema, accountId: accountIdSchema, revision: z.number().int().positive() }).strict()
 const deviceSelection = selection.extend({ agent: z.literal('codex') })
 const querySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), accountId: accountIdSchema.optional() }).strict()
@@ -31,17 +31,17 @@ export class CodingAccountView implements IXpertViewExtensionProvider {
       ...(slot === 'agent.workbench.fixed' ? { workbench: { fixed: true, menu: { enabled: true, label: title, icon: brandIcons.accounts, order: 40 } } } : {}),
       clientCommands: [{ key: WORKBENCH_NAVIGATION_OPEN_COMMAND }],
       view: { type: 'remote_component', runtime: 'react', protocolVersion: 1, component: { isolation: 'iframe', entry: 'accounts' }, dataSource: { mode: 'platform' } },
-      parameters: [{ key: 'page', type: 'number', label: { en_US: 'Page', zh_Hans: '页码' } },
-        { key: 'accountId', type: 'string', label: { en_US: 'Account', zh_Hans: '账号' } }],
+      parameters: [{ key: 'page', type: 'number', label: { en_US: 'Page', zh_Hans: '页码', zh_Hant: '頁碼' } },
+        { key: 'accountId', type: 'string', label: { en_US: 'Account', zh_Hans: '账号', zh_Hant: '帳號' } }],
       dataSource: { mode: 'platform', querySchema: { supportsParameters: true, supportsSelection: true }, cache: { enabled: false } },
       actions: [
-        { key: 'create_account', label: { en_US: 'Add account', zh_Hans: '新增账号' }, actionType: 'invoke' },
-        { key: 'set_default', label: { en_US: 'Use by default', zh_Hans: '设为默认' }, actionType: 'invoke' },
-        { key: 'rename_account', label: { en_US: 'Rename account', zh_Hans: '修改名称' }, actionType: 'invoke' },
-        { key: 'start_login', label: { en_US: 'Account login', zh_Hans: '账号登录' }, actionType: 'invoke' },
-        { key: 'cancel_login', label: { en_US: 'Cancel login', zh_Hans: '取消登录' }, actionType: 'invoke' },
-        { key: 'configure_key', label: { en_US: 'Save API key', zh_Hans: '保存 API Key' }, actionType: 'invoke' },
-        { key: 'sign_out', label: { en_US: 'Sign out', zh_Hans: '退出登录' }, actionType: 'invoke' }
+        { key: 'create_account', label: { en_US: 'Add account', zh_Hans: '新增账号', zh_Hant: '新增帳號' }, actionType: 'invoke' },
+        { key: 'set_default', label: { en_US: 'Use by default', zh_Hans: '设为默认', zh_Hant: '設為預設' }, actionType: 'invoke' },
+        { key: 'rename_account', label: { en_US: 'Rename account', zh_Hans: '修改名称', zh_Hant: '重新命名' }, actionType: 'invoke' },
+        { key: 'start_login', label: { en_US: 'Account login', zh_Hans: '账号登录', zh_Hant: '登入帳號' }, actionType: 'invoke' },
+        { key: 'cancel_login', label: { en_US: 'Cancel login', zh_Hans: '取消登录', zh_Hant: '取消登入' }, actionType: 'invoke' },
+        { key: 'configure_key', label: { en_US: 'Save API key', zh_Hans: '保存 API Key', zh_Hant: '儲存 API 金鑰' }, actionType: 'invoke' },
+        { key: 'sign_out', label: { en_US: 'Sign out', zh_Hans: '退出登录', zh_Hant: '登出' }, actionType: 'invoke' }
       ] }]
   }
   private actor(context: XpertResolvedViewHostContext, key: string) {

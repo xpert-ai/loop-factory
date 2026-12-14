@@ -6,7 +6,7 @@ import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { WORKBENCH_EXTENSION_VIEW_TARGET, WORKBENCH_NAVIGATION_OPEN_COMMAND } from '@xpert-ai/contracts'
 import { connect, data, action, command, type Host } from './bridge'
 import { accountDataSchema, type AccountData } from './data'
-import { i18n, stateLabel, sourceLabel, type MessageKey } from './i18n'
+import { i18n, stateLabel, type MessageKey } from './i18n'
 
 function Accounts() {
   useRemoteLocale(i18n)
@@ -111,6 +111,7 @@ function Accounts() {
     finally { if (generation === contextGeneration.current) setBusy(false) }
   }
   const selected = result?.meta.selected, account = result?.meta.account
+  const claudeDisabled = !!result?.meta.localManagement && selected?.status.reason === 'claude_runtime_disabled'
   return <main className="accounts p-4 space-y-4" aria-busy={loading || busy}>
     <header className="flex items-start gap-4 border-b pb-4">
       <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold">{i18n.t('title')}</h1><p className="mt-1 text-sm text-muted-foreground">{i18n.t('description')}</p></div>
@@ -125,7 +126,7 @@ function Accounts() {
         {result.items.map(source => <Button key={source.descriptor.id} variant={selected?.descriptor.id === source.descriptor.id ? 'secondary' : 'ghost'}
           className="w-full h-auto min-h-11 justify-start text-left" disabled={busy} aria-current={selected?.descriptor.id === source.descriptor.id ? 'page' : undefined}
           onClick={() => void choose(source.descriptor.id)}><span className="min-w-0"><span className="block break-words">{source.descriptor.agent}</span>
-            <span className="block text-xs font-normal text-muted-foreground break-words">{sourceLabel(source.descriptor.label, host?.locale ?? 'en')}</span></span></Button>)}
+            <span className="block text-xs font-normal text-muted-foreground break-words">{i18n.label(source.descriptor.label)}</span></span></Button>)}
         {result.meta.total > result.meta.pageSize && <div className="flex flex-wrap gap-2 items-center">
           <Button variant="outline" disabled={page === 1 || busy} onClick={() => void choose(selection,page-1)}>{i18n.t('previous')}</Button>
           <span className="text-sm">{i18n.t('page',{page})}</span><Button variant="outline" disabled={page*result.meta.pageSize>=result.meta.total || busy} onClick={() => void choose(selection,page+1)}>{i18n.t('next')}</Button>
@@ -135,6 +136,7 @@ function Accounts() {
         {result.meta.missingSelection && <p role="status">{i18n.t('missing')}</p>}
         {selected && <><div className="flex flex-wrap gap-3 items-center border-b pb-3"><h2 className="font-medium">{selected.descriptor.agent}</h2>
           <Badge variant="secondary">{stateLabel(selected.status.state)}</Badge></div>
+          {claudeDisabled && <p role="status" className="text-sm text-muted-foreground">{i18n.t('claudeDisabled')}</p>}
           {result.meta.localManagement && <div className="space-y-3 border-b pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-medium">{i18n.t('accountList')}</h3>
               <Button variant="outline" disabled={busy || !result.meta.localManagement.encryptionReady} onClick={() => {
@@ -177,12 +179,12 @@ function Accounts() {
               {account.challenge ? <><p className="text-sm">{i18n.t('deviceInstructions')}</p>
                 <code className="block text-xl font-semibold tracking-widest select-all">{account.challenge.code}</code>
                 <a className="text-sm underline" href={account.challenge.url} target="_blank" rel="noopener noreferrer">{i18n.t('openLogin')}</a>
-                <p className="text-xs text-muted-foreground">{i18n.t('deviceExpiry', { time: new Date(account.challenge.expiresAt).toLocaleTimeString(host?.locale === 'zh-Hans' ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit' }) })}</p>
+                <p className="text-xs text-muted-foreground">{i18n.t('deviceExpiry', { time: i18n.date(account.challenge.expiresAt, { hour: '2-digit', minute: '2-digit' }) })}</p>
               </> : <p role="status" className="text-sm">{i18n.t('waitingCode')}</p>}
               <Button variant="outline" disabled={busy} onClick={() => void mutate('cancel_login')}>{i18n.t('cancelLogin')}</Button>
             </div>}
             {account.state === 'stopping' && <p role="status" className="text-sm">{i18n.t('signOutPending')}</p>}
-            {account.state === 'ready' && !account.executionReady && <p role="status" className="text-sm text-muted-foreground">{i18n.t('executionUnavailable')}</p>}
+            {account.state === 'ready' && !account.executionReady && !claudeDisabled && <p role="status" className="text-sm text-muted-foreground">{i18n.t('executionUnavailable')}</p>}
             {editing ? <form className="space-y-3 max-w-lg" onSubmit={event => {event.preventDefault(); void mutate('configure_key')}}>
               <Label htmlFor="api-key">{i18n.t('apiKey')}</Label><Input id="api-key" type="password" autoComplete="off" value={key} onChange={event => setKey(event.target.value)} disabled={busy} />
               <p className="text-xs text-muted-foreground">{i18n.t('keyHint')}</p><div className="flex gap-2">

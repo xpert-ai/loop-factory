@@ -21,19 +21,19 @@ export const configSchema = z.object({
 export type Config = z.output<typeof configSchema>
 
 export const configForm: JsonSchemaObjectType = { type: 'object', properties: {
-  enabled: { type: 'boolean', title: { en_US: 'Enable sandbox runtime', zh_Hans: '启用沙箱执行器' } },
-  claudeEnabled: { type: 'boolean', title: { en_US: 'Enable Claude Code in the sandbox', zh_Hans: '在沙箱中启用 Claude Code' } },
-  claudeExecutable: { type: 'string', title: { en_US: 'Claude Code path inside sandbox', zh_Hans: '沙箱内 Claude Code 路径' } },
-  claudeModel: { type: 'string', title: { en_US: 'Claude Code model', zh_Hans: 'Claude Code 模型' } },
-  sandboxProvider: { type: 'string', title: { en_US: 'Login sandbox provider', zh_Hans: '登录沙箱 Provider' } },
-  executable: { type: 'string', title: { en_US: 'Codex path inside sandbox', zh_Hans: '沙箱内 Codex 路径' } },
-  model: { type: 'string', title: { en_US: 'Codex model', zh_Hans: 'Codex 模型' } },
-  baseUrl: { type: 'string', title: { en_US: 'Codex API base URL', zh_Hans: 'Codex API 基础地址' } },
-  proxyUrl: { type: 'string', title: { en_US: 'Sandbox outbound proxy', zh_Hans: '沙箱出站代理' },
+  enabled: { type: 'boolean', title: { en_US: 'Enable sandbox runtime', zh_Hans: '启用沙箱执行器', zh_Hant: '啟用沙箱執行器' } },
+  claudeEnabled: { type: 'boolean', title: { en_US: 'Enable Claude Code in the sandbox', zh_Hans: '在沙箱中启用 Claude Code', zh_Hant: '在沙箱中啟用 Claude Code' } },
+  claudeExecutable: { type: 'string', title: { en_US: 'Claude Code path inside sandbox', zh_Hans: '沙箱内 Claude Code 路径', zh_Hant: '沙箱內 Claude Code 路徑' } },
+  claudeModel: { type: 'string', title: { en_US: 'Claude Code model', zh_Hans: 'Claude Code 模型', zh_Hant: 'Claude Code 模型' } },
+  sandboxProvider: { type: 'string', title: { en_US: 'Login sandbox provider', zh_Hans: '登录沙箱 Provider', zh_Hant: '登入沙箱提供者' } },
+  executable: { type: 'string', title: { en_US: 'Codex path inside sandbox', zh_Hans: '沙箱内 Codex 路径', zh_Hant: '沙箱內 Codex 路徑' } },
+  model: { type: 'string', title: { en_US: 'Codex model', zh_Hans: 'Codex 模型', zh_Hant: 'Codex 模型' } },
+  baseUrl: { type: 'string', title: { en_US: 'Codex API base URL', zh_Hans: 'Codex API 基础地址', zh_Hant: 'Codex API 基底網址' } },
+  proxyUrl: { type: 'string', title: { en_US: 'Sandbox outbound proxy', zh_Hans: '沙箱出站代理', zh_Hant: '沙箱對外連線代理' },
     description: { en_US: 'HTTP(S) proxy reachable inside the sandbox. No embedded credentials.',
-      zh_Hans: '填写沙箱内可达的 HTTP(S) 代理地址，不包含账号密码。' } },
+      zh_Hans: '填写沙箱内可达的 HTTP(S) 代理地址，不包含账号密码。', zh_Hant: '輸入沙箱可連線的 HTTP(S) 代理伺服器網址，請勿包含帳號密碼。' } },
   timeoutSeconds: { type: 'number', minimum: 30, maximum: 3600,
-    title: { en_US: 'Execution timeout in seconds', zh_Hans: '执行超时（秒）' } }
+    title: { en_US: 'Execution timeout in seconds', zh_Hans: '执行超时（秒）', zh_Hant: '執行逾時（秒）' } }
 } }
 
 // Inputs are file paths passed as argv, never interpolated into the shell program.

@@ -28,6 +28,8 @@ test('the actual plugin module resolves its own discovery/ORM providers and serv
     const data=await view.getViewData(context,ACCOUNT_VIEW,{})
     assert.deepEqual(data.items.map(s=>s.descriptor.agent).sort(),['claude','codex'])
     const claude=data.items.find(s=>s.descriptor.agent==='claude')
+    assert.equal(claude.descriptor.label.zh_Hant,'Claude Code API 金鑰')
+    assert.equal(data.items.find(s=>s.descriptor.agent==='codex').descriptor.label.zh_Hant,'LoopFactory 帳號')
     assert.equal(claude.status.reason,'claude_runtime_disabled')
     assert.equal(claude.descriptor.runtime.provider,'loopfactory-claude')
     assert.equal(claude.descriptor.runtime.reference,'claude-sandbox')

@@ -26,6 +26,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
+    "test:claude:nsjail": "node test/nsjail/claude.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.remote.json",
     "verify:dist": "node scripts/build.mjs --check"
   },

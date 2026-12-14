@@ -32,7 +32,7 @@ abstract class LocalFileContribution implements CodingContribution {
 @CodingContributionProvider(CODEX_INTEGRATION)
 export class CodexFileContribution extends LocalFileContribution {
   readonly descriptor: CodingContributionDescriptor = { id: CODEX_INTEGRATION, contractVersion: 1,
-    label: { en_US: 'LoopFactory account', zh_Hans: 'LoopFactory 账号' }, agent: 'codex', sourceId: ACCOUNT_PROVIDER,
+    label: { en_US: 'LoopFactory account', zh_Hans: 'LoopFactory 账号', zh_Hant: 'LoopFactory 帳號' }, agent: 'codex', sourceId: ACCOUNT_PROVIDER,
     runtime: { provider: CODEX_PROVIDER, reference: 'codex-sandbox' }, handoff: { schema: 'loopfactory.files', version: 1 } }
   constructor(accounts: CodingAgentAccountService) { super(accounts) }
 }
@@ -41,7 +41,7 @@ export class CodexFileContribution extends LocalFileContribution {
 @CodingContributionProvider(CLAUDE_INTEGRATION)
 export class ClaudeFileContribution extends LocalFileContribution {
   readonly descriptor: CodingContributionDescriptor = { id: CLAUDE_INTEGRATION, contractVersion: 1,
-    label: { en_US: 'Claude Code API key', zh_Hans: 'Claude Code API Key' }, agent: 'claude', sourceId: ACCOUNT_PROVIDER,
+    label: { en_US: 'Claude Code API key', zh_Hans: 'Claude Code API Key', zh_Hant: 'Claude Code API 金鑰' }, agent: 'claude', sourceId: ACCOUNT_PROVIDER,
     runtime: { provider: CLAUDE_PROVIDER, reference: 'claude-sandbox' }, handoff: { schema: 'loopfactory.files', version: 1 } }
   constructor(accounts: CodingAgentAccountService, @Inject(CONFIG) private readonly readConfig: () => Promise<Config>) {
     super(accounts)

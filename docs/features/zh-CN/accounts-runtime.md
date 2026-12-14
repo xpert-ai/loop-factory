@@ -8,7 +8,7 @@
 
 账号属于当前租户、组织和用户，保存在 LoopFactory 的受保护存储中。账号 View 支持新增命名账号、设备登录、API Key 配置、查看登录进度、取消登录、改名、选择默认账号及退出。新增账号保留已有账号；仅已保存的可用账号可设为默认。账号已保存不代表供应商额度充足。
 
-每个 Agent 分别选择默认账号。Claude Code 仅支持 Anthropic API Key。Codex 支持 API Key 或设备登录。
+账号页支持英语、简体中文和繁体中文。Claude Code 未启用时仍可配置密钥，页面会提示需由管理员启用执行器。每个 Agent 分别选择默认账号。Claude Code 仅支持 Anthropic API Key。Codex 支持 API Key 或设备登录。
 
 设备登录在独立受管沙箱操作中执行，刷新页面观察原操作，不重复登录。每个新 Invocation 固定启动时的账号，切换默认只影响后续执行。同一账号同时只允许一个程序持有刷新状态；取消任务保留账号。退出先阻止新使用，再通过原执行生命周期确认停止和清理。
 
@@ -24,7 +24,7 @@ API 重启观察原环境和原进程；取消关联原 Invocation。缺失环�
 
 ## 验收范围
 
-[Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) 默认关闭。在临时容器中，Linux ARM64 版 CLI 已通过模拟接口生成报告和结果文件。尚未验证真实模型访问和 NsJail 端到端交付。
+[Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) 默认关闭。Linux ARM64 版 CLI 在独立 NsJail 中连接模拟接口，覆盖取消、缺失报告及启动回执丢失后的报告恢复。测试通过适配器连接 Runner，尚未验证真实模型访问和 Xpert 端到端交付。
 
 Codex 的真实设备登录、两个账号保留与默认切换、跨任务复用、API 重启、任务取消及后续复用已有本地记录。API Key、退出、刷新竞争与隔离边界有源码/自动化覆盖；供应商真实 token 轮换、真实退出、完整跨用户撤权和 Runner 丢失矩阵仍待验收。
 

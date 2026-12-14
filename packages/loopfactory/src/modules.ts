@@ -29,7 +29,7 @@ export type Config = z.output<typeof configSchema>
 export const configForm: JsonSchemaObjectType = {
   type: 'object' as const,
   properties: {
-    runtimes: { ...runtimeForm, title: { en_US: 'Coding runtime', zh_Hans: '编程执行器' } },
+    runtimes: { ...runtimeForm, title: { en_US: 'Coding runtime', zh_Hans: '编程执行器', zh_Hant: '程式設計執行器' } },
     codingProject: zodToJsonSchema(codingSchema) as unknown as JsonSchemaObjectType,
     codeReview: { ...reviewForm, title: { en_US: 'Code review', zh_Hans: '代码审查' } },
     softwareDelivery: zodToJsonSchema(deliverySchema) as unknown as JsonSchemaObjectType

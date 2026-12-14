@@ -26,4 +26,16 @@ The build creates a separate image. Select it in the runner deployment and verif
 3. Select the authorized `loopfactory-claude` / `claude-sandbox` runtime for a project. The provider reads the task on stdin and runs the [CLI](https://code.claude.com/docs/en/cli-reference) with `--bare`, an isolated home and the Read, Edit and Bash tools. It imports the key from a private attachment into `ANTHROPIC_API_KEY`. Child processes can access it. Run only trusted workloads within the sandbox's file and network policy.
 4. Verify the invocation's `report.md` and `result.json`. A zero exit status alone is insufficient. A missing account or failed launch does not cause a switch to Codex.
 
-The Linux CLI and file handoff were exercised in a disposable container with a simulated local API. This check does not establish live model access or end-to-end NsJail delivery.
+## Run the optional integration test
+
+From the repository root, after building the trusted local image above and installing the workspace dependencies, run
+
+```sh
+corepack pnpm --filter @loopfactory/runtimes run build
+export LOOPFACTORY_NSJAIL_IMAGE="$(docker image inspect --format '{{.Id}}' loopfactory-claude-local:2.1.223)"
+corepack pnpm --filter @loopfactory/runtimes run test:claude:nsjail
+```
+
+Use a local Linux ARM64 Docker engine with cgroup v2 and a compatible Runner. The test starts a **privileged container with the host cgroup namespace**. Only use a verified image on a trusted development machine. The script requires a full local image ID, disables external networking, uses a temporary workspace and opens no host ports. It is excluded from ordinary workspace tests.
+
+A test adapter connects the compiled provider to the Runner. The real CLI calls a simulated Messages endpoint on its own loopback interface using a synthetic key. Each case discards the launch acknowledgement and reloads the provider from a serialized checkpoint. It checks cancellation during a request, rejection of a zero exit without a report, successful file handoff, report recovery and release of private attachments. It does not exercise Xpert host authorization, live Anthropic access or platform Artifact storage.

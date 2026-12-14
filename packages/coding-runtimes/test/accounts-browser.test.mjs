@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
 const channel = 'xpertai.remote_component'
-const local = { descriptor:{id:'local.codex',contractVersion:1,label:{en_US:'LoopFactory account',zh_Hans:'LoopFactory 账号'},
+const local = { descriptor:{id:'local.codex',contractVersion:1,label:{en_US:'LoopFactory account',zh_Hans:'LoopFactory 账号',zh_Hant:'LoopFactory 帳號'},
   agent:'codex',sourceId:'local',runtime:{provider:'fixture',reference:'fixture'},handoff:{schema:'loopfactory.files',version:1}},
   status:{state:'signed_out',management:{provider:'loopfactory_runtimes.accounts',viewKey:'loopfactory_runtimes.accounts__accounts'}} }
 const external = { descriptor:{...local.descriptor,id:'unseen.extension',agent:'new-cli',sourceId:'unseen',label:{en_US:'External account',zh_Hans:'外部账号'}},
@@ -33,12 +33,12 @@ test('production account iframe restores navigation, saves privately, delegates 
     if(window!==window.top)return
     window.fixture={local,external,state:'signed_out',revision:1,accountId:'f1b8a6a3-21a1-40cf-90fd-393c6eb6e25d',selection:undefined,commands:[],actions:[],scopeRevision:1,hold:false,pending:null}
     const f=window.fixture
-    const claude={...local,status:{...local.status},descriptor:{...local.descriptor,id:'local.claude',agent:'claude',
-      label:{en_US:'Claude Code API key',zh_Hans:'Claude Code API Key'}}}
+    const claude={...local,status:{...local.status,state:'unavailable',reason:'claude_runtime_disabled'},descriptor:{...local.descriptor,id:'local.claude',agent:'claude',
+      label:{en_US:'Claude Code API key',zh_Hans:'Claude Code API Key',zh_Hant:'Claude Code API 金鑰'}}}
     f.accounts=[{id:f.accountId,label:'Personal',state:'signed_out',revision:1,method:'api_key',inUse:false}]
     f.defaultAccountId=f.accountId;f.defaultRevision=1
     const post=(target,message)=>target.postMessage({channel,protocolVersion:1,instanceId:'fixture',scopeRevision:f.scopeRevision,...message},'*')
-    f.init=(query={})=>post(document.querySelector('iframe').contentWindow,{type:'init',locale:'zh-Hans',manifest:{key:'loopfactory_runtimes.accounts__accounts'},
+    f.init=(query={},locale='zh-Hans')=>post(document.querySelector('iframe').contentWindow,{type:'init',locale,manifest:{key:'loopfactory_runtimes.accounts__accounts'},
       theme:{mode:f.dark?'dark':'light'},initialQuery:query})
     window.addEventListener('message',event=>{
       const m=event.data
@@ -115,7 +115,31 @@ test('production account iframe restores navigation, saves privately, delegates 
   const keyField=frame.getByLabel('API Key',{exact:true})
   assert.equal(await keyField.getAttribute('type'),'password')
   if(process.env.LOOPFACTORY_CLAUDE_SCREENSHOT)await page.screenshot({path:process.env.LOOPFACTORY_CLAUDE_SCREENSHOT,animations:'disabled'})
+  await frame.getByRole('status').filter({hasText:'Claude Code 尚未启用'}).waitFor()
   await keyField.fill('unsaved-test-value')
+  for (const [locale,lang,title,source,notice,configure] of [
+    ['zh_TW','zh-Hant','Coding Agent 帳號','Claude Code API 金鑰','Claude Code 尚未啟用','設定 API 金鑰'],
+    ['en-US','en','Coding Agent accounts','Claude Code API key','Claude Code is disabled','Configure API key'],
+    ['zh-CN','zh-Hans','Coding Agent 账号','Claude Code API Key','Claude Code 尚未启用','配置 API Key']
+  ]) {
+    await page.evaluate(lang=>window.fixture.init({selectionId:window.fixture.selection},lang),locale)
+    await frame.getByRole('heading',{name:title,exact:true}).waitFor()
+    await frame.getByRole('status').filter({hasText:notice}).waitFor()
+    assert.equal(await frame.locator('html').getAttribute('lang'),lang)
+    assert.equal(await frame.locator('input[type=password]').count(),0)
+    assert.ok((await frame.locator('[aria-current=page]').innerText()).includes(source))
+    if (lang==='zh-Hant') {
+      await frame.getByText('LoopFactory 帳號',{exact:true}).waitFor()
+      await frame.getByText('External account',{exact:true}).waitFor()
+    }
+    await frame.getByRole('heading',{name:'Claude QA',exact:true}).waitFor()
+    await frame.getByRole('button',{name:configure,exact:true}).click()
+    const field=frame.locator('input[type=password]')
+    assert.equal(await field.inputValue(),'')
+    if (process.env.LOOPFACTORY_ACCOUNTS_SCREENSHOTS)
+      await page.screenshot({path:process.env.LOOPFACTORY_ACCOUNTS_SCREENSHOTS+'/'+lang+'.png',animations:'disabled'})
+    await field.fill('unsaved-test-value')
+  }
   await frame.getByRole('button',{name:/codex/}).click()
   await frame.getByRole('heading',{name:'codex',exact:true}).waitFor()
   assert.equal(await frame.locator('input[type=password]').count(),0)

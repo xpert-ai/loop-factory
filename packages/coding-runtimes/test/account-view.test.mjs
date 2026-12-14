@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { configForm } from '../dist/config.js'
 import { CodingAccountView } from '../dist/accounts/view.js'
 import { CodingAccountMiddleware, ACCOUNT_FEATURE } from '../dist/accounts/middleware.js'
 import { ACCOUNT_PROVIDER, ACCOUNT_VIEW } from '../dist/extensions/local-contributions.js'
@@ -91,4 +92,14 @@ test('Claude accepts API keys only and never polls or starts Codex device login'
   assert.deepEqual(calls,[[actor,'claude',4,'synthetic',accountId]])
   await assert.rejects(view.executeViewAction(context,ACCOUNT_VIEW,'configure_key',
     {input:{...input,agent:'unknown',apiKey:'synthetic'}}),{name:'ZodError'})
+})
+
+test('account actions and runtime settings provide all three labels',()=>{
+  const {view}=fixture()
+  const [manifest]=view.getViewManifests(context,'agent.workbench.main')
+  const settings=Object.values(configForm.properties)
+  const labels=[manifest.title,...manifest.actions.map(action=>action.label),...manifest.parameters.map(p=>p.label),
+    ...settings.map(field=>field.title),configForm.properties.proxyUrl.description]
+  for(const label of labels)for(const locale of ['en_US','zh_Hans','zh_Hant'])
+    assert.ok(label[locale]?.trim(),locale+' missing on '+label.en_US)
 })

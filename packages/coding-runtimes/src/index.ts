@@ -27,7 +27,7 @@ export class CodingRuntimesModule {}
 export const plugin: XpertPlugin = {
   meta: { name: manifest.name, version: manifest.version, level: manifest.xpert.module.level,
     artifactNamespace: manifest.xpert.module.artifactNamespace, category: 'integration', author: 'XpertAI',
-    displayName: { en_US: 'LoopFactory Runtimes', zh_Hans: 'LoopFactory 编程执行器' },
+    displayName: { en_US: 'LoopFactory Runtimes', zh_Hans: 'LoopFactory 编程执行器', zh_Hant: 'LoopFactory 程式設計執行器' },
     icon: brandIcons.runtime,
     description: manifest.description, targetApps: ['xpert'], targetAppMeta: { xpert: { types: ['assistant-tool'] } } },
   config: { schema: configSchema, formSchema: configForm, defaults: configSchema.parse({}) },

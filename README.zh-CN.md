@@ -116,7 +116,7 @@ corepack pnpm test:archive packages/loopfactory
 
 ## 宿主要求与当前边界
 
-- **当前执行路径**：Codex 使用 `loopfactory-codex`。[Claude Code](packages/coding-runtimes/images/nsjail-claude/README.md) 使用 `loopfactory-claude` 和独立 API Key，默认关闭。Linux CLI 已通过模拟接口验证，尚未在 NsJail 中验证真实 Claude 交付。
+- **当前执行路径**：Codex 使用 `loopfactory-codex`。[Claude Code](packages/coding-runtimes/images/nsjail-claude/README.md) 使用 `loopfactory-claude` 和独立 API Key，默认关闭。Linux CLI 已在独立 NsJail 中通过模拟接口验证，尚未验证真实模型交付。
 - **需要配对宿主**：通用执行器、沙箱与恢复能力必须就绪，安装插件或升级 SDK 不会自动升级服务端。参见[宿主能力与改造记录](docs/plans/platform-change-review.md)。
 - **预览 SOP**：本地软件包已跑通成功和返工路径，剩余异常场景见[验收记录](docs/implementation/acceptance.md)。[标准 SOP 包](docs/features/zh-CN/sop-authoring.md) 已包含方案评审与冻结、需求到 PR、缺陷修复到 PR、前端预览到 PR 和外部目标发布与安装。远端 PR 交付和实际安装仍需端到端验证。
 - **执行环境前提**：默认模板使用已授权 Runtime Binding 和公开能力。Coding Project 的正式评审/接受、Software Delivery 的 CI/发布要求继续保留，这些场景的完整 NsJail 路径仍需独立验收；核心不以具体外部执行产品为前置。

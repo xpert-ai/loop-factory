@@ -6,7 +6,7 @@ export const CODING_CONTRIBUTION = 'loopfactory_runtimes.coding_contribution'
 export const CODING_CONTRIBUTIONS = 'loopfactory_runtimes.contributions'
 export const NAMESPACE = 'loopfactory_runtimes'
 export type CodingActor = { tenantId: string; organizationId: string | null; userId: string }
-export type CodingLabel = { en_US: string; zh_Hans: string }
+export type CodingLabel = { en_US: string; zh_Hans: string; zh_Hant?: string }
 export type CodingReadiness = 'ready' | 'signed_out' | 'signing_in' | 'reauthentication_required' | 'unavailable'
 /** viewKey is the public, host-namespaced View key accepted by workbench.navigation.open. */
 export type CodingManagementEntry = { provider: string; viewKey: string; selectionId?: string }

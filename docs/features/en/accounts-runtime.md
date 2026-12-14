@@ -8,7 +8,7 @@ Updated on 2026-12-14. See [runtime validation scope](accounts-runtime.md#valida
 
 Accounts belong to the current tenant, organization and user and use protected LoopFactory storage. The account View supports named accounts, device login, API keys, login progress and cancellation, renaming, default selection and signout. Adding an account preserves existing accounts; only a ready saved account can become the default. Saved credentials do not guarantee provider quota.
 
-Each agent has its own default account. Claude Code accepts an Anthropic API key only. Codex accepts an API key or device login.
+The account View supports English, Simplified Chinese and Traditional Chinese. When Claude Code is disabled, its settings remain editable and the View explains how to enable execution. Each agent has its own default account. Claude Code accepts an Anthropic API key only. Codex accepts an API key or device login.
 
 Device login runs as an independent managed sandbox operation. Refreshing observes that operation instead of starting another login. Each invocation pins its original account; changing the default affects future invocations only. One program at a time owns an account's refresh state. Task cancellation preserves the account. Signout blocks new use before confirming termination and cleaning up through the original execution lifecycle.
 
@@ -24,7 +24,7 @@ Independent adapters use public `@xpert-ai/plugin-loopfactory/contracts` and `/e
 
 ## Validation scope
 
-[Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) is disabled by default. The Linux ARM64 CLI produced both handoff files in a disposable container using a simulated API. Live model access and NsJail delivery remain unverified.
+[Claude Code](../../../packages/coding-runtimes/images/nsjail-claude/README.md) is disabled by default. The Linux ARM64 CLI ran in a disposable NsJail with a simulated API. Checks covered cancellation, missing reports and report recovery after a lost launch acknowledgement. The test uses a sandbox adapter. Live model access and end-to-end Xpert delivery remain unverified.
 
 Local Codex records cover real device login, preserving two accounts and switching defaults, reuse across tasks, API restart, cancellation and subsequent reuse. API keys, signout, refresh races and isolation have implementation/automated coverage. Real provider token rotation, real signout, the full cross-user revocation matrix and Runner-loss scenarios still need acceptance.
 
