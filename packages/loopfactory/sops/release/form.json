@@ -1,0 +1,63 @@
+{
+  "templateRef": "agent-plugin:loopfactory-standard-sops:release@1.0.0",
+  "description": {
+    "en_US": "Select separate release and verification Assistants. The owner or manager must approve the package, external target, replacement and restart permissions.",
+    "zh_Hans": "请为交付和验收选择不同的助手。项目所有者或管理员须确认包版本与摘要、外部目标、覆盖和重启权限。",
+    "zh_Hant": "請為交付與驗收選擇不同的助理。專案擁有者或管理員須確認套件版本與摘要、外部目標、覆寫和重新啟動權限。"
+  },
+  "assistantSlots": [
+    {
+      "slot": "coordinator",
+      "label": {
+        "en_US": "Coordinator",
+        "zh_Hans": "协调助手",
+        "zh_Hant": "協調助理"
+      },
+      "description": {
+        "en_US": "Checks the original package and upstream acceptance, then issues the verified receipt.",
+        "zh_Hans": "核对原包与上游验收记录，汇总独立验收结果并签发回执。",
+        "zh_Hant": "核對原始套件與上游驗收紀錄，彙整獨立驗收結果並簽發回條。"
+      }
+    },
+    {
+      "slot": "planner",
+      "label": {
+        "en_US": "Release planner",
+        "zh_Hans": "发布规划助手",
+        "zh_Hant": "發布規劃助理"
+      },
+      "description": {
+        "en_US": "Inspects the target read-only and documents impact, scope and recovery options.",
+        "zh_Hans": "只读检查目标，列出影响、授权范围和恢复方案。",
+        "zh_Hant": "以唯讀方式檢查目標，列出影響、授權範圍和復原方案。"
+      }
+    },
+    {
+      "slot": "operator",
+      "label": {
+        "en_US": "Release operator",
+        "zh_Hans": "交付操作助手",
+        "zh_Hant": "交付操作助理"
+      },
+      "description": {
+        "en_US": "Rechecks approval and delivers the original package using the authorized tool.",
+        "zh_Hans": "复核批准记录，使用获准工具交付原包。",
+        "zh_Hant": "複查核准紀錄，使用獲准工具交付原始套件。"
+      }
+    },
+    {
+      "slot": "verifier",
+      "label": {
+        "en_US": "Independent verifier",
+        "zh_Hans": "独立验收助手",
+        "zh_Hant": "獨立驗收助理"
+      },
+      "description": {
+        "en_US": "Checks the installed version and digest on the live target and runs all required checks.",
+        "zh_Hans": "独立核对目标上的实际版本和摘要，执行所有必需检查。",
+        "zh_Hant": "獨立核對目標上的實際版本與摘要，執行所有必要檢查。"
+      }
+    }
+  ],
+  "parameters": []
+}

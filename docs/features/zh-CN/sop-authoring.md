@@ -33,7 +33,7 @@ LoopFactory 总 Assistant 可在选定项目中规划 SOP、编辑 workarea 文�
 
 ## 标准 SOP 文件包
 
-[标准包](../../../packages/loopfactory/sops/plugin.json) 1.3.0 提供四个三语组件。它们由总 Assistant 使用通用 SOP Tools 生成初稿，经工程校对后由 Xpert 解析与调度。
+[标准包](../../../packages/loopfactory/sops/plugin.json) 1.4.0 提供五个三语组件。它们由总 Assistant 使用通用 SOP Tools 生成初稿，经工程校对后由 Xpert 解析与调度。
 
 | 模板 | 使用场景 | 验收依据 |
 | --- | --- | --- |
@@ -41,6 +41,7 @@ LoopFactory 总 Assistant 可在选定项目中规划 SOP、编辑 workarea 文�
 | `feature-pr@1.1.0` | 实现明确的需求 | 需求和验收用例、固定候选、独立验证及审查 |
 | [bugfix@1.0.0](../../../packages/loopfactory/sops/bugfix/README.md) | 修复可复现的缺陷 | 先在原始基线复现，定位根因后做最小修复，再独立重跑同一用例、检查相关回归并审查 |
 | [frontend@1.0.0](../../../packages/loopfactory/sops/frontend/README.md) | 在真实浏览器中验收前端改动 | 固定构建的受控预览、交互与请求记录、视觉、无障碍与回归证据、人工预览确认 |
+| [release@1.0.0](../../../packages/loopfactory/sops/release/README.md) | 向一个外部目标交付已验收的包 | 上游验收记录、影响评估、明确授权、操作回执及独立目标验收 |
 
 设计流程只交付文档。协调助手澄清需求，设计助手编写方案，独立评审助手检查可行性、风险和验收覆盖。项目 owner 或 manager 批准后，协调助手核对批准记录和原件摘要，签发冻结回执。退回后等待新版需求，取消则结束。修改方案必须重新评审和批准。后续开发需另行发起，可显式引用冻结版本。
 
@@ -50,11 +51,13 @@ LoopFactory 总 Assistant 可在选定项目中规划 SOP、编辑 workarea 文�
 
 三个 PR 流程均由项目 owner 或 manager 对本次固定候选进行人工决定。批准后才可进入 PR 阶段，退回则等待新需求版本，取消则终止。提交交付回执前须核实获批 head 上的所有必需 CI 检查。声明校验不验证实际复现、远端权限或 CI 结果。
 
+发布流程要求项目所有者或管理员批准指定包的版本与摘要、目标、覆盖和重启权限。交付与验收分别绑定不同助手，验收助手独立检查实际目标。禁止重新打包或重放结果不明的操作。失败后保留真实结果，目标未配置明确获批的恢复方案时等待人工处理。`current-instance` 沿用平台安装节点，文件阶段不授予宿主安装权限。
+
 ### 导入与改编
 
-1. 运行 `corepack pnpm pack:plugins`。在 **插件 → Agent 插件** 导入 `loopfactory-standard-sops-1.3.0.zip`，或通过获准项目的工作区发布完整文件包。安装原生插件不会自动发布标准包。
+1. 运行 `corepack pnpm pack:plugins`。在 **插件 → Agent 插件** 导入 `loopfactory-standard-sops-1.4.0.zip`，或通过获准项目的工作区发布完整文件包。安装原生插件不会自动发布标准包。
 2. 在 **流水线模板** 选择所需版本，复制完整包到项目新目录。包中所有路径相对 plugin.json。复制后若更换包名，同步修改每个保留组件的 `template.key`、`binding.templateRef` 和 `form.templateRef`。
-3. 修改已发布内容时升级对应组件版本。feature-pr 与 bugfix 共用 PR 说明，frontend 单独复核预览。三个模板共用交付回执说明。修改共用文件须检查所有引用它的组件版本。整包校验时确认预览包含清单中的全部组件且无错误。已有项目可继续使用旧版 feature-pr。
+3. 修改已发布内容时升级对应组件版本。feature-pr 与 bugfix 共用 PR 说明，frontend 单独复核预览。三个 PR 模板共用交付回执说明。修改共用文件须检查所有引用它的组件版本。整包校验时确认预览包含清单中的全部组件且无错误。已有项目可继续使用旧版 feature-pr。
 4. 获准发布后，按精确资源引用另行绑定。为实现、验证、审查配置独立助手和实际 Runtime，启动和远端操作均需对应授权。
 
 ### 已发布旧版的验证范围

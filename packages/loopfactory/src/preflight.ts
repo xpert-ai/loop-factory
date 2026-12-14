@@ -94,6 +94,19 @@ export async function inspectSetup(registry: RuntimeCapabilityRegistry, context:
     add('browser', 'unverified', 'browser_interaction_check_required')
     result.nextActions.push('verify_preview_access', 'verify_browser_interactions')
   }
+  if (sop.key === 'loopfactory.release@1') {
+    if (binding) {
+      const { operator, verifier } = binding.configuration.binding.executorBindings ?? {}
+      const independent = operator?.kind === 'assistant' && verifier?.kind === 'assistant'
+        && operator.selectionKey !== verifier.selectionKey
+      add('independence', independent ? 'passed' : 'blocked', independent ? 'distinct_release_roles' : 'independent_verifier_required')
+      if (!independent) result.nextActions.push('bind_independent_verifier')
+    }
+    add('candidate', 'unverified', 'candidate_acceptance_check_required')
+    add('target', 'unverified', 'release_authorization_check_required')
+    add('verification', 'unverified', 'target_verification_check_required')
+    result.nextActions.push('verify_candidate_acceptance', 'verify_release_authorization', 'verify_target_access')
+  }
   // Public catalog metadata does not prove a role's model, executor permissions, quota or live environment.
   add('execution', 'unverified', 'role_execution_check_required')
   result.nextActions.push('verify_role_runtime_and_model')

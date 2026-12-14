@@ -73,7 +73,7 @@ test('missing roles and a standard SOP that has not been imported produce concre
   const f = fixture(); f.state.assistants = []
   const report = await f.service.preflight(f.context, { sopKey })
   assert.equal(report.checks.find(item => item.key === 'roles').code, 'roles_unavailable')
-  for (const key of ['loopfactory.feature-pr@1', 'loopfactory.bugfix@1', 'loopfactory.design@1', 'loopfactory.frontend@1']) {
+  for (const key of ['loopfactory.feature-pr@1', 'loopfactory.bugfix@1', 'loopfactory.design@1', 'loopfactory.frontend@1', 'loopfactory.release@1']) {
     const standard = await f.service.preflight(f.context, { sopKey: key })
     assert.equal(standard.checks[0].code, 'template_not_in_project')
     assert.equal(standard.state, 'blocked')
@@ -103,4 +103,22 @@ test('implemented package SOP is discoverable without inventing a formal-accept 
   assert.equal(local.availability, 'in-project-catalog')
   assert.equal(catalog.sops.find(item => item.key === 'loopfactory.feature-pr@1').status, 'declarative-template')
   assert.equal((await f.service.preflight(f.context, { sopKey })).state, 'needs_verification')
+})
+
+test('release requires a separate verifier and never infers approval from a valid binding', async () => {
+  const f = fixture('agent-plugin:loopfactory-standard-sops:release@1.0.0')
+  const input = { sopKey: 'loopfactory.release@1' }
+  const roles = f.state.bindings[0].configuration.binding.executorBindings
+  roles.operator = roles.verifier
+  const blocked = await f.service.preflight(f.context, input)
+  assert.equal(blocked.state, 'blocked')
+  assert(blocked.nextActions.includes('bind_independent_verifier'))
+  roles.operator = roles.developer
+  const report = await f.service.preflight(f.context, input)
+  assert.equal(report.state, 'needs_verification')
+  assert.equal(report.checks.find(c => c.key === 'independence').state, 'passed')
+  for (const key of ['candidate', 'target', 'verification']) {
+    assert.equal(report.checks.find(c => c.key === key).state, 'unverified')
+  }
+  assert.equal(f.state.sourceReads, 0)
 })

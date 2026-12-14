@@ -118,7 +118,7 @@ corepack pnpm test:archive packages/loopfactory
 
 - **当前执行路径**：通过 `loopfactory-codex` Runtime Provider 在 NsJail 中运行 Codex。Claude Code 及其他外部执行环境、认证适配器是后续扩展方向，尚未包含实现。
 - **需要配对宿主**：通用执行器、沙箱与恢复能力必须就绪，安装插件或升级 SDK 不会自动升级服务端。参见[宿主能力与改造记录](docs/plans/platform-change-review.md)。
-- **预览 SOP**：本地软件包已跑通成功和返工路径，剩余异常场景见[验收记录](docs/implementation/acceptance.md)。[标准 SOP 包](docs/features/zh-CN/sop-authoring.md) 已包含方案评审与冻结、需求到 PR、缺陷修复到 PR 和前端预览到 PR，远端交付仍需端到端验证。
+- **预览 SOP**：本地软件包已跑通成功和返工路径，剩余异常场景见[验收记录](docs/implementation/acceptance.md)。[标准 SOP 包](docs/features/zh-CN/sop-authoring.md) 已包含方案评审与冻结、需求到 PR、缺陷修复到 PR、前端预览到 PR 和外部目标发布与安装。远端 PR 交付和实际安装仍需端到端验证。
 - **执行环境前提**：默认模板使用已授权 Runtime Binding 和公开能力。Coding Project 的正式评审/接受、Software Delivery 的 CI/发布要求继续保留，这些场景的完整 NsJail 路径仍需独立验收；核心不以具体外部执行产品为前置。
 - **模型与 CLI 分别连接**：角色助手需要可用的平台模型，Codex 需要独立有效账号。登录其中一方不会配置另一方；账号复用遵守现有用户与组织范围。
 - **有界产物**：本地软件包候选单文件上限 24 MiB、总量上限 64 MiB，更大产物需要后续支持。Agent 的通过报告不会批准人工节点，也不授予对外发布权限。

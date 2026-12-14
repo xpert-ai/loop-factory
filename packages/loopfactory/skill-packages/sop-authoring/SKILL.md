@@ -123,6 +123,66 @@ stage documents. Apply the localization checklist below to **new** files too.
    issues. Also audit business rules and translations. Schema validation
    cannot detect wrong-language prose or inappropriate approval conditions.
 
+### Release an accepted package
+
+For release or installation templates, put the following checks in the
+workflow. Never ask for live credentials, perform an installation or publish
+anything while authoring. Use these defaults for the standard release SOP.
+Use five file work nodes and a human gate.
+
+**新增子组件先检查包根路径。** 在标准包中添加 release 时，直接按以下方式
+写入 `release/sop.json`。所有路径相对于 plugin.json 所在目录。
+
+    "pipeline": "release/pipeline.json",
+    "form": "release/form.json",
+
+每个阶段的 instructions 路径也必须以 `release/stages/` 开头，例如
+`release/stages/zh_Hant/apply_release.md`。每个 diagram stage 只用
+key、label、order 三个字段，省略 icon。不要猜测图标值。
+
+**未发布的草稿也必须通过校验。** 若出现 PIPELINE_TEMPLATE_IDENTITY_MISMATCH，
+先从包根解析上述引用。`"pipeline":"pipeline.json"` 会读到根组件的流水线。
+修正子组件路径，再核对身份和两个 templateRef，保留原组件。若仍出现
+invalid_pipeline_template，检查新流水线的 stages，删除可选 icon 后重新校验。
+只读检查或重复校验相同文件不能修复错误。必须在本轮修改并重新校验，直至
+valid=true、无 issues 且预览包含全部组件。仍有错误时如实报告失败。
+
+| Work node | Slot | Required files |
+| --- | --- | --- |
+| `verify_candidate` | coordinator | candidate.json, acceptance.md |
+| `plan_release` | planner | impact.md, approval-request.json |
+| `apply_release` | operator | operation.json, operation.log |
+| `verify_target` | verifier | verification.json, verification.log |
+| `deliver_receipt` | coordinator | release-receipt.json, release-report.md |
+
+1. Accept only the immutable Artifact version with its original acceptance
+   evidence, including formal acceptance whenever the source SOP requires it.
+   Check packageName, packageVersion, artifactId, versionId, sha256 and size.
+   Do not rebuild, repackage or substitute another candidate.
+2. Plan one explicit targetId and scope. Record baseline, impact, allowed
+   actions, expiry, allowReplace, allowRestart and any approved recovery plan.
+   Default privileges to off. Use the existing platform deployment flow for
+   current-instance. Never install on the host through a generic file stage.
+3. Use `human_approval` with the requested project roles. Both the gate and
+   `apply_release` read `plan_release.result` as previous. Only approved leads
+   to the operation. Rework awaits a new subject and cancellation stops.
+   Pin the exact candidate, target and permissions. Require a verifiable
+   current decision. Neither an approval request nor successful validation
+   authorizes release. Recheck before writing. Stop on drift or missing proof.
+4. Use an authorized external delivery tool and record its real operationId.
+   Reconcile unknown results without replay. For the release binding set
+   maxConcurrentExecutions and maxTechnicalAttemptsPerNode to 1.
+5. Independently inspect the live target and run the approved checks. Keep
+   failed evidence and withhold summary acceptance. Follow only an explicitly
+   approved recovery plan, otherwise wait for a human. Recovery is not success.
+   Trace real installation and applicable Git or PR receipts. Never invent
+   records, expand scope, or issue a success receipt on missing evidence.
+
+Use separate operator and verifier assistants. Keep these identities, stop
+conditions, exact filenames and dual file delivery in every translation.
+Use release-specific instructions even for the receipt. The PR templates
+assume different inputs and never grant permission to release.
+
 ### Frontend delivery with a human preview
 
 For a frontend-to-PR request, draft this file workflow directly. Browser

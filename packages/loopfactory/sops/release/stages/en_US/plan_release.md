@@ -1,0 +1,8 @@
+# Define the approval scope
+
+1. Read `requirement` and the accepted candidate.json and acceptance.md in `previous`. Verify their Artifact versions, sha256 and size, then confirm the upstream decisions against the original package. Inspect one external targetId read-only. For current-instance stop and use the existing platform installation flow. Never install on the host from this stage.
+2. In `impact.md` record the baseline version and digest, dependencies, affected users, downtime, required privileges and risks. Confirm a scoped delivery tool can deduplicate requests and query their results. Require an independent verifier with live access and nonempty requiredChecks with expected results.
+3. In `approval-request.json` bind runId, roundId, packageName, packageVersion, artifactId, versionId, sha256, size, evidence references, targetId, baseline, tool, allowedActions, expiresAt and requiredChecks. Set allowReplace and allowRestart to false unless explicitly requested. Include a configured recoveryPlan with exact triggers, scope and prior version or set it to null. Identify any permitted Git or PR action and exact repository and revision. Omitted actions are forbidden.
+4. Set status=ready only for a complete, verifiable request. Missing evidence, uncertain scope or unavailable checks require clarification. Stop and withhold summary acceptance. An owner or manager must approve this exact request. Planning grants no write access.
+
+Write both redacted files to the assigned Project destinations and the current Invocation delivery directory. Verify both copies and exported Artifacts before accepting the original summary.

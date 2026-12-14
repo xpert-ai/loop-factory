@@ -1,0 +1,456 @@
+{
+  "schemaVersion": 1,
+  "template": {
+    "key": "agent-plugin:loopfactory-standard-sops:release",
+    "version": "1.0.0",
+    "title": {
+      "en_US": "LoopFactory Standard SOP: Release and installation",
+      "zh_Hans": "LoopFactory 标准 SOP：发布与安装",
+      "zh_Hant": "LoopFactory 標準 SOP：發布與安裝"
+    },
+    "projectTypes": [
+      {
+        "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+        "projectTypeKey": "coding"
+      }
+    ],
+    "executionAuthority": "platform",
+    "topology": {
+      "source": "definition"
+    },
+    "subjectResolverRef": "platform.document-subject@1",
+    "roles": [
+      {
+        "key": "coordinator",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "planner",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "operator",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "verifier",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "approver",
+        "allowedKinds": [
+          "human"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "key": "coordinator",
+        "roleKey": "coordinator",
+        "label": {
+          "en_US": "Coordinator",
+          "zh_Hans": "协调助手",
+          "zh_Hant": "協調助理"
+        },
+        "order": 0
+      },
+      {
+        "key": "planner",
+        "roleKey": "planner",
+        "label": {
+          "en_US": "Release planner",
+          "zh_Hans": "发布规划助手",
+          "zh_Hant": "發布規劃助理"
+        },
+        "order": 1
+      },
+      {
+        "key": "operator",
+        "roleKey": "operator",
+        "label": {
+          "en_US": "Release operator",
+          "zh_Hans": "交付操作助手",
+          "zh_Hant": "交付操作助理"
+        },
+        "order": 2
+      },
+      {
+        "key": "verifier",
+        "roleKey": "verifier",
+        "label": {
+          "en_US": "Independent verifier",
+          "zh_Hans": "独立验收助手",
+          "zh_Hant": "獨立驗收助理"
+        },
+        "order": 3
+      },
+      {
+        "key": "approval",
+        "roleKey": "approver",
+        "label": {
+          "en_US": "Approver",
+          "zh_Hans": "审批人",
+          "zh_Hant": "核准人"
+        },
+        "order": 4
+      }
+    ],
+    "stages": [
+      {
+        "key": "verify_candidate",
+        "label": {
+          "en_US": "Check package acceptance",
+          "zh_Hans": "核对候选包验收记录",
+          "zh_Hant": "核對候選套件驗收紀錄"
+        },
+        "order": 0
+      },
+      {
+        "key": "plan_release",
+        "label": {
+          "en_US": "Assess target and impact",
+          "zh_Hans": "评估目标与影响",
+          "zh_Hant": "評估目標與影響"
+        },
+        "order": 1
+      },
+      {
+        "key": "apply_release",
+        "label": {
+          "en_US": "Deliver the approved package",
+          "zh_Hans": "交付获批的原包",
+          "zh_Hant": "交付獲准的原始套件"
+        },
+        "order": 2
+      },
+      {
+        "key": "verify_target",
+        "label": {
+          "en_US": "Verify the live target",
+          "zh_Hans": "独立验收目标",
+          "zh_Hant": "獨立驗收目標"
+        },
+        "order": 3
+      },
+      {
+        "key": "deliver_receipt",
+        "label": {
+          "en_US": "Issue the release receipt",
+          "zh_Hans": "签发发布回执",
+          "zh_Hant": "簽發發布回條"
+        },
+        "order": 4
+      }
+    ],
+    "nodes": [
+      {
+        "key": "verify_candidate",
+        "kind": "work",
+        "label": {
+          "en_US": "Check package acceptance",
+          "zh_Hans": "核对候选包验收记录",
+          "zh_Hant": "核對候選套件驗收紀錄"
+        },
+        "stageKey": "verify_candidate",
+        "laneKey": "coordinator",
+        "executorSlot": "coordinator",
+        "operationRef": "platform.file-stage-start@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "plan_release",
+        "kind": "work",
+        "label": {
+          "en_US": "Assess target and impact",
+          "zh_Hans": "评估目标与影响",
+          "zh_Hant": "評估目標與影響"
+        },
+        "stageKey": "plan_release",
+        "laneKey": "planner",
+        "executorSlot": "planner",
+        "operationRef": "platform.file-stage@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "verify_candidate",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "human_approval",
+        "kind": "human_gate",
+        "label": {
+          "en_US": "Review version, digest, target, replacement and restart permissions",
+          "zh_Hans": "确认版本、摘要、目标、覆盖和重启权限",
+          "zh_Hant": "確認版本、摘要、目標、覆寫與重新啟動權限"
+        },
+        "stageKey": "plan_release",
+        "laneKey": "approval",
+        "policyRef": "platform.file-stage-approval@1",
+        "candidateRoleKey": "approver",
+        "outcomes": [
+          "approved",
+          "rework",
+          "cancelled"
+        ],
+        "outcomeLabels": {
+          "approved": {
+            "en_US": "Approve this package and target within the stated scope",
+            "zh_Hans": "批准按指定范围向该目标交付此包",
+            "zh_Hant": "核准依指定範圍將此套件交付至該目標"
+          },
+          "rework": {
+            "en_US": "Request a revised plan",
+            "zh_Hans": "退回修改方案",
+            "zh_Hant": "退回修訂方案"
+          },
+          "cancelled": {
+            "en_US": "Cancel this release",
+            "zh_Hans": "取消本次发布",
+            "zh_Hant": "取消本次發布"
+          }
+        },
+        "inputBindings": {
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "plan_release",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "decision": "platform.human-decision@1"
+        }
+      },
+      {
+        "key": "apply_release",
+        "kind": "work",
+        "label": {
+          "en_US": "Deliver the approved package",
+          "zh_Hans": "交付获批的原包",
+          "zh_Hant": "交付獲准的原始套件"
+        },
+        "stageKey": "apply_release",
+        "laneKey": "operator",
+        "executorSlot": "operator",
+        "operationRef": "platform.file-stage@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "plan_release",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "verify_target",
+        "kind": "work",
+        "label": {
+          "en_US": "Verify the live target",
+          "zh_Hans": "独立验收目标",
+          "zh_Hant": "獨立驗收目標"
+        },
+        "stageKey": "verify_target",
+        "laneKey": "verifier",
+        "executorSlot": "verifier",
+        "operationRef": "platform.file-stage@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "apply_release",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "deliver_receipt",
+        "kind": "work",
+        "label": {
+          "en_US": "Issue the release receipt",
+          "zh_Hans": "签发发布回执",
+          "zh_Hant": "簽發發布回條"
+        },
+        "stageKey": "deliver_receipt",
+        "laneKey": "coordinator",
+        "executorSlot": "coordinator",
+        "operationRef": "platform.file-stage@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "verify_target",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "delivered",
+        "kind": "terminal",
+        "outcome": "delivered",
+        "stageKey": "deliver_receipt"
+      },
+      {
+        "key": "rework",
+        "kind": "terminal",
+        "outcome": "rework",
+        "stageKey": "plan_release",
+        "disposition": "await_new_subject"
+      },
+      {
+        "key": "cancelled",
+        "kind": "terminal",
+        "outcome": "cancelled",
+        "stageKey": "plan_release"
+      }
+    ],
+    "edges": [
+      {
+        "from": "verify_candidate",
+        "to": "plan_release"
+      },
+      {
+        "from": "plan_release",
+        "to": "human_approval"
+      },
+      {
+        "from": "human_approval",
+        "to": "apply_release",
+        "outcome": "approved"
+      },
+      {
+        "from": "human_approval",
+        "to": "rework",
+        "outcome": "rework"
+      },
+      {
+        "from": "human_approval",
+        "to": "cancelled",
+        "outcome": "cancelled"
+      },
+      {
+        "from": "apply_release",
+        "to": "verify_target"
+      },
+      {
+        "from": "verify_target",
+        "to": "deliver_receipt"
+      },
+      {
+        "from": "deliver_receipt",
+        "to": "delivered"
+      }
+    ],
+    "roundPolicy": {
+      "entryNodeKey": "verify_candidate",
+      "maxRounds": 10,
+      "onRework": "await_new_subject_then_next_round",
+      "onLimit": "attention",
+      "newVersionWhileActive": "supersede_round",
+      "terminalOutcomes": [
+        "delivered",
+        "rework",
+        "cancelled"
+      ]
+    },
+    "failurePolicy": {
+      "requiredNodeFailure": "block_and_attention",
+      "unknownExecution": "inspect_without_replay"
+    },
+    "presentation": {
+      "views": [
+        "tasks",
+        "pipeline",
+        "agent_timeline"
+      ],
+      "evidenceTypes": [
+        "platform.file-stage-evidence-schema@1",
+        "platform.human-decision@1"
+      ]
+    }
+  },
+  "binding": {
+    "templateRef": "agent-plugin:loopfactory-standard-sops:release@1.0.0",
+    "roleBindings": {
+      "approver": {
+        "kind": "human",
+        "selectionKey": "project-approver",
+        "approval": {
+          "projectRoles": [
+            "owner",
+            "manager"
+          ]
+        }
+      }
+    },
+    "executorBindings": {
+      "coordinator": {
+        "kind": "assistant",
+        "selectionKey": "configure-coordinator",
+        "roleKey": "coordinator"
+      },
+      "planner": {
+        "kind": "assistant",
+        "selectionKey": "configure-planner",
+        "roleKey": "planner"
+      },
+      "operator": {
+        "kind": "assistant",
+        "selectionKey": "configure-operator",
+        "roleKey": "operator"
+      },
+      "verifier": {
+        "kind": "assistant",
+        "selectionKey": "configure-verifier",
+        "roleKey": "verifier"
+      }
+    },
+    "parameters": {},
+    "limits": {
+      "maxConcurrentExecutions": 1,
+      "maxTechnicalAttemptsPerNode": 1
+    }
+  }
+}

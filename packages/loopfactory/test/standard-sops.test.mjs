@@ -43,6 +43,10 @@ const workflows = {
     before: ['define_pages', 'implement_ui', 'build_preview', 'verify_browser', 'check_accessibility', 'review_code'],
     after: prDelivery, independent: ['implement_ui', 'build_preview', 'verify_browser', 'review_code']
   },
+  release: {
+    before: ['verify_candidate', 'plan_release'], after: ['apply_release', 'verify_target', 'deliver_receipt'],
+    independent: ['plan_release', 'apply_release', 'verify_target']
+  },
   design: {
     terminal: 'frozen', before: ['clarify_requirements', 'produce_design', 'review_design'], after: ['freeze_design'],
     independent: ['clarify_requirements', 'produce_design', 'review_design']
@@ -51,7 +55,7 @@ const workflows = {
 
 test('standard SOP package contains exactly its declared resources', async () => {
   assert.equal(manifest.name, 'loopfactory-standard-sops')
-  assert.equal(manifest.version, '1.3.0')
+  assert.equal(manifest.version, '1.4.0')
   assert.deepEqual(entries.map(entry => entry.key).sort(), Object.keys(workflows).sort())
   for (const entry of entries) {
     const declaration = agentPipelineTemplateSchema.parse(await json(entry.path))
@@ -232,5 +236,53 @@ test('frontend binds approval and PR work to the same verified preview in every 
       assert(review.includes(field) && pr.includes(field), `Missing frontend authorization field ${field} in ${locale}`)
     }
     assert(pr.includes('human_approval') && pr.includes('approved') && pr.includes('completed/success'))
+  }
+})
+
+test('release restricts attempts and preserves the approved package, target and evidence in every locale', async () => {
+  const { stages, pipeline } = await json('release/sop.json')
+  const { template, binding } = await json(pipeline)
+  const work = template.nodes.filter(n => n.kind === 'work')
+  assert.deepEqual(Object.fromEntries(work.map(n => [n.key, n.executorSlot])), {
+    verify_candidate: 'coordinator', plan_release: 'planner', apply_release: 'operator',
+    verify_target: 'verifier', deliver_receipt: 'coordinator'
+  })
+  const slots = ['coordinator', 'operator', 'planner', 'verifier']
+  assert.deepEqual(Object.keys(binding.executorBindings).sort(), slots)
+  for (const slot of slots) {
+    assert.equal(binding.executorBindings[slot].kind, 'assistant')
+    assert.deepEqual(template.roles.find(r => r.key === slot).allowedKinds, ['assistant'])
+  }
+  assert.deepEqual(binding.limits, { maxConcurrentExecutions: 1, maxTechnicalAttemptsPerNode: 1 })
+  assert.equal(template.failurePolicy.requiredNodeFailure, 'block_and_attention')
+  assert.equal(template.failurePolicy.unknownExecution, 'inspect_without_replay')
+  const outputs = {
+    verify_candidate: ['candidate.json', 'acceptance.md'],
+    plan_release: ['impact.md', 'approval-request.json'],
+    apply_release: ['operation.json', 'operation.log'],
+    verify_target: ['verification.json', 'verification.log'],
+    deliver_receipt: ['release-receipt.json', 'release-report.md']
+  }
+  for (const [key, files] of Object.entries(outputs)) assert.deepEqual(stages[key].files, files)
+  const approval = template.nodes.find(n => n.key === 'human_approval').outcomeLabels.approved
+  for (const [locale, target] of [['en_US', 'target'], ['zh_Hans', '目标'], ['zh_Hant', '目標']]) {
+    assert(approval[locale].includes(target))
+    const identity = ['packageName', 'packageVersion', 'artifactId', 'versionId', 'sha256', 'size']
+    const scope = ['runId', 'roundId', 'targetId', 'allowReplace', 'allowRestart', 'allowedActions',
+      'expiresAt', 'baseline', 'recoveryPlan', 'current-instance']
+    const required = {
+      verify_candidate: identity,
+      plan_release: [...identity, ...scope, ...outputs.verify_candidate, 'requiredChecks'],
+      apply_release: [...identity, ...scope, ...outputs.plan_release, 'human_approval', 'approved',
+        'project_get_pipeline', 'currentRoundId', 'generation', 'outputKey', 'operationId'],
+      verify_target: [...outputs.apply_release, 'targetId', 'sha256', 'operationId', 'requiredChecks', 'status=pass', 'recoveryPlan'],
+      deliver_receipt: [...identity, ...outputs.verify_target, 'targetId', 'operationId', 'human_approval', 'status=pass']
+    }
+    for (const [key, fields] of Object.entries(required)) {
+      const path = stages[key].instructions[locale]
+      assert(path.startsWith(`release/stages/${locale}/`))
+      const instruction = await read(path)
+      for (const field of fields) assert(instruction.includes(field), `${path} missing ${field}`)
+    }
   }
 })

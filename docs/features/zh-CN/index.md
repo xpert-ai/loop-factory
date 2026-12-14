@@ -5,7 +5,7 @@
 各页说明当前已实现的功能、本地验证范围和仍待验收的业务场景。
 
 - [安装、入口与配置检查](getting-started.md)
-- [SOP 编写、版本管理与方案、需求、缺陷修复和前端模板](sop-authoring.md)
+- [SOP 编写、版本管理与方案、需求、缺陷修复、前端与发布模板](sop-authoring.md)
 - [账号与 Coding Runtime](accounts-runtime.md)
 - [固定版本代码审查](review.md)
 - [本地软件包交付](package-delivery.md)

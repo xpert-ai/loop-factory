@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "key": "release",
+  "version": "1.0.0",
+  "title": {
+    "en_US": "Release and installation",
+    "zh_Hans": "发布与安装",
+    "zh_Hant": "發布與安裝"
+  },
+  "description": {
+    "en_US": "Deliver the exact accepted package to an approved external target. Verify the live result independently and retain the deployment receipt.",
+    "zh_Hans": "将已验收的原包交付到明确获批的外部目标，独立验收实际结果并保存部署回执。",
+    "zh_Hant": "將已驗收的原始套件交付至明確核准的外部目標，獨立驗收實際結果並保留部署回條。"
+  },
+  "projectTypes": [
+    {
+      "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+      "projectTypeKey": "coding"
+    }
+  ],
+  "pipeline": "release/pipeline.json",
+  "form": "release/form.json",
+  "stages": {
+    "verify_candidate": {
+      "instructions": {
+        "en_US": "release/stages/en_US/verify_candidate.md",
+        "zh_Hans": "release/stages/zh_Hans/verify_candidate.md",
+        "zh_Hant": "release/stages/zh_Hant/verify_candidate.md"
+      },
+      "files": [
+        "candidate.json",
+        "acceptance.md"
+      ],
+      "requireExecutionReview": false
+    },
+    "plan_release": {
+      "instructions": {
+        "en_US": "release/stages/en_US/plan_release.md",
+        "zh_Hans": "release/stages/zh_Hans/plan_release.md",
+        "zh_Hant": "release/stages/zh_Hant/plan_release.md"
+      },
+      "files": [
+        "impact.md",
+        "approval-request.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "apply_release": {
+      "instructions": {
+        "en_US": "release/stages/en_US/apply_release.md",
+        "zh_Hans": "release/stages/zh_Hans/apply_release.md",
+        "zh_Hant": "release/stages/zh_Hant/apply_release.md"
+      },
+      "files": [
+        "operation.json",
+        "operation.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "verify_target": {
+      "instructions": {
+        "en_US": "release/stages/en_US/verify_target.md",
+        "zh_Hans": "release/stages/zh_Hans/verify_target.md",
+        "zh_Hant": "release/stages/zh_Hant/verify_target.md"
+      },
+      "files": [
+        "verification.json",
+        "verification.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "deliver_receipt": {
+      "instructions": {
+        "en_US": "release/stages/en_US/deliver_receipt.md",
+        "zh_Hans": "release/stages/zh_Hans/deliver_receipt.md",
+        "zh_Hant": "release/stages/zh_Hant/deliver_receipt.md"
+      },
+      "files": [
+        "release-receipt.json",
+        "release-report.md"
+      ],
+      "requireExecutionReview": false
+    }
+  },
+  "resources": [
+    "release/README.md"
+  ],
+  "dependencies": [
+    "platform.document-subject@1",
+    "platform.file-stage-start@1",
+    "platform.file-stage@1",
+    "platform.file-stage-completion@1",
+    "platform.file-stage-approval@1",
+    "platform.file-stage-evidence-schema@1",
+    "platform.human-decision@1"
+  ]
+}

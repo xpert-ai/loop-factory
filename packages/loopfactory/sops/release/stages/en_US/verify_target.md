@@ -1,0 +1,7 @@
+# Independently verify the live target
+
+1. Use a different Assistant from the release operator. Read `requirement`, the accepted operation.json and operation.log in `previous`, and their referenced plan and decision. Check immutable Artifact references, digests and sizes. Confirm operationId succeeded for the approved runId, roundId, targetId and package. Never repeat the operation.
+2. Independently query the live target. Match installed packageName, packageVersion and sha256 to the approved bytes. Run every approved requiredChecks case on that target. Record actual and expected results, timestamps, identity, operationId and evidence references in `verification.json`. Save sanitized raw observations in `verification.log`. Set status=pass only when all checks run and pass. Empty, skipped, stale, unverifiable or mismatched evidence blocks acceptance.
+3. On failure retain the original observations and withhold summary acceptance. Never install or roll back as verifier. Refer recovery only to the authorized target mechanism under the configured and explicitly approved recoveryPlan. Recheck authorization, trigger and limits first. Otherwise wait for a human. Record the actual recovery outcome separately. Recovery never counts as successful delivery.
+
+Write both files to the assigned Project destinations and the current Invocation delivery directory. Check both copies and exported Artifacts before accepting the original summary.
