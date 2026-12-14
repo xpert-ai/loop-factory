@@ -3,10 +3,10 @@ import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
 import { randomUUID } from 'node:crypto'
 import { HttpException } from '@nestjs/common'
 import { checkProjectPipelineConfiguration, WorkflowNodeTypeEnum, type ProjectPipelineExtensionDescriptor } from '@xpert-ai/contracts'
-import { isProjectPipelineOutputRejection, projectPipelineContributionSchema, AgentRuntimeFactoryCapability, ProjectPipelineCatalogRuntimeCapability,
+import { isProjectPipelineOutputRejection, projectPipelineContributionSchema, AgentRuntimeFactoryCapability, ProjectPipelineCatalogRuntimeCapability, ProjectPipelinesRuntimeCapability,
   ProjectPipelineCommandsRuntimeCapability, type AgentInvocation } from '@xpert-ai/plugin-sdk'
 import { fileFixture } from './delivery.fixture'
-import { FileDeliveryStore, operationRoot } from './store'
+import { caseRoot, FileDeliveryStore, operationRoot } from './store'
 import { FileDeliveryContribution, fileConfiguration, fileDescriptors } from './pipeline'
 import { FileExport, FileImplementationSubscription, FileVerify } from './adapters'
 import { refs, candidateSchema, candidateManifestSchema, deliverySchema } from './contracts'
@@ -67,11 +67,30 @@ describe('file delivery isolation and evidence', () => {
     const input = { title: 'One case', requirement: 'Original requested work' }
     const first = await f.store.start(f.scope, 'one-request', input)
     expect(start).toHaveBeenCalledTimes(1)
-    const revised = await f.files.put(f.scope, '.loopfactory/revision.md', Buffer.from('Revised work'))
-    await f.store.cases.update(first.caseId, { revision: 2, specification: revised })
-    expect((await f.store.start(f.scope, 'one-request', input)).caseId).toBe(first.caseId)
+    const row = await f.store.get(f.scope, first.caseId)
+    const api = f.capabilities.require(ProjectPipelinesRuntimeCapability)
+    const original = await api.graph(f.scope, row.instanceId!)
+    original.round.inputDigest = digest([f.store.version(row)])
+    const revised = await f.files.put(f.scope, `${caseRoot(row.id)}/specification-v2.md`, Buffer.from('Revised work'))
+    await f.store.cases.update(row.id, { revision: 2, specification: revised })
+    const current = { ...original, roundId: randomUUID(), round: { ...original.round, sequence: 2,
+      inputDigest: digest([f.store.version(await f.store.get(f.scope, row.id))]) } }
+    jest.spyOn(api, 'graph').mockImplementation(async (_c, _id, options) =>
+      options?.roundId === original.roundId ? { ...original, historical: true } : current)
+    const rounds = jest.spyOn(api, 'rounds').mockImplementation(async (_c, _id, options) => options?.after
+      ? { items: [{ id: original.roundId, runId: original.runId, sequence: 1, generation: 1, state: 'completed',
+        current: false, createdAt: new Date().toISOString() }], next: null }
+      : { items: [], next: current.roundId })
+    const put = jest.spyOn(f.files, 'put')
+    expect(await f.store.start(f.scope, 'one-request', input)).toMatchObject({
+      caseId: first.caseId, requirementState: 'current', roundId: current.roundId })
+    expect(rounds).toHaveBeenCalledTimes(2)
+    const changed = 'Changed initial input'
+    f.memory.set(row.specification.path, Buffer.from(changed))
+    await expect(f.store.start(f.scope, 'one-request', { ...input, requirement: changed }))
+      .rejects.toThrow('file_request_identity_conflict')
     expect(start).toHaveBeenCalledTimes(1)
-    await expect(f.store.start(f.scope, 'one-request', { ...input, requirement: 'Changed initial input' })).rejects.toThrow('write_conflict')
+    expect(put).not.toHaveBeenCalled()
   })
   it('returns actionable platform rejection codes without suggesting blind retries', async () => {
     const unexpected = () => { throw Error('unused') }

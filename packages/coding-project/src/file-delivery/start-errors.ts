@@ -2,7 +2,8 @@ import { HttpException } from '@nestjs/common'
 import { z } from 'zod/v3'
 import { FileDeliveryError } from './contracts'
 
-type ReadPhase = 'project_access' | 'case_lookup' | 'binding_selection' | 'binding_lookup' | 'role_validation'
+const platformProblem = z.object({ code: z.string().regex(/^[A-Z][A-Z0-9_]{0,100}$/) })
+type ReadPhase = 'project_access' | 'case_lookup' | 'binding_selection' | 'binding_lookup' | 'role_validation' | 'request_identity'
 type ExistingCase = { id: string; instanceId: string | null }
 
 /** Only read-only preparation can prove this call made no changes; earlier attempts may still exist. */
@@ -22,7 +23,7 @@ export function startFailure(error: unknown, requestKey: string, expectedCaseId?
   const cause = prepared?.original ?? error
   const status = cause instanceof HttpException ? cause.getStatus() : undefined
   const platform = cause instanceof HttpException
-    ? z.object({ code: z.string().regex(/^[A-Z][A-Z0-9_]{0,100}$/) }).safeParse(cause.getResponse()) : undefined
+    ? platformProblem.safeParse(cause.getResponse()) : undefined
   const contextMissing = cause instanceof FileDeliveryError && ['file_project_conversation_required', 'file_pipeline_runtime_unavailable'].includes(cause.code)
   const unavailableBinding = prepared?.phase === 'binding_lookup' && status === 404
   const denied = status === 401 || status === 403
@@ -56,5 +57,28 @@ export function startFailure(error: unknown, requestKey: string, expectedCaseId?
         : configurationIssue ? 'This call made no changes. Inspect current configuration without the rejected bindingId. When correcting this request, omit bindingId when exactly one binding exists, or use a real choice returned by inspection. Preserve requestKey and the full requirement; never silently replace a user-selected binding.'
           : prepared || contextMissing ? 'This call made no changes. Correct the reported prerequisite or report the actual failure; preserve requestKey.'
             : 'The outcome may include saved work. Inspect the deterministic case lookup for this request; it does not prove a case exists. If inspection cannot establish the outcome, report that uncertainty. Do not create a replacement requestKey or assume that no pipeline started.'
+  }
+}
+
+// A saved requirement and a confirmed round are distinct facts.
+export class RevisionUnconfirmed extends Error {
+  constructor(readonly original: unknown) { super('file_revision_unconfirmed') }
+}
+
+export function revisionFailure(error: RevisionUnconfirmed, caseId: string, expectedRevision: number) {
+  const cause = error.original
+  const status = cause instanceof HttpException ? cause.getStatus() : undefined
+  const denied = status === 401 || status === 403
+  const problem = cause instanceof HttpException
+    ? platformProblem.safeParse(cause.getResponse()) : undefined
+  return {
+    ok: false, code: 'file_revision_unconfirmed', outcome: 'unknown', caseId, expectedRevision,
+    ...(status ? { platformStatus: status } : {}),
+    ...(problem?.success ? { platformCode: problem.data.code } : {}),
+    nextAction: denied ? 'report_access_denied' : 'read_existing_case',
+    ...(!denied ? { inspection: { tool: 'file_delivery_get', arguments: { caseId } } } : {}),
+    message: 'The revised requirement may be saved. The new round has not been confirmed.',
+    retryGuidance: denied ? 'Report the access restriction. Do not change the actor or project.'
+      : 'Check the current round and requirementState. Preserve the original expectedRevision and complete requirement for any authorized retry. Do not submit a later revision while the outcome is unknown.'
   }
 }

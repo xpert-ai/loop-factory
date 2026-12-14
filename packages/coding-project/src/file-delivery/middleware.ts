@@ -11,7 +11,7 @@ import { FileDeliveryStages } from './stages'
 import { FileImplementation } from './implementation'
 import { FILE_DELIVERY, FILE_FEATURE, FileDeliveryError, runtimeScopeSchema } from './contracts'
 import { identity, label } from '../constants'
-import { startFailure } from './start-errors'
+import { startFailure, revisionFailure, RevisionUnconfirmed } from './start-errors'
 import { emitFilePipelineCard } from './entry-card'
 
 export const fileRoleSchema = z.object({ role: z.enum(['entry', 'developer', 'verifier', 'delivery']) }).strict()
@@ -80,13 +80,19 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
       }),
       tool(input => call(() => this.store.progress(scope(), input.caseId)), {
         name: 'file_delivery_get', schema: z.object({ caseId: z.string().uuid() }).strict(),
-        description: 'Read authoritative pipeline progress and blockers for this Project case. This never starts or resumes work.',
+        description: 'Read progress and blockers for this Project case. requirementState=current means this round uses the saved requirement. An unconfirmed revision does not prove a new round started. This read never starts or resumes work.',
         metadata: { toolName: label('Read delivery progress', '读取交付进度') }
       }),
-      tool(input => call(() => this.store.revise(scope(), input)), {
+      tool(input => call(async () => {
+        try { return await this.store.revise(scope(), input) }
+        catch (error) {
+          if (error instanceof RevisionUnconfirmed) return revisionFailure(error, input.caseId, input.expectedRevision)
+          throw error
+        }
+      }), {
         name: 'file_delivery_revise', schema: z.object({ caseId: z.string().uuid(), expectedRevision: z.number().int().positive(),
           requirement: z.string().min(1).max(32000) }).strict(),
-        description: 'After an explicit authorized rework request, submit the full revised requirement for a case awaiting_new_subject. Preserve original requirements and include concrete feedback. Starts one fresh native Round; preserves previous evidence. Cannot revise active work or approve delivery.',
+        description: 'After an explicit authorized rework request, submit the full revised requirement for a case awaiting_new_subject. Preserve original requirements and include concrete feedback. Preserve expectedRevision and the exact requirement on retries. A confirmed retry returns the original round. Cannot revise active work or approve delivery.',
         metadata: { toolName: label('Revise delivery requirement', '提交返工需求') }
       }),
       tool(input => call(() => this.stages.context(scope(), context, input.operationId)), {

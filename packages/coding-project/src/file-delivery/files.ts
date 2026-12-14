@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common'
+import { Injectable, Inject, HttpException } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import {
   ProjectFilesRuntimeCapability, XPERT_RUNTIME_CAPABILITIES_TOKEN,
@@ -27,13 +27,21 @@ export class FileDeliveryFiles {
     if (bytesHash(file.buffer) !== file.sha256) throw new FileDeliveryError('file_hash_mismatch')
     return file
   }
-  async verified(c: ProjectPipelineContext, reference: FileRef) {
-    const ref = fileRefSchema.parse({ path: reference.path, sha256: reference.sha256, bytes: reference.bytes })
-    const file = await this.read(c, ref.path, ref.bytes).catch(error => {
+  private async readSealed(c: ProjectPipelineContext, path: string, limit: number) {
+    try { return await this.read(c, path, limit) }
+    catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
         throw new FileDeliveryError('sealed_file_missing')
       throw error
-    })
+    }
+  }
+  async requirement(c: ProjectPipelineContext, path: string): Promise<FileRef> {
+    const file = await this.readSealed(c, path, 128 * 1024)
+    return { path, bytes: file.buffer.length, sha256: file.sha256 }
+  }
+  async verified(c: ProjectPipelineContext, reference: FileRef) {
+    const ref = fileRefSchema.parse({ path: reference.path, sha256: reference.sha256, bytes: reference.bytes })
+    const file = await this.readSealed(c, ref.path, ref.bytes)
     if (file.sha256 !== ref.sha256 || file.buffer.length !== ref.bytes)
       throw new FileDeliveryError('sealed_file_changed', `File changed after sealing: ${ref.path}`)
     return file.buffer
@@ -80,7 +88,7 @@ export class FileDeliveryFiles {
   async json(c: ProjectPipelineContext, ref: FileRef): Promise<ProjectPipelineJsonValue> {
     return projectPipelineJsonSchema.parse(JSON.parse((await this.verified(c, ref)).toString('utf8')))
   }
-  async put(c: ProjectPipelineContext, path: string, buffer: Buffer): Promise<FileRef> {
+  async put(c: ProjectPipelineContext, path: string, buffer: Buffer, conflictCode?: string): Promise<FileRef> {
     pathSchema.parse(path)
     if (buffer.length > MAX_FILE) throw new FileDeliveryError('file_too_large')
     const slash = path.lastIndexOf('/')
@@ -88,8 +96,12 @@ export class FileDeliveryFiles {
     const sha256 = bytesHash(buffer)
     try { await this.api.write({ ...c, path, buffer, expectedHash: null }) }
     catch (error) {
+      if (error instanceof HttpException && [401, 403].includes(error.getStatus())) throw error
       const current = await this.api.read({ ...c, path }).catch(() => { throw error })
-      if (current.sha256 !== sha256 || !current.buffer.equals(buffer)) throw error
+      if (current.sha256 !== sha256 || !current.buffer.equals(buffer)) {
+        if (conflictCode && bytesHash(current.buffer) === current.sha256) throw new FileDeliveryError(conflictCode)
+        throw error
+      }
     }
     return { path, sha256, bytes: buffer.length }
   }

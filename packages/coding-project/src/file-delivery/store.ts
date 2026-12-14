@@ -10,10 +10,10 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineGraph, ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
 import { FileDeliveryCase, FileDeliveryOperation } from './entities'
-import { FileDeliveryFiles } from './files'
+import { bytesHash, FileDeliveryFiles } from './files'
 import { refs, TEMPLATE, contextSchema, outputsSchema, fileRefSchema, storedDelivery, FileDeliveryError } from './contracts'
 import { canonical, digest, identity, TYPE } from '../constants'
-import { readForStart } from './start-errors'
+import { readForStart, RevisionUnconfirmed } from './start-errors'
 
 const producers = {
   dispatch: { phase: 'dispatch', schema: refs.dispatchSchema },
@@ -53,6 +53,46 @@ export class FileDeliveryStore {
     await this.files.verified(c, row.specification)
     return row
   }
+  private async caseGraph(c: ProjectPipelineContext, instanceId: string) {
+    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, instanceId)
+    if (graph.projectId !== c.projectId || graph.instance.id !== instanceId || graph.historical)
+      throw new FileDeliveryError('file_pipeline_instance_mismatch')
+    return graph
+  }
+  private matchesRound(row: FileDeliveryCase, graph: ProjectPipelineGraph) {
+    return graph.round.sequence === row.revision && graph.round.inputDigest === digest([this.version(row)])
+  }
+  private async checkInitial(c: ProjectPipelineContext, row: FileDeliveryCase, title: string, bindingId: string, bytes: Buffer) {
+    const path = `${caseRoot(row.id)}/specification-v1.md`
+    const specification = { path, bytes: bytes.length, sha256: bytesHash(bytes) }
+    if (row.title !== title || row.bindingId !== bindingId || (!row.instanceId && row.createdById !== c.actor.userId))
+      throw new FileDeliveryError('file_request_identity_conflict')
+    if (row.revision === 1) {
+      if (canonical(row.specification) !== canonical(specification)) throw new FileDeliveryError('file_request_identity_conflict')
+    } else {
+      // A revised case stores the latest file. Its original round still pins the initial requirement.
+      if (!row.instanceId) throw new FileDeliveryError('file_start_receipt_conflict')
+      const api = this.capabilities.require(ProjectPipelinesRuntimeCapability)
+      const current = await this.caseGraph(c, row.instanceId)
+      let after: string | undefined
+      const cursors = new Set<string>()
+      while (true) {
+        const page = await api.rounds(c, row.instanceId, { after, limit: 100 })
+        const first = page.items.find(item => item.runId === current.runId && item.sequence === 1)
+        if (first) {
+          const graph = first.id === current.roundId ? current : await api.graph(c, row.instanceId, { roundId: first.id })
+          if (graph.projectId !== c.projectId || graph.instance.id !== row.instanceId || graph.runId !== current.runId ||
+            graph.roundId !== first.id || !this.matchesRound({ ...row, revision: 1, specification }, graph))
+            throw new FileDeliveryError('file_request_identity_conflict')
+          break
+        }
+        if (!page.next || cursors.has(page.next)) throw new FileDeliveryError('file_original_round_unavailable')
+        cursors.add(page.next)
+        after = page.next
+      }
+    }
+    await this.files.verified(c, specification)
+  }
   async start(c: ProjectPipelineContext, requestKey: string, input: { title: string; requirement: string; bindingId?: string }, commands = this.capabilities.require(ProjectPipelineCommandsRuntimeCapability)) {
     await readForStart('project_access', async () => {
       const access = await this.access(c)
@@ -84,28 +124,34 @@ export class FileDeliveryStore {
       if (assistants.some(id => !id) || new Set(assistants).size !== 6)
         throw new FileDeliveryError('file_independent_assistants_required', 'Assign six distinct published role Assistants.')
     }, existing)
-    const specification = await this.files.put(c, `${caseRoot(id)}/specification-v1.md`, Buffer.from(input.requirement))
-    if (prior && (prior.title !== input.title || (input.bindingId && prior.bindingId !== input.bindingId)))
-      throw new FileDeliveryError('file_request_identity_conflict')
-    if (prior?.instanceId) return this.progress(c, prior.id)
-    if (!prior) await this.cases.createQueryBuilder().insert().values({ ...audit(c), id, createdById: c.actor.userId,
-      title: input.title, revision: 1, specification, bindingId, instanceId: null }).orIgnore().execute()
-    const current = await this.get(c, id)
-    if (current.bindingId !== bindingId || current.specification.sha256 !== specification.sha256)
-      throw new FileDeliveryError('file_request_identity_conflict')
+    const bytes = Buffer.from(input.requirement)
+    if (!prior) {
+      const specification = await this.files.put(c, `${caseRoot(id)}/specification-v1.md`, bytes, 'file_request_identity_conflict')
+      await this.cases.createQueryBuilder().insert().values({ ...audit(c), id, createdById: c.actor.userId,
+        title: input.title, revision: 1, specification, bindingId, instanceId: null }).orIgnore().execute()
+    }
+    // Recheck the winning row after concurrent inserts. The platform deduplicates the same triggerKey.
+    const current = prior ?? await this.get(c, id)
+    const check = () => this.checkInitial(c, current, input.title, input.bindingId ?? selectedBindingId, bytes)
+    if (prior) await readForStart('request_identity', check, existing)
+    else await check()
+    if (current.instanceId) return this.progress(c, id)
     const started = await commands.start(c, {
       bindingId, context: id, triggerKey: id, title: current.title
     })
-    await this.cases.update({ ...where(c), id }, { instanceId: started.instanceId })
+    const linked = await this.cases.update({ ...where(c), id, instanceId: IsNull() }, { instanceId: started.instanceId })
+    if (linked.affected !== 1 && (await this.get(c, id)).instanceId !== started.instanceId)
+      throw new FileDeliveryError('file_start_receipt_conflict')
     return { caseId: id, projectId: c.projectId, ...started, nextAction: 'observe_pipeline',
       message: 'The platform owns the pipeline. The assigned developer will delegate the Coding task; this entry turn must not duplicate it.' }
   }
   async progress(c: ProjectPipelineContext, id: string) {
     const row = await this.get(c, id)
-    const graph = row.instanceId ? await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, row.instanceId) : null
+    const graph = row.instanceId ? await this.caseGraph(c, row.instanceId) : null
     return { caseId: row.id, projectId: c.projectId, title: row.title, revision: row.revision,
       specification: row.specification, instanceId: row.instanceId, runId: graph?.runId,
-      roundId: graph?.roundId, runState: graph?.runState, roundState: graph?.round.state,
+      requirementState: graph && this.matchesRound(row, graph) ? 'current' : 'unconfirmed',
+      roundSequence: graph?.round.sequence, roundId: graph?.roundId, runState: graph?.runState, roundState: graph?.round.state,
       nodes: graph?.nodes.map(node => ({ id: node.id, state: node.projection.state, executionIds: node.executionIds })),
       blockers: graph?.attentions, nextAction: 'observe_pipeline' }
   }
@@ -114,24 +160,50 @@ export class FileDeliveryStore {
     if (access.role === 'assistant' && row.createdById !== c.actor.userId)
       throw new FileDeliveryError('file_rework_requires_original_coordinator')
     if (!row.instanceId) throw new FileDeliveryError('file_pipeline_not_started')
-    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, row.instanceId)
     const revision = input.expectedRevision + 1
-    // The same file and revision make recovery after a lost nextRound receipt idempotent.
-    // Revision changes are permitted only after the host has finished the prior round.
+    const bytes = Buffer.from(input.requirement)
+    const path = `${caseRoot(row.id)}/specification-v${revision}.md`
     if (row.revision === input.expectedRevision) {
+      const graph = await this.caseGraph(c, row.instanceId)
+      if (!this.matchesRound(row, graph)) throw new FileDeliveryError('file_revision_pending',
+        'The saved requirement is not confirmed by the current round. Inspect this case before submitting another revision.')
       if (graph.round.state !== 'awaiting_new_subject' || !['active', 'waiting'].includes(graph.runState))
         throw new FileDeliveryError('file_rework_not_ready', 'Finish the current round before revising this case.')
-      const specification = await this.files.put(c, `${caseRoot(row.id)}/specification-v${revision}.md`, Buffer.from(input.requirement))
-      const changed = await this.cases.update({ ...where(c), id: row.id, revision: input.expectedRevision }, { revision, specification })
-      if (changed.affected !== 1) throw new FileDeliveryError('file_revision_conflict')
-    } else if (row.revision !== revision ||
-      !(await this.files.verified(c, row.specification)).equals(Buffer.from(input.requirement)))
-      throw new FileDeliveryError('file_revision_conflict')
-    const current = await this.get(c, row.id)
-    const result = await this.capabilities.require(ProjectPipelineCommandsRuntimeCapability).nextRound(c, {
-      instanceId: row.instanceId, requestId: identity(row.id, 'file-revision', String(revision)), expectedRevision: graph.instance.revision
-    })
-    return { caseId: row.id, ...result, requirementRevision: current.revision }
+      await this.files.verified(c, row.specification)
+    } else if (row.revision !== revision) throw new FileDeliveryError('file_revision_conflict')
+
+    try {
+      if (row.revision === input.expectedRevision) {
+        const specification = await this.files.put(c, path, bytes, 'file_revision_conflict')
+        await this.cases.update({ ...where(c), id: row.id, instanceId: row.instanceId, revision: input.expectedRevision },
+          { revision, specification })
+      }
+      // A concurrent submitter may have saved the same revision. Only the exact winning bytes can continue.
+      const current = await this.get(c, row.id)
+      if (current.instanceId !== row.instanceId || current.revision !== revision || current.specification.path !== path ||
+        current.specification.sha256 !== bytesHash(bytes) || current.specification.bytes !== bytes.length)
+        throw new FileDeliveryError('file_revision_conflict')
+      await this.files.verified(c, current.specification)
+      const graph = await this.caseGraph(c, row.instanceId)
+      if (this.matchesRound(current, graph))
+        return { caseId: row.id, instanceId: row.instanceId, runId: graph.runId, roundId: graph.roundId,
+          revision: graph.instance.revision, requirementRevision: revision }
+      if (graph.round.sequence !== input.expectedRevision || graph.round.state !== 'awaiting_new_subject' ||
+        !['active', 'waiting'].includes(graph.runState)) throw new FileDeliveryError('file_rework_not_ready')
+      // The latest case row now points at the new file. Reconstruct the prior subject from its original path.
+      const previous = await this.files.requirement(c, `${caseRoot(row.id)}/specification-v${input.expectedRevision}.md`)
+      if (!this.matchesRound({ ...current, revision: input.expectedRevision, specification: previous }, graph))
+        throw new FileDeliveryError('sealed_file_changed')
+      const result = await this.capabilities.require(ProjectPipelineCommandsRuntimeCapability).nextRound(c, {
+        instanceId: row.instanceId, requestId: identity(row.id, 'file-revision', String(revision)), expectedRevision: graph.instance.revision
+      })
+      if (result.instanceId !== row.instanceId || result.runId !== graph.runId || result.roundId === graph.roundId)
+        throw new RevisionUnconfirmed(new FileDeliveryError('file_round_receipt_mismatch'))
+      return { caseId: row.id, ...result, requirementRevision: revision }
+    } catch (error) {
+      if (error instanceof FileDeliveryError || error instanceof RevisionUnconfirmed) throw error
+      throw new RevisionUnconfirmed(error)
+    }
   }
   async begin(c: ProjectPipelineOperationContext, phase: string) {
     const parsed = contextSchema.parse(c)
@@ -150,9 +222,8 @@ export class FileDeliveryStore {
     return { ...row, context: contextSchema.parse(row.context), outputs: row.outputs ? outputsSchema.parse(row.outputs) : null }
   }
   private async graph(c: ProjectPipelineContext, work: ProjectPipelineOperationContext['work']) {
-    const graph = await this.capabilities.require(ProjectPipelinesRuntimeCapability).graph(c, work.instanceId)
-    if (graph.projectId !== c.projectId || graph.instance.id !== work.instanceId || graph.runId !== work.runId ||
-      graph.historical || graph.roundId !== work.roundId || graph.round.inputDigest !== work.inputDigest ||
+    const graph = await this.caseGraph(c, work.instanceId)
+    if (graph.runId !== work.runId || graph.roundId !== work.roundId || graph.round.inputDigest !== work.inputDigest ||
       graph.round.generation !== work.generation || graph.round.state !== 'active' || !['active', 'waiting'].includes(graph.runState))
       throw new FileDeliveryError('file_operation_not_active')
     return graph

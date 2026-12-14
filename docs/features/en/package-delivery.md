@@ -16,7 +16,11 @@ Reviewed on 2026-12-09. Acceptance statements refer to existing records; this do
 
 ## Recovery and limits
 
-The entry can select a unique binding in the current project. Multiple bindings require a choice; an explicitly invalid binding is never replaced. Pre-start preparation failure differs from an unknown start outcome. Unknown results require reading the Case/instance associated with the same request before any replay. Identical revision retries reuse the same new round.
+The entry automatically selects the only matching binding in the project. If several match, choose one explicitly. An invalid choice is never replaced. Retries with the same `requestKey` must preserve the title, binding and complete initial requirement. Even after rework, the entry checks the first round’s requirement and never recreates a missing original file. If the start outcome is unknown, inspect the original Case and instance before retrying.
+
+Use `file_delivery_get` to compare the saved requirement version (`revision`) with the current round (`roundSequence`). The tool reports `requirementState` as `current` only when both the round sequence and input digest match the saved requirement. It reports `unconfirmed` if no instance is linked or the current round does not confirm the saved requirement. This read never advances the pipeline.
+
+After `file_revision_unconfirmed`, inspect the original Case first. If access is denied, report the restriction. While the saved revision is unconfirmed, `file_revision_pending` prevents skipping ahead. For an authorized retry, reuse the original `expectedRevision` and the complete revised requirement. If the current round already uses that revision, the retry returns that round without requesting another one.
 
 Implementation waiting observes the original invocation. If a child notification wakes the coordinator after a valid dispatch receipt has been sealed, it ends its coordination role without redispatching. Technical retries retain failed attempts and are distinct from business rework.
 
