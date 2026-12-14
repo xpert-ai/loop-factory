@@ -57,6 +57,25 @@ export const toolContext = (c: Tool): C => ({
   },
 })
 export const conflict = (s: string) => new ConflictException(s)
+
+function verifiedHash(row: Work) {
+  if (!row.hash || !row.result || digest(row.result) !== row.hash)
+    throw conflict('incomplete_evidence')
+  return row.hash
+}
+
+// Technical retries can leave empty attempts or duplicate seals. Every populated
+// attempt must independently attest to the same result before one is reused.
+export function recordedResult(rows: Work[], step: Step, executor?: string | null) {
+  const sealed = rows.filter(row => row.step === step && (row.result != null || row.hash != null))
+  if (!sealed.length) return
+  if (new Set(sealed.map(verifiedHash)).size !== 1)
+    throw conflict('missing_or_ambiguous_' + step)
+  if (executor !== undefined && sealed.some(row => row.executor !== executor))
+    throw conflict('recorded_executor_changed')
+  return evidence.parse(sealed[0]!.result)
+}
+
 @Injectable()
 export class Store {
   constructor(
@@ -272,10 +291,9 @@ export class Store {
       roundId: w.roundId,
       step: s,
     })
-    const results = rows.filter((r) => r.result)
-    if (!results.length || new Set(results.map((r) => r.hash)).size !== 1)
-      throw conflict('missing_or_ambiguous_' + s)
-    return evidence.parse(results[0]!.result)
+    const result = recordedResult(rows, s)
+    if (!result) throw conflict('missing_or_ambiguous_' + s)
+    return result
   }
   async feedback(c: C, r: Requirement) {
     return Promise.all(
@@ -335,10 +353,9 @@ export class Store {
         roundId: w.roundId,
         step: w.step,
       })
-      const previous = rows.find((row) => row.result)
+      const previous = recordedResult(rows, w.step, w.executor)
       if (previous) {
-        this.reference(previous)
-        const recorded = review.parse(previous.result)
+        const recorded = review.parse(previous)
         if (
           recorded.head !== result.head ||
           recorded.base !== result.base ||
@@ -429,14 +446,13 @@ export class Store {
     return this.reference(saved)
   }
   reference(w: Work): ProjectPipelineEvidenceRef {
-    if (!w.hash || !w.result || digest(w.result) !== w.hash)
-      throw conflict('incomplete_evidence')
+    const hash = verifiedHash(w)
     return {
       resolverRef: ref('evidence'),
       schemaRef: ref('result'),
       objectKey: w.id,
-      version: w.hash,
-      digest: w.hash,
+      version: hash,
+      digest: hash,
       producerOperationId: w.id,
     }
   }

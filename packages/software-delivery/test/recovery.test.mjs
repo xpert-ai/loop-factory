@@ -84,7 +84,7 @@ test('recover a submitted PR after a failed final reply without creating another
     current: async () => ({ id: caseId, developer: dev }),
     begin: async () => work,
     work: {
-      findBy: async () => [{ result: candidate, hash: digest(candidate) }],
+      findBy: async () => [{ step: 'develop1', executor: dev, result: candidate, hash: digest(candidate) }],
     },
     reference: (row) => assert.equal(row.hash, digest(row.result)),
     seal: async (_ctx, _op, val) => {

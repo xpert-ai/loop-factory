@@ -11,7 +11,7 @@ import {
   type ProjectPipelineOperationReceipt,
   type XpertBusinessToolContext as Tool,
 } from '@xpert-ai/plugin-sdk'
-import { Store, scope, conflict } from './store.js'
+import { Store, scope, conflict, recordedResult } from './store.js'
 import { Forge } from './forge.js'
 import { reviewSubmission, validateReviewChecklist, type ReviewSubmission } from './review-report.js'
 import {
@@ -42,6 +42,21 @@ const receiptSchema = z
     }).strict(),
   })
   .strict()
+function reviewedCandidate(
+  result: ReturnType<typeof review.parse>,
+  p: ReturnType<typeof candidate.parse>
+) {
+  const last = result.rounds?.at(-1)
+  const test = result.checklist?.testRun
+  if (
+    result.number !== p.number || result.head !== p.head || result.base !== p.base ||
+    (result.checklist && result.checklist.head !== p.head) ||
+    (test && (test.head !== p.head || test.context !== p.selfTestContext)) ||
+    (last && (last.head !== p.head || last.verdict !== result.verdict))
+  ) throw conflict('recorded_review_candidate_changed')
+  return result
+}
+
 @Injectable()
 export class Runtime {
   constructor(readonly store: Store) {}
@@ -69,16 +84,11 @@ export class Runtime {
           roundId: w.roundId,
           step: s,
         })
-        const recorded = attempts.find((row) => row.result)
+        const recorded = recordedResult(attempts, s, r.reviewer)
         if (recorded) {
+          const opinion = reviewedCandidate(review.parse(recorded), p)
           await forge.snapshot(r.id, p.number, p.head, p.base)
-          this.store.reference(recorded)
-          await this.store.sealOpinion(c, w, {
-            ...review.parse(recorded.result),
-            head: p.head,
-            base: p.base,
-            number: p.number,
-          })
+          await this.store.sealOpinion(c, w, opinion)
           return {
             prompt: 'The independent review receipt for this commit in the current round has been recovered. End this execution now.',
           }
@@ -109,13 +119,9 @@ export class Runtime {
       roundId: w.roundId,
       step: s,
     })
-    const submitted = earlier.filter((row) => row.result?.kind === 'candidate')
-    if (submitted.length) {
-      if (new Set(submitted.map((row) => row.hash)).size !== 1)
-        throw conflict('ambiguous_prior_submission')
-      const prior = submitted[0]!
-      this.store.reference(prior)
-      const p = candidate.parse(prior.result)
+    const submitted = recordedResult(earlier, s, r.developer)
+    if (submitted) {
+      const p = candidate.parse(submitted)
       const f = await Forge.open(r.target)
       const pr = await f.getPR(r.id, p.number)
       if (pr.merged || pr.head.sha !== p.head || pr.base.sha !== p.base)
@@ -373,19 +379,22 @@ export class Runtime {
     const sealed = await this.store.work.findOneBy({ ...scope(c), id: w.id })
     return sealed?.result ? { result: this.store.reference(sealed) } : null
   }
-  private async approved(c: O, w: Work) {
+  private async approved(c: O, w: Work, r: Requirement) {
     const results = await this.store.work.findBy({
       ...scope(c),
       caseId: w.caseId,
       roundId: w.roundId,
     })
-    const approved = results.flatMap((row) =>
-      row.step.startsWith('review') &&
-      row.result?.kind === 'review' &&
-      row.result.verdict === 'pass'
-        ? [review.parse(row.result)]
-        : []
-    )
+    const approved = []
+    for (const step of ['review', 'review1', 'review2', 'review3'] as const) {
+      const recorded = recordedResult(results, step, r.reviewer)
+      if (!recorded) continue
+      const result = review.parse(recorded)
+      if (result.verdict !== 'pass') continue
+      const prior = recordedResult(results, candidateStep(step), r.developer)
+      if (!prior) throw conflict('missing_review_candidate')
+      approved.push(reviewedCandidate(result, candidate.parse(prior)))
+    }
     if (new Set(approved.map((result) => digest(result))).size !== 1)
       throw conflict('one_approved_candidate_required')
     return approved[0]!
@@ -405,8 +414,8 @@ export class Runtime {
       const priorWork = await this.store.work.findOneBy({
         ...scope(c), id: c.work.operationId, caseId: original.id, roundId: c.work.roundId, step: 'merge',
       })
-      if (priorWork && !priorWork.result) {
-        const prior = await this.approved(c, priorWork)
+      if (priorWork && !priorWork.result && !priorWork.hash) {
+        const prior = await this.approved(c, priorWork, original)
         if (prior.head === prior.base) {
           const observed = await (await Forge.open(original.target)).getPR(original.id, prior.number)
           if (!observed.merged && observed.head.sha === prior.head && observed.base.sha === prior.base)
@@ -416,14 +425,14 @@ export class Runtime {
     }
     const r = await this.store.current(c),
       w = await this.store.begin(c, r, s)
-    if (w.result)
-      return {
-        status: 'succeeded',
-        receiptKey: w.id,
-        outputs: { result: this.store.reference(w) },
-      }
-    const f = await Forge.open(r.target),
-      p = await this.approved(c, w),
+    if (w.result || w.hash) {
+      const reference = this.store.reference(w)
+      if (w.result?.kind !== (s === 'verify' ? 'verified' : s))
+        throw conflict('operation_result_changed')
+      return { status: 'succeeded', receiptKey: w.id, outputs: { result: reference } }
+    }
+    const p = await this.approved(c, w, r),
+      f = await Forge.open(r.target),
       pending = { status: 'pending' as const, receiptKey: w.id }
     const pr = await f.getPR(r.id, p.number)
     if (pr.head.sha !== p.head) throw conflict('reviewed_head_changed')
@@ -431,12 +440,11 @@ export class Runtime {
     if (s === 'checks') {
       if (pr.merged || pr.base.sha !== p.base)
         throw conflict('reviewed_candidate_changed')
-      if (
-        !(await f.approve(r.id, p.number, p.head, p.base, p.summary, execute))
-      )
+      if (!(await f.approve(r.id, p.number, p.head, p.base, p.summary, execute)))
         return { status: 'unknown', receiptKey: w.id }
       if (!(await f.check(p.head, r.target.ciContext, r.target.ciUser)))
         return pending
+      await f.assertReviewCandidate(r.id, p.number, p.head, p.base)
       result = {
         kind: 'checks',
         number: p.number,
@@ -448,11 +456,18 @@ export class Runtime {
       const checked = observation.parse(
         await this.store.previous(c, w, 'checks')
       )
-      if (checked.head !== p.head) throw conflict('ci_candidate_changed')
+      if (
+        checked.kind !== 'checks' || checked.number !== p.number ||
+        checked.head !== p.head || checked.commit !== p.head
+      )
+        throw conflict('ci_candidate_changed')
       if (!pr.merged && p.head === p.base)
         return { status: 'failed', receiptKey: w.id, code: 'empty_pr_requires_meaningful_delivery_changes' }
-      if (!execute && !pr.merged) return { status: 'unknown', receiptKey: w.id }
-      const commit = await f.merge(r.id, p.number, p.head, p.base)
+      // Never enter a write-capable path when recovering an observed merge.
+      let commit: string
+      if (pr.merged) commit = sha.parse(pr.merge_commit_sha)
+      else if (!execute) return { status: 'unknown', receiptKey: w.id }
+      else commit = await f.merge(r.id, p.number, p.head, p.base)
       result = {
         kind: 'merge',
         number: p.number,
@@ -461,10 +476,12 @@ export class Runtime {
         summary: 'Merged PR #' + p.number + ' · ' + commit,
       }
     } else {
-      const prior = observation.parse(
-        await this.store.previous(c, w, s === 'release' ? 'merge' : 'release')
+      const step = s === 'release' ? 'merge' : 'release'
+      const prior = observation.parse(await this.store.previous(c, w, step))
+      if (
+        prior.kind !== step || prior.number !== p.number || prior.head !== p.head ||
+        !pr.merged || pr.merge_commit_sha !== prior.commit
       )
-      if (!pr.merged || pr.merge_commit_sha !== prior.commit)
         throw conflict('merge_identity_changed')
       const common = { number: p.number, head: p.head, commit: prior.commit }
       if (s === 'release') {

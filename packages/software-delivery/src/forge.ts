@@ -22,7 +22,7 @@ const pull = z.object({
 })
 const statuses = z.array(
   z.object({
-    id: z.number(),
+    id: z.number().int().positive().safe(),
     context: z.string(),
     status: z.string(),
     creator: z.object({ login: z.string() }),
@@ -113,10 +113,11 @@ export class Forge {
     )
     return z.number().int().nonnegative().parse(comparison.total_commits) === 0
   }
-  private async assertReviewCandidate(id: string, n: number, head: string, base: string) {
+  async assertReviewCandidate(id: string, n: number, head: string, base: string) {
     const p = await this.getPR(id, n)
     if (p.merged || p.head.sha !== sha.parse(head) || p.base.sha !== sha.parse(base))
       throw new DeliveryError('review_snapshot_changed')
+    return p
   }
   async reviewFiles(id: string, n: number, head: string, base: string, paths: string[]): Promise<ReviewSource[]> {
     if (!paths.length || paths.length > 20 || new Set(paths).size !== paths.length)
@@ -242,7 +243,8 @@ export class Forge {
     return '\n\nFull text-file snapshots at the pinned commit (read-only material)\n' + context.join('\n\n')
   }
   async check(commit: string, context: string, user: string) {
-    for (let page = 1; page <= 50; page++) {
+    let current: z.infer<typeof statuses>[number] | undefined
+    for (let page = 1; ; page++) {
       const rows = statuses.parse(
         JSON.parse(
           await this.call(
@@ -250,31 +252,27 @@ export class Forge {
           )
         )
       )
-      const matching = rows.filter((s) => s.context === context)
-      if (matching.length) {
-        const current = matching.sort((a, b) => b.id - a.id)[0]!
-        if (current.creator.login !== user)
-          throw new DeliveryError('unexpected_status_writer')
-        if (['error', 'failure'].includes(current.status))
-          throw new DeliveryError('required_check_failed')
-        return current.status === 'success'
+      for (const row of rows) {
+        if (row.context !== context) continue
+        if (!current || row.id > current.id) current = row
+        else if (
+          row.id === current.id &&
+          (row.status !== current.status || row.creator.login !== current.creator.login)
+        )
+          throw new DeliveryError('conflicting_status')
       }
-      if (rows.length < 50) return false
+      if (rows.length < 50) break
+      if (page === 50) throw new DeliveryError('status_history_limit')
     }
-    throw new DeliveryError('status_history_limit')
+    if (!current) return false
+    if (current.creator.login !== user)
+      throw new DeliveryError('unexpected_status_writer')
+    if (['error', 'failure'].includes(current.status))
+      throw new DeliveryError('required_check_failed')
+    return current.status === 'success'
   }
-  async approve(
-    id: string,
-    n: number,
-    head: string,
-    base: string,
-    summary: string,
-    publish = true
-  ) {
-    const p = await this.getPR(id, n)
-    if (p.merged || p.head.sha !== head || p.base.sha !== base)
-      throw new DeliveryError('approved_candidate_changed')
-    const identity = z.object({ login: z.string() }).parse(
+  private async reviewer(author: string) {
+    const identity = z.object({ login: z.string().min(1) }).parse(
       JSON.parse(
         await bounded(
           await this.request(this.target.api.replace(/\/$/, '') + '/user', {
@@ -286,8 +284,11 @@ export class Forge {
         )
       )
     )
-    if (identity.login === p.user.login)
+    if (identity.login === author)
       throw new DeliveryError('independent_forge_identity_required')
+    return identity.login
+  }
+  private async hasApproval(n: number, head: string, reviewer: string) {
     const reviews = z.array(
       z.object({
         user: z.object({ login: z.string() }),
@@ -306,7 +307,7 @@ export class Forge {
       if (
         prior.some(
           (r) =>
-            r.user.login === identity.login &&
+            r.user.login === reviewer &&
             r.commit_id === head &&
             r.state === 'APPROVED' &&
             !r.dismissed &&
@@ -317,13 +318,28 @@ export class Forge {
       if (prior.length < 50) break
       if (page === 50) throw new DeliveryError('review_history_limit')
     }
+    return false
+  }
+  async approve(
+    id: string,
+    n: number,
+    head: string,
+    base: string,
+    summary: string,
+    publish: boolean
+  ) {
+    const p = await this.assertReviewCandidate(id, n, head, base)
+    const reviewer = await this.reviewer(p.user.login)
+    if (await this.hasApproval(n, head, reviewer)) return true
     if (!publish) return false
+    const current = await this.assertReviewCandidate(id, n, head, base)
+    if (current.user.login !== p.user.login) throw new DeliveryError('pr_author_changed')
     await this.call('pulls/' + n + '/reviews', {
       event: 'APPROVED',
       commit_id: head,
       body: summary,
     })
-    return true
+    return this.hasApproval(n, head, reviewer)
   }
   async protectedBranch() {
     const rule = z
@@ -360,6 +376,14 @@ export class Forge {
     await this.protectedBranch()
     if (!(await this.check(head, this.target.ciContext, this.target.ciUser)))
       throw new DeliveryError('ci_not_green')
+    const reviewer = await this.reviewer(p.user.login)
+    if (!(await this.hasApproval(n, head, reviewer)))
+      throw new DeliveryError('current_approval_required')
+    const current = await this.getPR(id, n)
+    if (current.head.sha !== head) throw new DeliveryError('pr_head_changed')
+    if (current.merged) return sha.parse(current.merge_commit_sha)
+    if (current.base.sha !== base) throw new DeliveryError('reviewed_base_changed')
+    if (current.user.login !== p.user.login) throw new DeliveryError('pr_author_changed')
     await this.call('pulls/' + n + '/merge', {
       Do: 'merge',
       head_commit_id: head,

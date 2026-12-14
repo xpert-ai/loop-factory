@@ -159,7 +159,7 @@ test('a technical reviewer retry reuses the opinion on the same PR snapshot', as
       },
     ],
   }
-  const old = { id: randomUUID(), step: 'review', result: r, hash: digest(r) }
+  const old = { id: randomUUID(), step: 'review', executor: actor, result: r, hash: digest(r) }
   const w = { id: randomUUID(), roundId, caseId, step: 'review' }
   const ctx = {
     projectId: randomUUID(),

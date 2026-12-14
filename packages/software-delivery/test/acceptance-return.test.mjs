@@ -86,7 +86,14 @@ test('inspection settles a superseded empty merge without replay and releases th
   const f = fixture(t)
   const original = { id: randomUUID(), caseId: f.r.id, roundId: f.w.roundId, step: 'merge', result: null }
   f.store.work.findOneBy = async () => original
-  f.store.work.findBy = async () => [{ ...f.w, step: 'review' }]
+  const { head, base, number } = f.w.result
+  const candidate = { kind: 'candidate', head, base, number, summary: 'empty', testSummary: 'passed' }
+  f.r.reviewer = randomUUID()
+  f.r.developer = randomUUID()
+  f.store.work.findBy = async () => [
+    { ...f.w, step: 'review', executor: f.r.reviewer },
+    { step: 'develop', executor: f.r.developer, result: candidate, hash: digest(candidate) },
+  ]
   f.store.current = () => { throw Error('must not require the superseded subject to be current') }
   const result = await new Runtime(f.store).operate({ ...f.c, subjects: [{ objectKey: f.r.id }], work: { operationId: original.id, roundId: original.roundId } }, 'merge', false)
   assert.deepEqual(result, { status: 'failed', receiptKey: original.id, code: 'empty_pr_requires_meaningful_delivery_changes' })

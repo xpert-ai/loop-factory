@@ -2,7 +2,7 @@
 
 [中文](../zh-CN/existing-delivery.md) · [English](../en/existing-delivery.md) · [Index](index.md)
 
-Reviewed on 2026-12-09. Acceptance statements refer to existing records; this documentation review did not rerun business acceptance.
+Software Delivery recovery behavior was reviewed on 2026-12-14. The business acceptance statements below refer to existing records. Live PRs, CI, merges and releases still require separate verification.
 
 ## Coding Project
 
@@ -13,6 +13,10 @@ Existing `coding_project.delivery@1.0.0`, `@1.1.0` and `coding_project.local@1.0
 The current catalog references `software_delivery.delivery@1.1.0`. The module implements requirement assessment and human gates, development tasks and fixed-PR self-test receipts, independent source review, CI/branch-protection checks, merge and exact-commit release evidence, deployed-version checks and result views. Gitea integration, repository configuration and original-receipt recovery code exist.
 
 Review conclusions, self-tests, CI, merge and deployed versions are separate evidence. A changed candidate SHA requires fresh review. Unknown remote outcomes are read back before further action; technical retries are not new business rounds. Actual writes remain subject to the relevant authorization and governance policies.
+
+Recovery checks the assigned developer and reviewer and verifies the digest of each recorded attempt in the round. The review must match the PR number, head and base. After posting approval, the module reads the forge to confirm an active approval from the independent account for that commit. It selects the highest status ID for the required check across pages and verifies the producer. Before merging it rechecks branch protection, CI, approval and the live PR. The forge must enforce branch protection during the interval between the last read and the write.
+
+Inspecting approval or merge outcomes issues only remote reads. If approval is missing or the PR is still open, the operation returns `unknown` with its original receipt key. An observed merge supplies the merge commit directly. Release status and the running version must refer to that commit. Each preceding receipt must also match the expected stage, PR and reviewed head.
 
 ## Claim boundaries
 
