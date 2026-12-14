@@ -5,7 +5,7 @@ import { Button } from '@xpert-ai/plugin-shadcn-ui'
 import { RemoteI18nProvider, useRemoteLocale } from '@xpert-ai/plugin-shadcn-ui/i18n'
 import { installShadcnThemeVars } from '@xpert-ai/plugin-shadcn-ui/theme'
 import { Archive, FileCode2, FileText, FlaskConical, Download, RefreshCw } from 'lucide-react'
-import { download, loadPage, type DeliveryPage } from './download'
+import { DeliveryMismatch, download, loadPage, type DeliveryPage } from './download'
 import { i18n } from './i18n'
 
 const icons = { package: Archive, report: FileText, source: FileCode2, test: FlaskConical }
@@ -13,7 +13,7 @@ const { t } = i18n
 
 function FileRow({ file }: { file: DeliveryPage['items'][number] }) {
   const Icon = icons[file.kind]
-  const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'pending' | 'failed' | 'mismatch'>('idle')
   const active = useRef<AbortController | null>(null)
   useLayoutEffect(() => () => active.current?.abort(), [])
   async function save() {
@@ -23,8 +23,8 @@ function FileRow({ file }: { file: DeliveryPage['items'][number] }) {
     try {
       await download(file, current.signal)
       if (!current.signal.aborted) setState('idle')
-    } catch {
-      if (!current.signal.aborted) setState('failed')
+    } catch (error) {
+      if (!current.signal.aborted) setState(error instanceof DeliveryMismatch ? 'mismatch' : 'failed')
     } finally {
       active.current = null
     }
@@ -38,7 +38,7 @@ function FileRow({ file }: { file: DeliveryPage['items'][number] }) {
         <summary className="cursor-pointer">SHA-256</summary>
         <code className="break-all select-all">{file.sha256}</code>
       </details>
-      {state === 'failed' && <p role="alert" className="mt-1 text-destructive">{t('failed')}</p>}
+      {(state === 'failed' || state === 'mismatch') && <p role="alert" className="mt-1 text-destructive">{t(state)}</p>}
     </div>
     <Button type="button" variant="outline" size="sm" disabled={state === 'pending'}
       aria-label={t('download') + ' ' + file.path} onClick={save}>

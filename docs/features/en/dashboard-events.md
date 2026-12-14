@@ -24,6 +24,10 @@ Download a file from the delivery card in the original conversation, or select *
 
 The workbench supports English, Simplified Chinese and Traditional Chinese. The server checks project access and file contents for each download. The workbench also checks the received size and SHA-256 before saving. If validation fails, refresh the list and check access and the original file. Refreshing and downloading do not repeat the export. Formal acceptance requires a separate decision.
 
+When a member leaves the project, existing download links, previews and range requests stop working even if the file list is still open. If the member rejoins, unexpired links work again while the file session remains open. After that session closes, reopen the list to request another download.
+
+The download API returns 404 for a missing file or receipt and 409 when the content differs from the sealed record. If one file changes, you can still download the other intact files. If the receipt changes, the entire list and its downloads become unavailable. Restore the original bytes before retrying.
+
 ## Validation scope
 
 Local checks covered dashboard navigation, historical rounds, budget rejection, failure and cancellation notifications, and recovery without duplicate event consumption after restart. One completed delivery displayed seven files automatically in the original chat.

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
-import { Injectable } from '@nestjs/common'
+import { Injectable, NotFoundException } from '@nestjs/common'
 import { z } from 'zod/v3'
 import { renderRemoteReactIframeHtml, ViewExtensionProvider, type IXpertViewExtensionProvider, type ProjectPipelineContext,
   type XpertViewFileResource } from '@xpert-ai/plugin-sdk'
@@ -9,11 +9,30 @@ import { AGENT_WORKBENCH_SLOT, type ConversationResourceCard, type XpertExtensio
 import { FileDeliveryStore } from './store'
 import { FileDeliveryError, FILE_FEATURE } from './contracts'
 import { label, NAMESPACE } from '../constants'
+import { codingError, conflict } from '../errors'
 
 export const DELIVERY_PROVIDER = 'loopfactory.delivery'
 export const DELIVERY_VIEW = 'files'
 export const DELIVERY_VIEW_KEY = `${DELIVERY_PROVIDER}__${DELIVERY_VIEW}`
 const targetSchema = z.tuple([z.string().uuid(), z.string().regex(/^(0|[1-9]\d{0,2})$/).transform(Number)])
+
+const unavailable = () => new NotFoundException(codingError('CODING_DELIVERY_NOT_FOUND'))
+
+// Only translate sealed file failures at the View boundary. Pipeline consumers need the original codes.
+function viewReadError(error: unknown): never {
+  if (error instanceof FileDeliveryError) {
+    switch (error.code) {
+      case 'sealed_file_missing':
+      case 'file_delivery_unavailable':
+        throw unavailable()
+      case 'sealed_file_changed':
+      case 'file_too_large':
+      case 'file_hash_mismatch':
+        throw conflict('CODING_EVIDENCE_IDENTITY_MISMATCH')
+    }
+  }
+  throw error
+}
 
 const pageSize = 20
 const entry = 'delivery-files'
@@ -64,19 +83,21 @@ export class FileDeliveryView implements IXpertViewExtensionProvider {
         cache: { enabled: false } } }]
   }
   async getRemoteComponentEntry(c: XpertResolvedViewHostContext, key: string, component: XpertRemoteComponentViewSchema['component']) {
-    if (!this.supports(c) || key !== DELIVERY_VIEW || component.entry !== entry) throw new FileDeliveryError('file_delivery_unavailable')
+    if (!this.supports(c) || key !== DELIVERY_VIEW || component.entry !== entry) throw unavailable()
     const [appScript, appCss] = await Promise.all(['app.js', 'app.css'].map(file =>
       readFile(join(__dirname, '../../remote-components', entry, file), 'utf8')))
     return { html: renderRemoteReactIframeHtml({ title: viewTitle(c.locale),
       reactUmd: '', reactDomUmd: '', appScript, appCss }), contentType: 'text/html; charset=utf-8' as const }
   }
   private context(c: XpertResolvedViewHostContext, key: string): ProjectPipelineContext {
-    if (!this.supports(c) || key !== DELIVERY_VIEW) throw new FileDeliveryError('file_delivery_unavailable')
+    if (!this.supports(c) || key !== DELIVERY_VIEW) throw unavailable()
     return { projectId: z.string().uuid().parse(c.runtimeScope?.projectId),
       actor: { tenantId: c.tenantId, organizationId: c.organizationId ?? null, userId: c.userId } }
   }
   async getViewData(c: XpertResolvedViewHostContext, key: string, query: XpertViewQuery) {
-    const { receipt, directory } = await this.store.delivery(this.context(c, key), z.string().uuid().parse(query.selectionId))
+    const id = z.string().uuid().safeParse(query.selectionId)
+    if (!id.success) throw unavailable()
+    const { receipt, directory } = await this.store.delivery(this.context(c, key), id.data).catch(viewReadError)
     const page = z.number().int().positive().default(1).parse(query.page)
     const start = (page - 1) * pageSize
     const items = receipt.files.slice(start, start + pageSize).map((file, offset) => ({
@@ -87,12 +108,14 @@ export class FileDeliveryView implements IXpertViewExtensionProvider {
   }
   async resolveViewFile(c: XpertResolvedViewHostContext, key: string, input: XpertViewFileAccessRequest): Promise<XpertViewFileResource> {
     const context = this.context(c, key)
-    if (input.fileKey !== 'delivery-file') throw new FileDeliveryError('file_delivery_unavailable')
-    const [id, index] = targetSchema.parse(input.targetId?.split(':'))
-    const { receipt } = await this.store.delivery(context, id)
+    if (input.fileKey !== 'delivery-file') throw unavailable()
+    const target = targetSchema.safeParse(input.targetId?.split(':'))
+    if (!target.success) throw unavailable()
+    const [id, index] = target.data
+    const { receipt } = await this.store.delivery(context, id).catch(viewReadError)
     const file = receipt.files[index]
-    if (!file) throw new FileDeliveryError('file_delivery_unavailable')
-    await this.store.files.verified(context, file)
+    if (!file) throw unavailable()
+    await this.store.files.verified(context, file).catch(viewReadError)
     return { reference: { source: 'platform.workspace.files', ...context.actor,
       catalog: 'projects', scopeId: context.projectId, projectId: context.projectId,
       filePath: file.path, workspacePath: file.path },

@@ -328,7 +328,7 @@ describe('file delivery isolation and evidence', () => {
     f.revoke()
     await expect(view.resolveViewFile(host, DELIVERY_VIEW, request)).rejects.toThrow('project_denied')
   })
-  it('presents every sealed deliverable with authorized file handles and rejects tampering', async () => {
+  it('presents every sealed deliverable with authorized file handles', async () => {
     const { c, value } = await reviewed(); await f.stages.prepare(c, 'deliver')
     const exported = await f.stages.export(c, c.executor, c.work.operationId, 'Ready to download')
     expect(exported.receipt!.files.map(file => file.kind)).toEqual(['package', 'source', 'test', 'report', 'report'])
@@ -348,16 +348,55 @@ describe('file delivery isolation and evidence', () => {
     expect(detail.items.map(file => file.sha256)).toEqual(exported.receipt!.files.map(file => file.sha256))
     expect(JSON.stringify(detail.items)).not.toContain('.loopfactory/')
     expect(detail.items.map(file => file.path)).toEqual(exported.receipt!.files.map(file => file.path.split('/delivery/')[1]))
-    await expect(view.getViewData(host, DELIVERY_VIEW, { selectionId: randomUUID() })).rejects.toThrow()
+    const missing = { status: 404, response: { code: 'CODING_DELIVERY_NOT_FOUND' } }
+    await expect(view.getViewData(host, DELIVERY_VIEW, { selectionId: randomUUID() })).rejects.toMatchObject(missing)
     const request = { fileKey: 'delivery-file', targetId: `${c.work.operationId}:0`, purpose: 'download' as const }
     const file = await view.resolveViewFile(host, DELIVERY_VIEW, request)
     expect(file.size).toBe(value.files[0].bytes)
     for (const index of ['', ' ', '01', '1.0', '1e0', '-1', '232', '5', '0:1']) {
-      await expect(view.resolveViewFile(host, DELIVERY_VIEW, { ...request, targetId: selectionId + ':' + index })).rejects.toThrow()
+      await expect(view.resolveViewFile(host, DELIVERY_VIEW, { ...request, targetId: selectionId + ':' + index })).rejects.toMatchObject(missing)
     }
     await expect(view.resolveViewFile({ ...host, runtimeScope: { ...host.runtimeScope!, projectId: randomUUID() } }, DELIVERY_VIEW, request)).rejects.toThrow()
-    f.memory.set(exported.receipt!.files[0].path, Buffer.alloc(exported.receipt!.files[0].bytes, 0))
-    await expect(view.resolveViewFile(host, DELIVERY_VIEW, request)).rejects.toMatchObject({ code: 'sealed_file_changed' })
+  })
+
+  it('distinguishes missing or changed delivery files from permission and storage errors in the View', async () => {
+    const { c } = await reviewed()
+    await f.stages.prepare(c, 'deliver')
+    const selectionId = c.work.operationId
+    const exported = await f.stages.export(c, c.executor, selectionId, 'Ready to download')
+    const host = Object.assign({} as XpertResolvedViewHostContext, { ...f.actor, hostType: 'agent', hostId: c.executor.xpertId,
+      runtimeScope: { projectId: f.projectId } })
+    const view = new FileDeliveryView(f.store)
+    const request = { fileKey: 'delivery-file', targetId: selectionId + ':0', purpose: 'download' as const }
+    const missing = { status: 404, response: { code: 'CODING_DELIVERY_NOT_FOUND' } }
+    const getFile = () => view.resolveViewFile(host, DELIVERY_VIEW, request)
+    const getList = () => view.getViewData(host, DELIVERY_VIEW, { selectionId })
+    const changed = { status: 409, response: { code: 'CODING_EVIDENCE_IDENTITY_MISMATCH' } }
+    const path = exported.receipt!.files[0].path, bytes = f.memory.get(path)!
+    for (const length of [bytes.length, bytes.length - 1, bytes.length + 1]) {
+      f.memory.set(path, Buffer.alloc(length))
+      await expect(getFile()).rejects.toMatchObject(changed)
+    }
+    f.memory.delete(path)
+    await expect(getFile()).rejects.toMatchObject(missing)
+    f.memory.set(path, bytes)
+    await expect(getFile()).resolves.toMatchObject({ size: bytes.length })
+
+    const receipt = `${operationRoot(f.row.id, selectionId)}/sealed/delivery.json`
+    const original = f.memory.get(receipt)!
+    f.memory.set(receipt, Buffer.alloc(original.length))
+    await expect(getList()).rejects.toMatchObject(changed)
+    await expect(getFile()).rejects.toMatchObject(changed)
+    f.memory.delete(receipt)
+    await expect(getList()).rejects.toMatchObject(missing)
+    await expect(getFile()).rejects.toMatchObject(missing)
+    f.memory.set(receipt, original)
+    for (const error of [new HttpException('denied', 403), Error('storage unavailable')]) {
+      jest.spyOn(f.store, 'delivery').mockRejectedValueOnce(error)
+      await expect(getList()).rejects.toBe(error)
+      jest.spyOn(f.files, 'verified').mockRejectedValueOnce(error)
+      await expect(getFile()).rejects.toBe(error)
+    }
     f.revoke()
     await expect(view.getViewData(host, DELIVERY_VIEW, { selectionId: c.work.operationId })).rejects.toThrow('project_denied')
   })

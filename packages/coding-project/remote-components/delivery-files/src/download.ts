@@ -12,6 +12,8 @@ const pageSchema = z.object({
 export type DeliveryPage = z.infer<typeof pageSchema>
 type FileItem = DeliveryPage['items'][number]
 
+export class DeliveryMismatch extends Error {}
+
 export async function loadPage(selectionId: string, page: number) {
   const value = pageSchema.parse(await request('requestData', { query: { selectionId, page } }))
   const offset = (page - 1) * value.pageSize
@@ -32,13 +34,13 @@ export async function download(file: FileItem, signal: AbortSignal) {
       !/^data:application\/octet-stream(?:;charset=[\w-]+)?;base64$/i.test(grant.url.slice(0, comma)))
     throw Error('delivery_type_mismatch')
   const binary = atob(grant.url.slice(comma + 1))
-  if (binary.length !== file.bytes) throw Error('delivery_size_mismatch')
+  if (binary.length !== file.bytes) throw new DeliveryMismatch('delivery_size_mismatch')
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i)
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   signal.throwIfAborted()
   if (Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== file.sha256)
-    throw Error('delivery_digest_mismatch')
+    throw new DeliveryMismatch('delivery_digest_mismatch')
   const link = document.createElement('a')
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
   link.href = url

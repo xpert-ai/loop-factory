@@ -34,7 +34,8 @@ test('installed delivery view checks the selected receipt and bytes and clears s
     }
     if (m.type !== 'requestFileAccess') return { type: 'error' }
     if (mode === 'pending') { waiting.resolve(); await late.promise }
-    const payload = mode === 'changed' ? Buffer.alloc(bytes.length) : bytes
+    if (mode === 'missing') return { type: 'error', message: 'private host diagnostics' }
+    const payload = mode === 'changed' ? Buffer.alloc(bytes.length) : mode === 'truncated' ? bytes.subarray(1) : bytes
     return { type: 'fileAccessResult', result: { fileName: 'data.bin',
       url: 'data:application/octet-stream;base64,' + payload.toString('base64') } }
   })
@@ -66,7 +67,21 @@ test('installed delivery view checks the selected receipt and bytes and clears s
   assert.equal(await frame.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth), true)
   mode = 'changed'
   await save.click()
-  await frame.getByRole('alert').waitFor()
+  const alert = frame.getByRole('alert')
+  await alert.filter({ hasText: /does not match the delivery receipt/ }).waitFor()
+  await page.evaluate(() => window.init('zh-Hans'))
+  await alert.filter({ hasText: /文件与交付回执不符，未保存/ }).waitFor()
+  await page.evaluate(() => window.init('zh-TW'))
+  await alert.filter({ hasText: /檔案與交付回執不符，未儲存/ }).waitFor()
+  mode = 'missing'
+  const retry = button('下載 files/part-2/data.bin')
+  await retry.click()
+  await alert.filter({ hasText: /下載失敗/ }).waitFor()
+  assert.equal(await frame.getByText('private host diagnostics').count(), 0)
+  mode = 'truncated'
+  await retry.click()
+  await alert.filter({ hasText: /未儲存/ }).waitFor()
+  await page.evaluate(() => window.init('en'))
   assert.deepEqual(downloads, [])
   mode = 'normal'
   const [file] = await Promise.all([page.waitForEvent('download'), save.click()])
