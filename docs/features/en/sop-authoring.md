@@ -31,20 +31,27 @@ The native graph in `configuration.template` becomes a Project Pipeline definiti
 5. Open **Plugins → Agent Plugins → Pipeline templates** to inspect sources, versions, dependencies, visible project usage, files and differences. Copy a complete package, validate, publish, inspect receipts or disable its source there.
 6. Include historical file versions in the project Pipeline configuration dialog to create a new binding from an older version. Existing runs and evidence keep their original references.
 
-## Built-in standard example: feature-pr
+## Standard SOP bundle
 
-The native package includes the portable [`loopfactory-standard-sops`](../../../packages/loopfactory/sops/README.md) resource bundle, initially providing `feature-pr@1.0.0`. The coordinating Assistant generated it through SOP Tools; engineering corrections were followed by the same generic platform validation and publication. It uses ordinary declarations, stage files and platform scheduling, not a dedicated service or workflow entry point.
+The [portable bundle](../../../packages/loopfactory/sops/README.md) contains two templates with English, Simplified Chinese and Traditional Chinese declarations, forms and stage instructions. The coordinating Assistant drafted them with generic SOP Tools. Engineers reviewed the files. Xpert parses the declarations and schedules the work.
 
-`corepack pnpm pack:plugins` produces both the native plugin archive and `loopfactory-standard-sops-1.0.0.zip`. Import the ZIP under **Plugins → Agent Plugins**, or publish the complete directory from an authorized Project workarea. Native installation and declaration publication are separate operations; installation does not grant resource publishing permission.
+| Template | Use case | Evidence |
+| --- | --- | --- |
+| `feature-pr@1.1.0` | Implement a defined requirement | Acceptance cases, a frozen candidate, independent verification and review |
+| [bugfix@1.0.0](../../../packages/loopfactory/sops/bugfix/README.md) | Fix a reproducible defect | Baseline failure, diagnosis, minimal fix, independent replay, related regressions and review |
 
-To customize it:
+When reproduction is inconclusive, record `needs_information`, retain diagnostics, ask for details and withhold summary acceptance. Report fields do not route the graph. Independent verification must show that the same test fails for the reported reason on the original baseline and passes on the frozen candidate. Empty suites, skipped cases and inconsistent digests block progress.
 
-1. Select the official version under **Pipeline templates** and copy the complete package into a separate directory in an authorized Project.
-2. Ask the coordinating Assistant to adapt stages, instructions, required files or approval rules. Use a new package name and keep the native `template.key`, `binding.templateRef` and `form.templateRef` consistent, with explicit package and component versions.
-3. Validate and publish through the same SOP Tools, then bind the exact returned resource. Do not overwrite an official immutable version or confuse its resource binding ID with a configured Project pipeline binding ID.
-4. Select published stage Assistants and real Runtimes. Human approval defaults to current Project owners/managers. Starting work and performing remote operations require their respective authorization.
+Both flows require an owner or manager to approve the exact candidate before PR work. Rework waits for a new subject. Cancellation ends the run. Every required CI check must pass on the approved head before delivery. Declaration validation cannot verify real reproduction, remote permissions or CI outcomes.
 
-The flow covers requirements, implementation, independent verification, review, human PR authorization, PR/CI and a delivery receipt. Unknown or failed CI is not success; rejection cannot take the successful path. Generation, validation, distribution and customization do not establish end-to-end GitHub/CI acceptance. No real push, PR, merge or release was performed in this work.
+### Import and customization
+
+1. Run `corepack pnpm pack:plugins`. Import `loopfactory-standard-sops-1.1.0.zip` under **Plugins → Agent Plugins**, or publish the complete package from an authorized Project workspace. Native plugin installation does not publish the bundle.
+2. Under **Pipeline templates**, select a version and copy the complete package to a new Project directory. All paths are relative to plugin.json. If you rename the package, update `template.key`, `binding.templateRef` and `form.templateRef` for each retained component.
+3. Version any change to a published component. The two templates share PR and delivery instructions, so changes to those files affect both versions. Validate the entire package and verify that all manifest entries appear in the preview without errors. Existing projects can retain the original feature-pr version.
+4. After authorized publication, bind the exact resource separately. Assign independent implementation, verification and review Assistants with real Runtimes. Execution and remote actions each require authorization.
+
+### Earlier published version
 
 Local verification on 2026-12-11 passed 35 entry-package tests, build, type-check and distribution checks. All 11 ZIP files matched the published standard version by digest. Starting from a complete platform copy, the Assistant independently published `team-feature-pr-example@1.0.0` with owner-only approval and an additional compatibility.md review deliverable, preserving the graph and gates. The original digest stayed unchanged; conflicting copy returned 409 without overwriting edits. Both versions remained in the project catalog after API restart. Two failed initial from-scratch generations and subsequent engineering corrections are recorded honestly. No business Pipeline was started; this does not replace real Coding, PR or CI acceptance.
 

@@ -18,7 +18,7 @@
 
 以上属于已有源码能力和继承的场景模块，不等于单插件/NsJail 环境中完整 PR→CI→合并→发布已验收。模块 README 仍包含抽离前版本与 Computer 部署叙述，应作为历史参考；当前统一入口以目录源码和本组文档为准。
 
-通用文件型 `feature-pr` 仍只有目录占位（`refs: []`）。bugfix、frontend、design、release 专用 SOP 也未完成；不能因现有模块含 PR 或发布代码就将它们标为已实现。
+[声明式标准包](sop-authoring.md) 提供 feature-pr 和 bugfix，沿用平台文件阶段与人工关口。两者的真实远端交付仍需验证。frontend、design、release 专用标准模板尚未提供。
 
 ## 源码与验收依据
 

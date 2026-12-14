@@ -1,0 +1,643 @@
+{
+  "schemaVersion": 1,
+  "template": {
+    "key": "agent-plugin:loopfactory-standard-sops:bugfix",
+    "version": "1.0.0",
+    "title": {
+      "en_US": "Bug fix to PR",
+      "zh_Hans": "缺陷修复到 PR",
+      "zh_Hant": "缺陷修復到 PR"
+    },
+    "executionAuthority": "platform",
+    "projectTypes": [
+      {
+        "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+        "projectTypeKey": "coding"
+      }
+    ],
+    "subjectResolverRef": "platform.document-subject@1",
+    "topology": {
+      "source": "definition"
+    },
+    "hostRequirements": {
+      "protocol": 1,
+      "features": {
+        "pipeline.core": 1,
+        "pipeline.managed": 1
+      }
+    },
+    "roles": [
+      {
+        "key": "coordinator",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "diagnoser",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "implementer",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "verifier",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "reviewer",
+        "allowedKinds": [
+          "assistant"
+        ]
+      },
+      {
+        "key": "approver",
+        "allowedKinds": [
+          "human"
+        ]
+      },
+      {
+        "key": "pr_executor",
+        "allowedKinds": [
+          "assistant"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "key": "coordinator",
+        "roleKey": "coordinator",
+        "label": {
+          "en_US": "Coordinator Assistant",
+          "zh_Hans": "协调助手",
+          "zh_Hant": "協調助理"
+        },
+        "order": 0
+      },
+      {
+        "key": "diagnosis",
+        "roleKey": "diagnoser",
+        "label": {
+          "en_US": "Diagnosis Assistant",
+          "zh_Hans": "诊断助手",
+          "zh_Hant": "診斷助理"
+        },
+        "order": 1
+      },
+      {
+        "key": "implementation",
+        "roleKey": "implementer",
+        "label": {
+          "en_US": "Implementer Assistant",
+          "zh_Hans": "实现助手",
+          "zh_Hant": "實作助理"
+        },
+        "order": 2
+      },
+      {
+        "key": "verification",
+        "roleKey": "verifier",
+        "label": {
+          "en_US": "Independent Verification Assistant",
+          "zh_Hans": "独立验证助手",
+          "zh_Hant": "獨立驗證助理"
+        },
+        "order": 3
+      },
+      {
+        "key": "review",
+        "roleKey": "reviewer",
+        "label": {
+          "en_US": "Code Review Assistant",
+          "zh_Hans": "代码审查助手",
+          "zh_Hant": "程式碼審查助理"
+        },
+        "order": 4
+      },
+      {
+        "key": "approval",
+        "roleKey": "approver",
+        "label": {
+          "en_US": "Human Approver",
+          "zh_Hans": "人工审批人",
+          "zh_Hant": "核准人"
+        },
+        "order": 5
+      },
+      {
+        "key": "pr_execution",
+        "roleKey": "pr_executor",
+        "label": {
+          "en_US": "PR Execution Assistant",
+          "zh_Hans": "PR 执行助手",
+          "zh_Hant": "PR 執行助理"
+        },
+        "order": 6
+      }
+    ],
+    "stages": [
+      {
+        "key": "reproduce",
+        "label": {
+          "en_US": "Baseline reproduction",
+          "zh_Hans": "基线复现",
+          "zh_Hant": "重現基準版本的缺陷"
+        },
+        "icon": "scan-search",
+        "order": 0
+      },
+      {
+        "key": "diagnosis",
+        "label": {
+          "en_US": "Root cause analysis",
+          "zh_Hans": "根因分析",
+          "zh_Hant": "根因分析"
+        },
+        "icon": "search",
+        "order": 1
+      },
+      {
+        "key": "fix_implementation",
+        "label": {
+          "en_US": "Minimal fix",
+          "zh_Hans": "最小修复",
+          "zh_Hant": "最小修復"
+        },
+        "icon": "code",
+        "order": 2
+      },
+      {
+        "key": "verification",
+        "label": {
+          "en_US": "Before and after comparison",
+          "zh_Hans": "修复前后对照",
+          "zh_Hant": "修復前後對照"
+        },
+        "icon": "test-tube",
+        "order": 3
+      },
+      {
+        "key": "regression",
+        "label": {
+          "en_US": "Regression tests",
+          "zh_Hans": "相关回归测试",
+          "zh_Hant": "相關迴歸測試"
+        },
+        "icon": "list-checks",
+        "order": 4
+      },
+      {
+        "key": "review",
+        "label": {
+          "en_US": "Code review",
+          "zh_Hans": "代码审查",
+          "zh_Hant": "程式碼審查"
+        },
+        "icon": "search",
+        "order": 5
+      },
+      {
+        "key": "approval",
+        "label": {
+          "en_US": "Human PR authorization",
+          "zh_Hans": "人工授权 PR",
+          "zh_Hant": "人工核准 PR"
+        },
+        "icon": "shield-check",
+        "order": 6
+      },
+      {
+        "key": "pr_creation",
+        "label": {
+          "en_US": "Create PR and check CI",
+          "zh_Hans": "创建 PR 并检查 CI",
+          "zh_Hant": "建立 PR 並檢查 CI"
+        },
+        "icon": "git-pull-request",
+        "order": 7
+      },
+      {
+        "key": "delivery",
+        "label": {
+          "en_US": "Delivery receipt",
+          "zh_Hans": "交付回执",
+          "zh_Hant": "交付回條"
+        },
+        "icon": "clipboard-check",
+        "order": 8
+      }
+    ],
+    "presentation": {
+      "views": [
+        "tasks",
+        "pipeline",
+        "agent_timeline"
+      ],
+      "evidenceTypes": [
+        "platform.file-stage-evidence-schema@1",
+        "platform.human-decision@1"
+      ]
+    },
+    "nodes": [
+      {
+        "key": "reproduce_failure",
+        "label": {
+          "en_US": "Reproduce the failure on the baseline",
+          "zh_Hans": "在原基线复现失败",
+          "zh_Hant": "在原始基準版本重現失敗"
+        },
+        "stageKey": "reproduce",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "coordinator",
+        "operationRef": "platform.file-stage-start@1",
+        "executorSlot": "coordinator",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "diagnose_root_cause",
+        "label": {
+          "en_US": "Identify the root cause and affected code",
+          "zh_Hans": "定位根因与影响范围",
+          "zh_Hant": "找出根因與影響範圍"
+        },
+        "stageKey": "diagnosis",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "reproduce_failure",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "diagnosis",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "diagnoser",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "implement_fix",
+        "label": {
+          "en_US": "Apply the minimal fix and freeze the candidate",
+          "zh_Hans": "实施最小修复并封存候选",
+          "zh_Hant": "進行最小修復並封存候選版本"
+        },
+        "stageKey": "fix_implementation",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "diagnose_root_cause",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "implementation",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "implementer",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "verify_fix",
+        "label": {
+          "en_US": "Verify the same test fails before and passes after the fix",
+          "zh_Hans": "独立验证同一用例由失败转为通过",
+          "zh_Hant": "獨立確認同一測試由失敗轉為通過"
+        },
+        "stageKey": "verification",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "implement_fix",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "verification",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "verifier",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "regression_check",
+        "label": {
+          "en_US": "Run regression tests on the frozen candidate",
+          "zh_Hans": "对固定候选进行回归测试",
+          "zh_Hant": "對固定候選版本執行迴歸測試"
+        },
+        "stageKey": "regression",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "verify_fix",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "verification",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "verifier",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "review_code",
+        "label": {
+          "en_US": "Review code independently",
+          "zh_Hans": "独立代码审查",
+          "zh_Hant": "獨立審查程式碼"
+        },
+        "stageKey": "review",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "regression_check",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "review",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "reviewer",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "human_approval",
+        "label": {
+          "en_US": "Explicit human PR authorization",
+          "zh_Hans": "显式人工授权 PR",
+          "zh_Hant": "由核准人明確授權 PR"
+        },
+        "stageKey": "approval",
+        "inputBindings": {
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "review_code",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "decision": "platform.human-decision@1"
+        },
+        "kind": "human_gate",
+        "laneKey": "approval",
+        "policyRef": "platform.file-stage-approval@1",
+        "candidateRoleKey": "approver",
+        "outcomes": [
+          "approved",
+          "rework",
+          "cancelled"
+        ],
+        "outcomeLabels": {
+          "approved": {
+            "en_US": "Approve PR creation",
+            "zh_Hans": "批准创建 PR",
+            "zh_Hant": "核准建立 PR"
+          },
+          "rework": {
+            "en_US": "Return for revision",
+            "zh_Hans": "退回修改",
+            "zh_Hant": "退回修改"
+          },
+          "cancelled": {
+            "en_US": "Cancel this PR",
+            "zh_Hans": "取消本次 PR",
+            "zh_Hant": "取消本次 PR"
+          }
+        }
+      },
+      {
+        "key": "create_pr",
+        "label": {
+          "en_US": "Create or update PR and check CI",
+          "zh_Hans": "创建或更新 PR 并检查 CI",
+          "zh_Hant": "建立或更新 PR 並檢查 CI"
+        },
+        "stageKey": "pr_creation",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "review_code",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "pr_execution",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "pr_executor",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "deliver_receipt",
+        "label": {
+          "en_US": "Generate delivery receipt",
+          "zh_Hans": "生成交付回执",
+          "zh_Hant": "產生交付回條"
+        },
+        "stageKey": "delivery",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "create_pr",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        },
+        "kind": "work",
+        "laneKey": "coordinator",
+        "operationRef": "platform.file-stage@1",
+        "executorSlot": "coordinator",
+        "completionRef": "platform.file-stage-completion@1"
+      },
+      {
+        "key": "delivered",
+        "stageKey": "delivery",
+        "kind": "terminal",
+        "outcome": "delivered"
+      },
+      {
+        "key": "rework",
+        "stageKey": "approval",
+        "kind": "terminal",
+        "outcome": "rework",
+        "disposition": "await_new_subject"
+      },
+      {
+        "key": "cancelled",
+        "stageKey": "approval",
+        "kind": "terminal",
+        "outcome": "cancelled"
+      }
+    ],
+    "edges": [
+      {
+        "from": "reproduce_failure",
+        "to": "diagnose_root_cause"
+      },
+      {
+        "from": "diagnose_root_cause",
+        "to": "implement_fix"
+      },
+      {
+        "from": "implement_fix",
+        "to": "verify_fix"
+      },
+      {
+        "from": "verify_fix",
+        "to": "regression_check"
+      },
+      {
+        "from": "regression_check",
+        "to": "review_code"
+      },
+      {
+        "from": "review_code",
+        "to": "human_approval"
+      },
+      {
+        "from": "human_approval",
+        "to": "create_pr",
+        "outcome": "approved"
+      },
+      {
+        "from": "human_approval",
+        "to": "rework",
+        "outcome": "rework"
+      },
+      {
+        "from": "human_approval",
+        "to": "cancelled",
+        "outcome": "cancelled"
+      },
+      {
+        "from": "create_pr",
+        "to": "deliver_receipt"
+      },
+      {
+        "from": "deliver_receipt",
+        "to": "delivered"
+      }
+    ],
+    "roundPolicy": {
+      "entryNodeKey": "reproduce_failure",
+      "maxRounds": 10,
+      "onRework": "await_new_subject_then_next_round",
+      "onLimit": "attention",
+      "newVersionWhileActive": "supersede_round",
+      "terminalOutcomes": [
+        "delivered",
+        "rework",
+        "cancelled"
+      ]
+    },
+    "failurePolicy": {
+      "requiredNodeFailure": "block_and_attention",
+      "unknownExecution": "inspect_without_replay"
+    }
+  },
+  "binding": {
+    "templateRef": "agent-plugin:loopfactory-standard-sops:bugfix@1.0.0",
+    "roleBindings": {
+      "approver": {
+        "kind": "human",
+        "selectionKey": "project-approver",
+        "approval": {
+          "projectRoles": [
+            "owner",
+            "manager"
+          ]
+        }
+      }
+    },
+    "executorBindings": {
+      "coordinator": {
+        "kind": "assistant",
+        "selectionKey": "configure-coordinator",
+        "roleKey": "coordinator"
+      },
+      "diagnoser": {
+        "kind": "assistant",
+        "selectionKey": "configure-diagnoser",
+        "roleKey": "diagnoser"
+      },
+      "implementer": {
+        "kind": "assistant",
+        "selectionKey": "configure-implementer",
+        "roleKey": "implementer"
+      },
+      "verifier": {
+        "kind": "assistant",
+        "selectionKey": "configure-verifier",
+        "roleKey": "verifier"
+      },
+      "reviewer": {
+        "kind": "assistant",
+        "selectionKey": "configure-reviewer",
+        "roleKey": "reviewer"
+      },
+      "pr_executor": {
+        "kind": "assistant",
+        "selectionKey": "configure-pr-executor",
+        "roleKey": "pr_executor"
+      }
+    },
+    "parameters": {},
+    "limits": {
+      "maxConcurrentExecutions": 1,
+      "maxTechnicalAttemptsPerNode": 3
+    }
+  }
+}

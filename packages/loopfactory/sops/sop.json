@@ -1,14 +1,16 @@
 {
   "schemaVersion": 1,
   "key": "feature-pr",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": {
     "en_US": "Feature to PR",
-    "zh_Hans": "需求到 PR"
+    "zh_Hans": "需求到 PR",
+    "zh_Hant": "需求到 PR"
   },
   "description": {
     "en_US": "Standard editable file SOP with independent verification, review and explicit human PR approval. Remote delivery requires separate acceptance.",
-    "zh_Hans": "可改编的标准文件 SOP，包含独立验证、审查和显式人工 PR 审批；远端交付闭环须另行验收。"
+    "zh_Hans": "可改编的标准文件 SOP，包含独立验证、审查和显式人工 PR 审批；远端交付闭环须另行验收。",
+    "zh_Hant": "可自訂的標準檔案 SOP，包含獨立驗證、審查與人工核准 PR。遠端交付流程須另行驗收。"
   },
   "projectTypes": [
     {
@@ -22,7 +24,8 @@
     "define_requirements": {
       "instructions": {
         "en_US": "stages/en_US/requirements.md",
-        "zh_Hans": "stages/requirements.md"
+        "zh_Hans": "stages/requirements.md",
+        "zh_Hant": "stages/zh_Hant/requirements.md"
       },
       "files": [
         "requirements.md",
@@ -33,7 +36,8 @@
     "implement": {
       "instructions": {
         "en_US": "stages/en_US/implementation.md",
-        "zh_Hans": "stages/implementation.md"
+        "zh_Hans": "stages/implementation.md",
+        "zh_Hant": "stages/zh_Hant/implementation.md"
       },
       "files": [
         "candidate.tar.gz",
@@ -46,7 +50,8 @@
     "verify": {
       "instructions": {
         "en_US": "stages/en_US/verification.md",
-        "zh_Hans": "stages/verification.md"
+        "zh_Hans": "stages/verification.md",
+        "zh_Hant": "stages/zh_Hant/verification.md"
       },
       "files": [
         "verification-report.md",
@@ -58,7 +63,8 @@
     "review_code": {
       "instructions": {
         "en_US": "stages/en_US/review.md",
-        "zh_Hans": "stages/review.md"
+        "zh_Hans": "stages/review.md",
+        "zh_Hant": "stages/zh_Hant/review.md"
       },
       "files": [
         "review-report.md",
@@ -69,7 +75,8 @@
     "create_pr": {
       "instructions": {
         "en_US": "stages/en_US/pr_creation.md",
-        "zh_Hans": "stages/pr_creation.md"
+        "zh_Hans": "stages/pr_creation.md",
+        "zh_Hant": "stages/zh_Hant/pr_creation.md"
       },
       "files": [
         "pr-receipt.json",
@@ -81,7 +88,8 @@
     "deliver_receipt": {
       "instructions": {
         "en_US": "stages/en_US/delivery.md",
-        "zh_Hans": "stages/delivery.md"
+        "zh_Hans": "stages/delivery.md",
+        "zh_Hant": "stages/zh_Hant/delivery.md"
       },
       "files": [
         "delivery-receipt.json",

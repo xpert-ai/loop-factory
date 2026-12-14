@@ -20,8 +20,11 @@ export const sops = [
     refs: ['coding_project.delivery@1.0.0', 'coding_project.delivery@1.1.0', 'coding_project.local@1.0.0'],
     requirements: ['获准的编程与独立执行评审 Runtime', '独立执行评审及正式接受', '发布模式保留人工批准'], status: 'scenario-adapter' },
   { key: 'loopfactory.feature-pr@1', title: '文件交接：需求到 PR', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0'],
+    refs: ['agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0', 'agent-plugin:loopfactory-standard-sops:feature-pr@1.1.0'],
     requirements: ['已导入标准 SOP 文件包', '独立实现、验证与审查', '项目负责人明确批准本次 PR', 'GitHub/CI 能力与凭据；远端闭环尚未验收'], status: 'declarative-template' },
+  { key: 'loopfactory.bugfix@1', title: '文件交接：缺陷修复到 PR', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['agent-plugin:loopfactory-standard-sops:bugfix@1.0.0'],
+    requirements: ['原始基线上的失败证据', '同一用例修复前后对照和独立回归验证', '独立审查与人工批准', 'GitHub/CI 能力与凭据；远端闭环尚未验收'], status: 'declarative-template' },
   { key: 'loopfactory.package-local@1', title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['loopfactory.package-local@1.0.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
 ] as const

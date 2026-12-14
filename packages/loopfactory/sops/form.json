@@ -1,63 +1,74 @@
 {
-  "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0",
+  "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.1.0",
   "description": {
     "en_US": "Standard feature-to-PR workflow with independent verification, code review, human approval and PR creation.",
-    "zh_Hans": "标准需求到PR工作流，包含独立验证、代码审查、人工授权和PR创建。"
+    "zh_Hans": "标准需求到PR工作流，包含独立验证、代码审查、人工授权和PR创建。",
+    "zh_Hant": "標準需求到 PR 工作流程，包含獨立驗證、程式碼審查、人工核准與建立 PR。"
   },
   "assistantSlots": [
     {
       "slot": "coordinator",
       "label": {
         "en_US": "Coordinator",
-        "zh_Hans": "协调助手"
+        "zh_Hans": "协调助手",
+        "zh_Hant": "協調助理"
       },
       "description": {
         "en_US": "Coordinates requirements definition and delivery receipt generation.",
-        "zh_Hans": "协调需求定义和交付回执生成。"
+        "zh_Hans": "协调需求定义和交付回执生成。",
+        "zh_Hant": "協調需求定義並彙整交付回條。"
       }
     },
     {
       "slot": "implementer",
       "label": {
         "en_US": "Implementer",
-        "zh_Hans": "实现助手"
+        "zh_Hans": "实现助手",
+        "zh_Hant": "實作助理"
       },
       "description": {
         "en_US": "Implements the feature and freezes the candidate artifact.",
-        "zh_Hans": "实现功能并封存候选产物。"
+        "zh_Hans": "实现功能并封存候选产物。",
+        "zh_Hant": "實作功能並封存候選版本。"
       }
     },
     {
       "slot": "verifier",
       "label": {
         "en_US": "Verifier",
-        "zh_Hans": "独立验证助手"
+        "zh_Hans": "独立验证助手",
+        "zh_Hant": "獨立驗證助理"
       },
       "description": {
         "en_US": "Independently verifies the frozen candidate against requirements.",
-        "zh_Hans": "针对固定候选进行独立验证。"
+        "zh_Hans": "针对固定候选进行独立验证。",
+        "zh_Hant": "獨立驗證已固定的候選版本。"
       }
     },
     {
       "slot": "reviewer",
       "label": {
         "en_US": "Reviewer",
-        "zh_Hans": "代码审查助手"
+        "zh_Hans": "代码审查助手",
+        "zh_Hant": "程式碼審查助理"
       },
       "description": {
         "en_US": "Performs independent code review on the verified candidate.",
-        "zh_Hans": "对已验证候选进行独立代码审查。"
+        "zh_Hans": "对已验证候选进行独立代码审查。",
+        "zh_Hant": "獨立審查已驗證候選版本的程式碼。"
       }
     },
     {
       "slot": "pr_executor",
       "label": {
         "en_US": "PR Executor",
-        "zh_Hans": "PR 执行助手"
+        "zh_Hans": "PR 执行助手",
+        "zh_Hant": "PR 執行助理"
       },
       "description": {
         "en_US": "Creates or updates PR after human approval and checks CI status.",
-        "zh_Hans": "在人工授权后创建或更新PR并检查CI状态。"
+        "zh_Hans": "在人工授权后创建或更新PR并检查CI状态。",
+        "zh_Hant": "取得人工授權後建立或更新 PR，並檢查 CI 狀態。"
       }
     }
   ],

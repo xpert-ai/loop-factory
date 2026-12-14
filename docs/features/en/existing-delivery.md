@@ -18,7 +18,7 @@ Review conclusions, self-tests, CI, merge and deployed versions are separate evi
 
 These are existing source capabilities and inherited scenario modules, not proof of a complete PR→CI→merge→release acceptance in the single-plugin/NsJail environment. Module READMEs retain pre-extraction versions and Computer deployment descriptions as historical references; use the current catalog source and these documents for the unified entry.
 
-Generic file-based `feature-pr` remains a catalog placeholder (`refs: []`). Dedicated bugfix, frontend, design and release SOPs are also unfinished. PR or release code in existing modules does not establish those SOPs as implemented.
+The [declarative bundle](sop-authoring.md) includes feature-pr and bugfix using platform file stages and human approval. Remote delivery remains unverified for both. Dedicated frontend, design and release templates remain planned.
 
 ## Source and acceptance evidence
 

@@ -14,7 +14,7 @@ The workbench shows final verified findings and native execution links. `reviewe
 
 ## GitHub PR review
 
-The existing `code-review.pull-request@1.0.0` and light templates implement fixed-PR review, independent roles, CI/policies and controlled commenting. Publication requires human confirmation or an explicit repository policy. New HEADs cannot reuse old conclusions. This implementation is distinct from the generic `feature-pr` SOP, which has no pipeline yet.
+The existing `code-review.pull-request@1.0.0` and light templates implement fixed-PR review, independent roles, CI/policies and controlled commenting. Publication requires human confirmation or an explicit repository policy. New HEADs cannot reuse old conclusions. Independent reviewers in the [standard templates](sop-authoring.md) use file stages and have no automatic connection to this commenting flow.
 
 ## Validation scope
 

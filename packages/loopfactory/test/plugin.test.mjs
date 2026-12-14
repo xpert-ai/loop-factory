@@ -8,8 +8,7 @@ import { MODULE_METADATA } from '@nestjs/common/constants.js'
 import plugin from '../dist/index.js'
 import { entities, moduleContext } from '../dist/modules.js'
 import {
-  agentPipelineTemplateSchema, projectPipelineConfigurationDeclarationSchema,
-  projectPipelineConfigurationFormSchema, validateProjectPipelineConfigurationForm,
+  agentPipelineTemplateSchema, projectPipelineConfigurationFormSchema,
   validateProjectPipelineDefinition, resolveI18nText
 } from '@xpert-ai/contracts'
 
@@ -17,72 +16,6 @@ const context = () => ({ config: plugin.config.schema.parse({}), resolve() { thr
 const sopRoot = new URL('../sops/', import.meta.url)
 const sopJson = async path => JSON.parse(await readFile(new URL(path, sopRoot), 'utf8'))
 
-test('bundled SOP is a complete portable declaration with real file-stage contracts', async () => {
-  const manifest = await sopJson('plugin.json')
-  const [entry] = manifest.extensions.xpertai.pipelineTemplates
-  const declaration = agentPipelineTemplateSchema.parse(await sopJson(entry.path))
-  const configuration = projectPipelineConfigurationDeclarationSchema.parse(await sopJson(declaration.pipeline))
-  const form = projectPipelineConfigurationFormSchema.parse(await sopJson(declaration.form))
-  validateProjectPipelineConfigurationForm(configuration, form)
-  assert.deepEqual(validateProjectPipelineDefinition(configuration.template), [])
-  assert.equal(configuration.template.key, `agent-plugin:${manifest.name}:${declaration.key}`)
-  assert.equal(configuration.template.version, declaration.version)
-  assert.deepEqual(configuration.template.projectTypes, declaration.projectTypes)
-  const work = configuration.template.nodes.filter(node => node.kind === 'work')
-  assert.deepEqual(Object.keys(declaration.stages).sort(), work.map(node => node.key).sort())
-  for (const node of work) {
-    const stage = declaration.stages[node.key]
-    assert.equal(node.completionRef, 'platform.file-stage-completion@1')
-    assert.deepEqual(node.inputBindings.requirement, { from: 'subject' })
-    if (node.operationRef === 'platform.file-stage@1')
-      assert.equal(node.inputBindings.previous.from, 'node_output')
-    assert(stage.files.length > 0)
-    assert.equal(typeof stage.instructions, 'object')
-    const paths = ['en', 'zh-Hans'].map(language => resolveI18nText(stage.instructions, language))
-    assert.equal(new Set(paths).size, 2, `Missing localized instructions for ${node.key}`)
-    assert.equal(resolveI18nText(stage.instructions, 'fr-FR'), stage.instructions.en_US)
-    for (const path of paths) {
-      const instructions = await readFile(new URL(path, sopRoot), 'utf8')
-      for (const file of stage.files) {
-        assert(!file.includes('/'), 'Required delivery files are filenames, not instruction paths')
-        assert(instructions.includes(file), `Missing delivery instructions for ${file} in ${path}`)
-      }
-    }
-  }
-  for (const path of declaration.resources) assert((await readFile(new URL(path, sopRoot))).length > 0)
-})
-
-test('PR and successful delivery are unreachable without the explicit sealed-review approval', async () => {
-  const { template, binding } = await sopJson('pipeline.json')
-  const declaration = await sopJson('sop.json')
-  const gate = template.nodes.find(node => node.kind === 'human_gate')
-  assert.equal(gate.policyRef, 'platform.file-stage-approval@1')
-  assert.equal(binding.roleBindings[gate.candidateRoleKey].selectionKey, 'project-approver')
-  assert.deepEqual(binding.roleBindings[gate.candidateRoleKey].approval, { projectRoles: ['owner', 'manager'] })
-  const previous = gate.inputBindings.previous
-  assert.equal(previous.from, 'node_output')
-  assert(declaration.stages[previous.nodeKey].files.includes('approval-request.json'))
-  const reachable = outcome => {
-    const seen = new Set(), pending = [template.roundPolicy.entryNodeKey]
-    while (pending.length) {
-      const key = pending.pop()
-      if (seen.has(key)) continue
-      seen.add(key)
-      pending.push(...template.edges.filter(edge => edge.from === key &&
-        (key !== gate.key || edge.outcome === outcome)).map(edge => edge.to))
-    }
-    return seen
-  }
-  for (const outcome of [undefined, 'rework', 'cancelled']) {
-    const seen = reachable(outcome)
-    assert(!seen.has('create_pr'))
-    assert(!seen.has('deliver_receipt'))
-    assert(!seen.has('delivered'))
-  }
-  assert(reachable('approved').has('delivered'))
-  const rework = template.nodes.find(node => node.key === 'rework')
-  assert.equal(rework.disposition, 'await_new_subject')
-})
 test('installable bundle declares the skills required by its templates', async () => {
   const bundle = JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8'))
   assert.equal(bundle.name, plugin.meta.name)
@@ -156,7 +89,9 @@ test('SOP authoring distinguishes localized declarations from the manifest and f
   assert.deepEqual(parsed.title, title)
   assert.equal(resolveI18nText(parsed.stages.review_code.instructions, 'zh-Hant'), 'stages/zh_Hant/review.md')
   assert(projectPipelineConfigurationFormSchema.safeParse(form).success)
-  assert.equal(resolveI18nText(form.description, 'zh-Hant'), form.description.zh_Hans)
+  const { en_US, zh_Hans } = form.description
+  assert.equal(resolveI18nText({ en_US, zh_Hans }, 'zh-Hant'), zh_Hans)
+  assert.equal(resolveI18nText(form.description, 'zh-Hant'), form.description.zh_Hant)
   const trilingual = projectPipelineConfigurationFormSchema.parse({
     ...form, description: { ...form.description, zh_Hant: '授權' }
   })

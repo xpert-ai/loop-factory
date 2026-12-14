@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "key": "bugfix",
+  "version": "1.0.0",
+  "title": {
+    "en_US": "Bug fix to PR",
+    "zh_Hans": "缺陷修复到 PR",
+    "zh_Hant": "缺陷修復到 PR"
+  },
+  "description": {
+    "en_US": "Reproduce a failure on a fixed baseline, diagnose it and verify the same test on a minimal fix. Require regression checks, review, PR approval and CI.",
+    "zh_Hans": "在固定基线上复现缺陷、定位根因，独立验证同一用例由失败转为通过。完成相关回归和审查，经人工批准后创建 PR 并检查 CI。",
+    "zh_Hant": "在固定基準版本重現缺陷並找出原因，獨立確認同一測試由失敗轉為通過。完成迴歸測試與審查，經人工核准後建立 PR 並檢查 CI。"
+  },
+  "projectTypes": [
+    {
+      "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+      "projectTypeKey": "coding"
+    }
+  ],
+  "pipeline": "bugfix/pipeline.json",
+  "form": "bugfix/form.json",
+  "stages": {
+    "reproduce_failure": {
+      "instructions": {
+        "en_US": "bugfix/stages/en_US/reproduce.md",
+        "zh_Hans": "bugfix/stages/reproduce.md",
+        "zh_Hant": "bugfix/stages/zh_Hant/reproduce.md"
+      },
+      "files": [
+        "reproduction-report.md",
+        "failure-evidence.json",
+        "reproduction-output.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "diagnose_root_cause": {
+      "instructions": {
+        "en_US": "bugfix/stages/en_US/diagnosis.md",
+        "zh_Hans": "bugfix/stages/diagnosis.md",
+        "zh_Hant": "bugfix/stages/zh_Hant/diagnosis.md"
+      },
+      "files": [
+        "root-cause-analysis.md",
+        "diagnosis.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "implement_fix": {
+      "instructions": {
+        "en_US": "bugfix/stages/en_US/fix.md",
+        "zh_Hans": "bugfix/stages/fix.md",
+        "zh_Hant": "bugfix/stages/zh_Hant/fix.md"
+      },
+      "files": [
+        "candidate.tar.gz",
+        "candidate.json",
+        "fix-report.md",
+        "test-output.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "verify_fix": {
+      "instructions": {
+        "en_US": "bugfix/stages/en_US/verification.md",
+        "zh_Hans": "bugfix/stages/verification.md",
+        "zh_Hant": "bugfix/stages/zh_Hant/verification.md"
+      },
+      "files": [
+        "verification-report.md",
+        "verification.json",
+        "verification-output.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "regression_check": {
+      "instructions": {
+        "en_US": "bugfix/stages/en_US/regression.md",
+        "zh_Hans": "bugfix/stages/regression.md",
+        "zh_Hant": "bugfix/stages/zh_Hant/regression.md"
+      },
+      "files": [
+        "regression-report.md",
+        "regression.json",
+        "regression-output.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "review_code": {
+      "instructions": {
+        "en_US": "bugfix/stages/en_US/review.md",
+        "zh_Hans": "bugfix/stages/review.md",
+        "zh_Hant": "bugfix/stages/zh_Hant/review.md"
+      },
+      "files": [
+        "review-report.md",
+        "approval-request.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "create_pr": {
+      "instructions": {
+        "en_US": "stages/en_US/pr_creation.md",
+        "zh_Hans": "stages/pr_creation.md",
+        "zh_Hant": "stages/zh_Hant/pr_creation.md"
+      },
+      "files": [
+        "pr-receipt.json",
+        "ci-report.json",
+        "pr-report.md"
+      ],
+      "requireExecutionReview": false
+    },
+    "deliver_receipt": {
+      "instructions": {
+        "en_US": "stages/en_US/delivery.md",
+        "zh_Hans": "stages/delivery.md",
+        "zh_Hant": "stages/zh_Hant/delivery.md"
+      },
+      "files": [
+        "delivery-receipt.json",
+        "delivery-report.md"
+      ],
+      "requireExecutionReview": false
+    }
+  },
+  "resources": [
+    "bugfix/README.md"
+  ],
+  "dependencies": [
+    "platform.document-subject@1",
+    "platform.file-stage-start@1",
+    "platform.file-stage@1",
+    "platform.file-stage-completion@1",
+    "platform.file-stage-approval@1",
+    "platform.file-stage-evidence-schema@1",
+    "platform.human-decision@1"
+  ]
+}

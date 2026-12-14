@@ -11,6 +11,137 @@ example. It does not grant publication, execution or remote-delivery permission.
 Read-only inspection and error explanation are also SOP authoring-domain tasks.
 Apply this guide, but do not edit files when the user has only asked for diagnosis.
 
+## Create a new SOP or add a component
+
+When asked to create a package or component, inspect the destination first. An absent
+**new** directory is expected. Create the files there with `sandbox_write_file`.
+Do not require a pre-existing draft. For an addition, first read the package
+manifest and the selected sibling's SOP, pipeline and form. Keep its paths,
+files, identity and behavior intact. Change only the requested package metadata
+and append the new manifest entry. Never borrow a draft from another directory.
+
+Start a **new package** with a complete root `plugin.json`. Its required
+`$schema` is a literal string, even for an unpublished draft. For example,
+adapt the name, versions, component and path in this minimal manifest.
+
+    {
+      "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+      "name": "example-workflows",
+      "version": "1.0.0",
+      "extensions": {
+        "xpertai": {
+          "version": 4,
+          "pipelineTemplates": [{"key":"bugfix","path":"bugfix/sop.json"}]
+        }
+      }
+    }
+
+Get the current Project type from `project_pipeline_catalog`.
+Its items contain previews with injected fields. Do not serialize a catalog
+item. If you need an example, inspect the published source files using their
+exact reference. Use live capability schemas for missing details. Write your
+own workflow in the destination. Keep these files separate for new file stages.
+
+| File | Content to write |
+| --- | --- |
+| `sop.json` | `schemaVersion: 1`, key, version, title, description, projectTypes, pipeline, form, stages. Each work key in stages holds **only** instructions, files and optionally requireExecutionReview. Labels belong to the graph. |
+| `pipeline.json` | Use `schemaVersion: 1`, `template` and `binding` at the root. Include the full binding even for drafts. Inside `template`, give each diagram stage a key, localized label and order. Omit optional icons. |
+| `form.json` | templateRef, description, assistantSlots with slot/label/description, parameters (an empty array if none). No schemaVersion. Do not copy model budgets, IDs or extra fields from the catalog. |
+
+For platform-managed work, set `template.executionAuthority` to `platform`.
+In `binding` include `templateRef`, `roleBindings`, `executorBindings`,
+`parameters` (an empty object if none) and **limits**. A new file-stage
+workflow can use the standard execution limits below. Preserve existing
+policies. For `EXECUTION_LIMITS_REQUIRED`, supply the missing concurrency
+and attempt limits. Leave model budgets and timeouts unset unless requested.
+
+    "limits": {"maxConcurrentExecutions": 1, "maxTechnicalAttemptsPerNode": 3}
+
+For an Assistant slot such as verifier
+use `"verifier":{"kind":"assistant","selectionKey":"configure-verifier","roleKey":"verifier"}`
+in executorBindings. Match the role key to the lane. For a gate restricted to
+project owners and managers the roleBindings entry under the candidateRoleKey
+can be `{"kind":"human","selectionKey":"project-approver","approval":{"projectRoles":["owner","manager"]}}`.
+Use the requested policy. Never broaden an existing authorization.
+
+For each work node, track its key, predecessor evidence, role, slot, outputs and
+instruction paths for each language. Use this list for the graph, SOP, form and
+stage documents. Apply the localization checklist below to **new** files too.
+
+1. Pick a package-relative prefix once. For a sole root component it can be
+   empty. For a sibling under `bugfix/`, the manifest entry is
+   `{"key":"bugfix","path":"bugfix/sop.json"}` in
+   `extensions.xpertai.pipelineTemplates`. Inside that SOP use
+   `"pipeline":"bugfix/pipeline.json"`, `"form":"bugfix/form.json"` and e.g.
+   `"instructions":{"en_US":"bugfix/stages/en_US/reproduce.md","zh_Hans":"bugfix/stages/zh_Hans/reproduce.md","zh_Hant":"bugfix/stages/zh_Hant/reproduce.md"}`.
+   Only the sandbox tool path prepends the Project directory. Use the identity
+   table below, including both templateRefs.
+2. Write complete declarations and actual stage files, then register the new
+   entry in the manifest. Only reference resources you have provided. Each
+   `assistantSlots[].slot` must have a matching `binding.executorBindings` key
+   and work executor. Keep humans in `roleBindings`. Use localized labels and
+   descriptions for every slot. Write each new stage in all requested languages
+   before moving on. In each language, briefly specify inputs, actions,
+   evidence and stopping conditions. Keep filenames and status codes identical.
+3. Check both `schemaVersion` fields, binding limits and localized paths.
+   For each new diagram stage write only key, label and order. Keep every
+   form label and description within 200 characters **per language**. A
+   short sentence is enough. Put procedures in the instruction files.
+4. Proofread each translation before validation. In particular, use 確切 and
+   會 in Traditional Chinese, 确切 and 会 in Simplified Chinese. Preserve Latin
+   identifiers. Follow the examples below.
+5. Before answering, validate the whole directory. Repair and revalidate in
+   this turn until the new key and every preserved sibling appear with no
+   issues. Also audit business rules and translations. Schema validation
+   cannot detect wrong-language prose or inappropriate approval conditions.
+
+### Defect repair through PR
+
+When requested, model these as distinct work steps. Adapt names and authorized
+scope to the request. Give implementation, independent verification and review
+separate Assistant slots and separate Coding Invocations. A typical six-slot
+form has coordinator, diagnoser, implementer, verifier, reviewer and PR executor.
+
+| Step | Required evidence and stopping rule in every translation |
+| --- | --- |
+| Reproduce | Freeze the unmodified baseSha, caseId, testSha256, fixture, command, environment and assertions. Record observed failure and raw log. Only a repeatable matching failure is `reproduced`. For any inconclusive or non-reproduced case, record `needs_information`, explicitly request missing details, stop and **withhold summary acceptance**. Never treat it as a pass or proceed to diagnosis. |
+| Diagnose | Require that failure evidence. Establish cause, minimum scope and a nonempty list of related regression cases. Stop if unconfirmed. |
+| Fix | Address only the cause. Preserve the original test and assertions. Deliver candidate source and tests, headSha, archiveSha256, a change report and actual test output. No push. |
+| Verify | Independently replay the identical case on base and frozen candidate. Require `before=fail`, `after=pass` with the baseline failure matching the report and the test unchanged. Record `verification.json` and raw output. |
+| Regression | Independently run all related cases on the same candidate. Record `regression.json` and raw output. Missing, skipped, failing, empty or unknown results block acceptance. |
+| Review | Inspect the diff, `verification.json` and `regression.json` independently. Only a clean review may issue `approval-request.json` with repository, exact base/head, candidate digest, scope and nonempty requiredChecks. |
+| PR and CI | Require a real matching human approval receipt. Only then allow the scoped non-forced push and PR creation/update. Record the real PR and require every required check to succeed on the same headSha. |
+| Receipt | Trace accepted Artifacts, approval, PR and CI to the exact candidate. Block inconsistent evidence. Do not merge, release or redeploy. |
+
+Between review and PR insert a `human_gate` using `platform.file-stage-approval@1`.
+Bind the candidate role to the applicable human approver policy.
+Preserve existing role restrictions. Only `approved` leads to PR, `rework` waits
+for a new subject and `cancelled` stops. The gate consumes review's `result`
+and emits a `decision` of type `platform.human-decision@1`. Bind the PR work
+node's `previous` to **review's result**, never to the human decision. Keep the
+approval request and receipt distinct. No instruction file belongs to the gate.
+
+Use the exact filenames from each stage's `files` list. Record only the
+non-secret environment details needed to replay the case. Redact credentials
+in logs and artifacts.
+In every language explain how to verify previous Artifact references, SHA-256
+and byte counts, carry the same case and candidate identities forward, and
+inspect both Project and Invocation deliveries before accepting the original
+summary. A blocked stage preserves diagnostics and withholds acceptance. A
+changed candidate needs fresh verification, review and approval. Keep these
+conditions equally strict in all three languages.
+
+Translate prose fully. Preserve identifiers such as `needs_information`.
+Check each locale as you write. Use natural Traditional Chinese throughout
+`zh_Hant`, including headings and body text. Check for stray Simplified
+characters in individual words, even when the rest of the file looks right.
+
+| English | 简体中文 | 繁體中文 |
+| --- | --- | --- |
+| Stop, request more information and withhold summary acceptance. | 停止，请求补充信息，不接受任务摘要。 | 停止，請求補充資訊，不接受任務摘要。 |
+| Verify the exact commit. | 核对确切的提交。 | 核對確切的提交。 |
+| Missing tests will block acceptance. | 缺少测试会阻止验收。 | 缺少測試會阻止驗收。 |
+
 ## Translation checklist for an existing SOP
 
 Read the selected SOP declaration in full. Build a checklist from
@@ -44,9 +175,10 @@ even when its directory contains more Markdown files.
   and its `plugin.json` first. Validate that directory, not another catalog item
   with a similar title. An existing complete copy does not need a published
   resource reference merely to edit or validate it.
-- If the directory is absent, report the observed path and current Project.
+- If a directory requested for inspection or repair is absent, report the
+  observed path and current Project.
   Do not silently switch Projects, overwrite another copy or claim a copy exists.
-- When starting from an installed example, use `project_pipeline_catalog` to find
+- When copying an installed example, use `project_pipeline_catalog` to find
   the exact declared `templateRef`. Its immutable resource object is at
   `configuration.binding.parameters.pipelineTemplate`. Pass that object unchanged
   as `reference` to inspect the template and read each declared `path`.
@@ -91,6 +223,15 @@ component, including changed instructions or resources, requires a new version.
 Paths in the declaration are relative to the package root. The validation
 `directory` is relative to the current Project workarea and contains `plugin.json`.
 Do not double-prefix a package path or insert a host filesystem path.
+For nested components a bare `pipeline.json` can select a sibling's graph. On
+`PIPELINE_TEMPLATE_IDENTITY_MISMATCH`, check the file actually selected before
+renaming anything. A shared path such as `stages/pr_creation.md` is intentional
+only if both components use that exact file. Changing it affects both versions.
+Validate the entire package and check the preview for every manifest entry.
+Stage icons are optional. Use only values from the live pipeline schema.
+If an icon fails validation, remove it or use a supported value. Do not infer values
+from another icon library.
+
 In YAML, quote strings containing `": "`; for example:
 
 ```yaml
@@ -116,6 +257,9 @@ For the currently installed generic file-stage adapters:
 - `stages.<nodeKey>.instructions` points to a real instruction file.
   `stages.<nodeKey>.files` lists delivery **filenames**, such as `review.md`,
   not instruction paths such as `stages/review.md`.
+- A work stage advances on formal acceptance. When evidence is inconclusive,
+  preserve the diagnostic and withhold acceptance. A report field such as
+  `needs_information` cannot route the graph or authorize an action.
 
 For an existing work node following a work node named `produce`, the input
 fragment is:
@@ -183,7 +327,12 @@ any missing translations explicitly.
 
 ## Repair with evidence
 
-Read the entire `project_pipeline_validate` result:
+Read the entire `project_pipeline_validate` result. A response containing
+`success: false` or `PIPELINE_AUTHORING_UNAVAILABLE` without file diagnostics
+may indicate that parsing failed before component validation. Inspect the
+actual root `plugin.json` against the example above, especially the exact
+`$schema`, name, extension version and component paths. Correct observed errors
+before retrying. An unavailable validator cannot establish success.
 
 1. `valid: false` is blocking even if the tool returned normally with a digest
    and preview. Those fields do not mean the package passed.
@@ -205,7 +354,12 @@ Read the entire `project_pipeline_validate` result:
    choosing another template or weakening validation.
 
 Completion requires the final target directory to return `valid: true` with no
-issues. Report the package/component identity, directory, final digest and actual
+issues. A draft must pass before publication. `invalid_pipeline_template` and
+`PIPELINE_TEMPLATE_IDENTITY_MISMATCH` are real errors even for unpublished
+components. A digest or a preview of one valid sibling cannot clear them.
+Compare the set of preview keys with `plugin.json`. For missing components
+trace the package-relative paths, then validate again after repairs.
+Report the package/component identity, directory, final digest and actual
 validation result. Validation does not prove Runtime readiness or business success.
 
 Publication, configuration and execution are separate authorized actions. For an

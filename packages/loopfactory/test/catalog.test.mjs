@@ -21,14 +21,22 @@ test('maps exact persisted refs and does not infer availability from a title or 
   assert.equal(standard.canConfigure, false)
   assert.deepEqual(standard.templates, [])
 })
-test('discovers the imported standard SOP without mistaking a custom copy for the builtin', () => {
-  const ref = 'agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0'
-  const result = projectSops(catalog([
-    item(ref, 'Feature PR'), item('agent-plugin:my-feature-pr:feature-pr@1.0.0', 'Feature PR')
-  ])).find(s => s.key === 'loopfactory.feature-pr@1')
-  assert.deepEqual(result.templates.map(template => template.templateRef), [ref])
-  assert.equal(result.canConfigure, true)
-  assert.equal(result.readiness, 'not-verified')
+test('keeps the published feature version and distinguishes standard components from custom copies', () => {
+  const prefix = 'agent-plugin:loopfactory-standard-sops:'
+  const feature = [prefix + 'feature-pr@1.0.0', prefix + 'feature-pr@1.1.0']
+  const bugfix = [prefix + 'bugfix@1.0.0']
+  const results = projectSops(catalog([
+    ...[...feature, ...bugfix].map(ref => item(ref)),
+    item('agent-plugin:my-feature-pr:feature-pr@1.0.0'), item('agent-plugin:team:bugfix@1.0.0'),
+    item(prefix + 'bugfix@9.0.0')
+  ]))
+  for (const [key, expected] of [['feature-pr', feature], ['bugfix', bugfix]]) {
+    const result = results.find(s => s.key === `loopfactory.${key}@1`)
+    assert.deepEqual(result.templates.map(template => template.templateRef), expected)
+    assert.equal(result.canConfigure, true)
+    assert.equal(result.readiness, 'not-verified')
+    assert.equal(result.status, 'declarative-template')
+  }
 })
 test('missing configuration, management or command permission cannot imply readiness', () => {
   assert.equal(projectSops(catalog([]))[0].availability, 'not-in-project-catalog')

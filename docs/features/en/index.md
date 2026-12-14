@@ -2,10 +2,10 @@
 
 [中文](../zh-CN/index.md) · [English](../en/index.md)
 
-These pages describe implemented behavior and distinguish local acceptance from unverified branches. Implementation evidence is the current workspace (HEAD `c4d2888`); runtime claims cite their individual acceptance records. SOP authoring has a separate December 9 integration acceptance; none of these records establishes a public release.
+These pages distinguish implemented behavior, local checks and outstanding end-to-end verification. The feature pages describe the scope of each check.
 
 - [Installation, entry points and setup checks](getting-started.md)
-- [SOP authoring and version management](sop-authoring.md)
+- [SOP authoring, versioning and the feature-pr and bugfix templates](sop-authoring.md)
 - [Accounts and Coding Runtime](accounts-runtime.md)
 - [Fixed-revision code review](review.md)
 - [Local package delivery](package-delivery.md)

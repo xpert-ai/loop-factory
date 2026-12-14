@@ -2,10 +2,10 @@
 
 [中文](../zh-CN/index.md) · [English](../en/index.md)
 
-这里描述当前已实现的用户行为，并在每页注明本地验收与未验证边界。实现依据是当前工作区源码（HEAD `c4d2888`）；运行结论引用各页验收记录；SOP 编写另有 12 月 9 日接入验收，不表示正式发布。
+各页说明当前已实现的功能、本地验证范围和仍待验收的业务场景。
 
 - [安装、入口与配置检查](getting-started.md)
-- [SOP 编写与版本管理](sop-authoring.md)
+- [SOP 编写、版本管理与需求及缺陷修复模板](sop-authoring.md)
 - [账号与 Coding Runtime](accounts-runtime.md)
 - [固定版本代码审查](review.md)
 - [本地软件包交付](package-delivery.md)

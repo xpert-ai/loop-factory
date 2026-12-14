@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "template": {
     "key": "agent-plugin:loopfactory-standard-sops:feature-pr",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "title": {
       "en_US": "LoopFactory Standard SOP: Requirement to PR",
-      "zh_Hans": "LoopFactory 标准 SOP：需求到 PR"
+      "zh_Hans": "LoopFactory 标准 SOP：需求到 PR",
+      "zh_Hant": "LoopFactory 標準 SOP：需求到 PR"
     },
     "executionAuthority": "platform",
     "projectTypes": [
@@ -69,7 +70,8 @@
         "roleKey": "coordinator",
         "label": {
           "en_US": "Coordinator Assistant",
-          "zh_Hans": "协调助手"
+          "zh_Hans": "协调助手",
+          "zh_Hant": "協調助理"
         },
         "order": 0
       },
@@ -78,7 +80,8 @@
         "roleKey": "implementer",
         "label": {
           "en_US": "Implementer Assistant",
-          "zh_Hans": "实现助手"
+          "zh_Hans": "实现助手",
+          "zh_Hant": "實作助理"
         },
         "order": 1
       },
@@ -87,7 +90,8 @@
         "roleKey": "verifier",
         "label": {
           "en_US": "Independent Verification Assistant",
-          "zh_Hans": "独立验证助手"
+          "zh_Hans": "独立验证助手",
+          "zh_Hant": "獨立驗證助理"
         },
         "order": 2
       },
@@ -96,7 +100,8 @@
         "roleKey": "reviewer",
         "label": {
           "en_US": "Code Review Assistant",
-          "zh_Hans": "代码审查助手"
+          "zh_Hans": "代码审查助手",
+          "zh_Hant": "程式碼審查助理"
         },
         "order": 3
       },
@@ -105,7 +110,8 @@
         "roleKey": "approver",
         "label": {
           "en_US": "Human Approver",
-          "zh_Hans": "人工审批人"
+          "zh_Hans": "人工审批人",
+          "zh_Hant": "核准人"
         },
         "order": 4
       },
@@ -114,7 +120,8 @@
         "roleKey": "pr_executor",
         "label": {
           "en_US": "PR Execution Assistant",
-          "zh_Hans": "PR 执行助手"
+          "zh_Hans": "PR 执行助手",
+          "zh_Hant": "PR 執行助理"
         },
         "order": 5
       }
@@ -124,7 +131,8 @@
         "key": "requirements",
         "label": {
           "en_US": "Requirements and acceptance criteria",
-          "zh_Hans": "需求与验收标准"
+          "zh_Hans": "需求与验收标准",
+          "zh_Hant": "需求與驗收標準"
         },
         "icon": "file-text",
         "order": 0
@@ -133,7 +141,8 @@
         "key": "implementation",
         "label": {
           "en_US": "Implementation and candidate freeze",
-          "zh_Hans": "实现与封存候选"
+          "zh_Hans": "实现与封存候选",
+          "zh_Hant": "實作與封存候選版本"
         },
         "icon": "code",
         "order": 1
@@ -142,7 +151,8 @@
         "key": "verification",
         "label": {
           "en_US": "Independent verification",
-          "zh_Hans": "独立验证"
+          "zh_Hans": "独立验证",
+          "zh_Hant": "獨立驗證"
         },
         "icon": "test-tube",
         "order": 2
@@ -151,7 +161,8 @@
         "key": "review",
         "label": {
           "en_US": "Code review",
-          "zh_Hans": "代码审查"
+          "zh_Hans": "代码审查",
+          "zh_Hant": "程式碼審查"
         },
         "icon": "search",
         "order": 3
@@ -160,7 +171,8 @@
         "key": "approval",
         "label": {
           "en_US": "Human PR authorization",
-          "zh_Hans": "人工授权 PR"
+          "zh_Hans": "人工授权 PR",
+          "zh_Hant": "人工核准 PR"
         },
         "icon": "shield-check",
         "order": 4
@@ -169,7 +181,8 @@
         "key": "pr_creation",
         "label": {
           "en_US": "Create PR and check CI",
-          "zh_Hans": "创建 PR 并检查 CI"
+          "zh_Hans": "创建 PR 并检查 CI",
+          "zh_Hant": "建立 PR 並檢查 CI"
         },
         "icon": "git-pull-request",
         "order": 5
@@ -178,7 +191,8 @@
         "key": "delivery",
         "label": {
           "en_US": "Delivery receipt",
-          "zh_Hans": "交付回执"
+          "zh_Hans": "交付回执",
+          "zh_Hant": "交付回條"
         },
         "icon": "clipboard-check",
         "order": 6
@@ -200,7 +214,8 @@
         "key": "define_requirements",
         "label": {
           "en_US": "Define requirements and acceptance criteria",
-          "zh_Hans": "明确需求与验收标准"
+          "zh_Hans": "明确需求与验收标准",
+          "zh_Hant": "確認需求與驗收標準"
         },
         "stageKey": "requirements",
         "inputBindings": {
@@ -221,7 +236,8 @@
         "key": "implement",
         "label": {
           "en_US": "Implement and freeze candidate",
-          "zh_Hans": "实现并固定候选"
+          "zh_Hans": "实现并固定候选",
+          "zh_Hant": "實作並固定候選版本"
         },
         "stageKey": "implementation",
         "inputBindings": {
@@ -247,7 +263,8 @@
         "key": "verify",
         "label": {
           "en_US": "Verify candidate independently",
-          "zh_Hans": "独立验证候选"
+          "zh_Hans": "独立验证候选",
+          "zh_Hant": "獨立驗證候選版本"
         },
         "stageKey": "verification",
         "inputBindings": {
@@ -273,7 +290,8 @@
         "key": "review_code",
         "label": {
           "en_US": "Review code independently",
-          "zh_Hans": "独立代码审查"
+          "zh_Hans": "独立代码审查",
+          "zh_Hant": "獨立審查程式碼"
         },
         "stageKey": "review",
         "inputBindings": {
@@ -299,7 +317,8 @@
         "key": "human_approval",
         "label": {
           "en_US": "Explicit human PR authorization",
-          "zh_Hans": "显式人工授权 PR"
+          "zh_Hans": "显式人工授权 PR",
+          "zh_Hant": "由核准人明確授權 PR"
         },
         "stageKey": "approval",
         "inputBindings": {
@@ -324,15 +343,18 @@
         "outcomeLabels": {
           "approved": {
             "en_US": "Approve PR creation",
-            "zh_Hans": "批准创建 PR"
+            "zh_Hans": "批准创建 PR",
+            "zh_Hant": "核准建立 PR"
           },
           "rework": {
             "en_US": "Return for revision",
-            "zh_Hans": "退回修改"
+            "zh_Hans": "退回修改",
+            "zh_Hant": "退回修改"
           },
           "cancelled": {
             "en_US": "Cancel this PR",
-            "zh_Hans": "取消本次 PR"
+            "zh_Hans": "取消本次 PR",
+            "zh_Hant": "取消本次 PR"
           }
         }
       },
@@ -340,7 +362,8 @@
         "key": "create_pr",
         "label": {
           "en_US": "Create or update PR and check CI",
-          "zh_Hans": "创建或更新 PR 并检查 CI"
+          "zh_Hans": "创建或更新 PR 并检查 CI",
+          "zh_Hant": "建立或更新 PR 並檢查 CI"
         },
         "stageKey": "pr_creation",
         "inputBindings": {
@@ -366,7 +389,8 @@
         "key": "deliver_receipt",
         "label": {
           "en_US": "Generate delivery receipt",
-          "zh_Hans": "生成交付回执"
+          "zh_Hans": "生成交付回执",
+          "zh_Hant": "產生交付回條"
         },
         "stageKey": "delivery",
         "inputBindings": {
@@ -467,7 +491,7 @@
     }
   },
   "binding": {
-    "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0",
+    "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.1.0",
     "roleBindings": {
       "approver": {
         "kind": "human",

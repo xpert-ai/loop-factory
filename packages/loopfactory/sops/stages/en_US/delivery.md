@@ -20,5 +20,5 @@ Aggregate every stage output and produce a complete delivery receipt.
 ## File contract
 - The delivery receipt contains the complete evidence chain.
 - Distinguish the candidate, Project stage copies and Invocation delivery paths.
-- The remote loop is not accepted by this local receipt; do not describe partial local success as a complete feature-to-PR success.
+- Report local verification separately from a confirmed remote PR delivery.
 - Both files must exist in the Project target and delivery directory, using the Project root and delivery root as their respective path bases.
