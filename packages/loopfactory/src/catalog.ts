@@ -28,6 +28,9 @@ export const sops = [
   { key: 'loopfactory.design@1', title: '文件交接：方案评审与冻结', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:design@1.0.0'],
     requirements: ['明确需求和验收标准', '独立评审可行性与风险', '项目负责人批准指定版本', '冻结回执仅覆盖方案文档'], status: 'declarative-template' },
+  { key: 'loopfactory.frontend@1', title: '文件交接：前端预览到 PR', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['agent-plugin:loopfactory-standard-sops:frontend@1.0.0'],
+    requirements: ['指定版本的可访问预览', '独立浏览器交互、视觉、无障碍与回归检查', '人工预览确认并授权 PR', 'GitHub/CI 能力与凭据'], status: 'declarative-template' },
   { key: 'loopfactory.package-local@1', title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['loopfactory.package-local@1.0.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
 ] as const

@@ -7,12 +7,12 @@ import { LoopFactoryCatalog } from '../dist/catalog.js'
 import { CodingIntegrationsCapability } from '../modules/coding-runtimes/dist/contracts.js'
 
 const sopKey = 'loopfactory.package-local@1', templateRef = 'loopfactory.package-local@1.0.0'
-function fixture() {
+function fixture(ref = templateRef) {
   const registry = new DefaultRuntimeCapabilityRegistry()
   const context = { actor: { tenantId: 'tenant', organizationId: 'org', userId: 'owner' }, projectId: 'project' }
   const state = { readable: true, source: 'ready', valid: true, sourceReads: 0,
     assistants: ['developer', 'verifier'].map(id => ({ id, name: id, publishedVersion: '1' })) }
-  const binding = id => ({ id, revision: 1, configuration: { template: {}, binding: { templateRef,
+  const binding = id => ({ id, revision: 1, configuration: { template: {}, binding: { templateRef: ref,
     executorBindings: Object.fromEntries(state.assistants.map(role => [role.id, { kind: 'assistant', selectionKey: role.id }])) } } })
   state.bindings = [binding('one')]
   registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
@@ -73,11 +73,27 @@ test('missing roles and a standard SOP that has not been imported produce concre
   const f = fixture(); f.state.assistants = []
   const report = await f.service.preflight(f.context, { sopKey })
   assert.equal(report.checks.find(item => item.key === 'roles').code, 'roles_unavailable')
-  for (const key of ['loopfactory.feature-pr@1', 'loopfactory.bugfix@1', 'loopfactory.design@1']) {
+  for (const key of ['loopfactory.feature-pr@1', 'loopfactory.bugfix@1', 'loopfactory.design@1', 'loopfactory.frontend@1']) {
     const standard = await f.service.preflight(f.context, { sopKey: key })
     assert.equal(standard.checks[0].code, 'template_not_in_project')
     assert.equal(standard.state, 'blocked')
   }
+})
+
+test('an imported frontend binding leaves preview and browser access unverified', async () => {
+  const f = fixture('agent-plugin:loopfactory-standard-sops:frontend@1.0.0')
+  const report = await f.service.preflight(f.context, { sopKey: 'loopfactory.frontend@1' })
+  assert.equal(report.bindingId, 'one')
+  assert.equal(report.state, 'needs_verification')
+  for (const key of ['preview', 'browser']) {
+    assert.equal(report.checks.find(c => c.key === key).state, 'unverified')
+  }
+  assert(report.nextActions.includes('verify_preview_access'))
+  assert(report.nextActions.includes('verify_browser_interactions'))
+  assert.equal(f.state.sourceReads, 0)
+  const other = fixture()
+  const local = await other.service.preflight(other.context, { sopKey })
+  assert(!local.checks.some(c => ['preview', 'browser'].includes(c.key)))
 })
 
 test('implemented package SOP is discoverable without inventing a formal-accept gate, while live execution remains unverified', async () => {

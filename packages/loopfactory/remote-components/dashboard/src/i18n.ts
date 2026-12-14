@@ -11,6 +11,8 @@ const en = {
   roles_unavailable: 'Publish the required role Assistants and update the pipeline binding.', coding_integrations_unavailable: 'Coding account sources are unavailable.',
   coding_source_configured: 'An account source is configured for the current user; execution permissions and quota are not verified.',
   coding_source_required: 'Configure a Coding account source with the required file handoff.',
+  preview_access_check_required: 'Confirm that reviewers can open the exact candidate preview before it expires.',
+  browser_interaction_check_required: 'Verify browser access for real interactions, network responses and accessibility checks.',
   role_execution_check_required: 'Verify the assigned role’s model, runtime access, environment and quota before business acceptance.',
 
   title: 'Project overview', project: 'Project', chooseProject: 'Choose a readable project',
@@ -40,7 +42,8 @@ const en = {
   missingCatalog: 'A missing template does not establish whether its plugin is installed.',
   reviewPr: 'Pull request review', reviewLocal: 'Local Git review', deliverySop: 'Software delivery',
   codingSop: 'Coding project delivery', featurePr: 'File handoff: requirement to PR', bugfix: 'File handoff: bug fix to PR',
-  design: 'File handoff: design review and freeze', packageLocal: 'File handoff: local package',
+  design: 'File handoff: design review and freeze', frontend: 'File handoff: frontend preview to PR',
+  packageLocal: 'File handoff: local package',
   unknownSop: 'Other Coding SOP', version: 'Version {{version}}',
   running: 'Running', completed: 'Completed', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled',
   blocked: 'Blocked', unknown: 'Unknown', queued: 'Queued', waiting: 'Waiting',
@@ -59,6 +62,8 @@ const zh: Record<keyof typeof en, string> = {
   roles_unavailable: '请发布所需角色助手并更新流水线绑定。', coding_integrations_unavailable: '暂时无法读取编程账号来源。',
   coding_source_configured: '当前用户已配置账号来源；尚未验证执行权限和供应商额度。',
   coding_source_required: '请配置支持文件交接的编程账号来源。',
+  preview_access_check_required: '请确认评审人能在有效期内打开指定候选版本的预览。',
+  browser_interaction_check_required: '请确认浏览器能执行真实交互、核对请求结果并检查无障碍表现。',
   role_execution_check_required: '业务验收前仍需验证所分配角色的模型、执行器权限、环境和额度。',
 
   title: '项目运行看板', project: '项目', chooseProject: '选择可访问的项目',
@@ -84,7 +89,7 @@ const zh: Record<keyof typeof en, string> = {
   missingCatalog: '缺少模板不能据此判断插件是否安装。',
   reviewPr: 'PR 代码审查', reviewLocal: '本地 Git 审查', deliverySop: '软件交付', codingSop: '编码项目交付',
   featurePr: '文件交接：需求到 PR', bugfix: '文件交接：缺陷修复到 PR', design: '文件交接：方案评审与冻结',
-  packageLocal: '文件交接：本地软件包',
+  frontend: '文件交接：前端预览到 PR', packageLocal: '文件交接：本地软件包',
   unknownSop: '其他编程 SOP', version: '版本 {{version}}',
   running: '运行中', completed: '已完成', succeeded: '成功', failed: '失败', cancelled: '已取消', blocked: '阻塞',
   unknown: '未知', queued: '排队中', waiting: '等待中', idle: '未开始', activeState: '运行中', paused: '已暂停',
@@ -100,6 +105,6 @@ const sopLabels: Record<string, MessageKey> = {
   'loopfactory.review-pr@1': 'reviewPr', 'loopfactory.review-local@1': 'reviewLocal',
   'loopfactory.delivery@1': 'deliverySop', 'loopfactory.coding-project@1': 'codingSop',
   'loopfactory.feature-pr@1': 'featurePr', 'loopfactory.bugfix@1': 'bugfix',
-  'loopfactory.design@1': 'design', 'loopfactory.package-local@1': 'packageLocal'
+  'loopfactory.design@1': 'design', 'loopfactory.frontend@1': 'frontend', 'loopfactory.package-local@1': 'packageLocal'
 }
 export const sopLabel = (key: string) => i18n.t(sopLabels[key] ?? 'unknownSop')

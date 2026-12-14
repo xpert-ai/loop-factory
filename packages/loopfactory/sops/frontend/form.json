@@ -1,0 +1,89 @@
+{
+  "templateRef": "agent-plugin:loopfactory-standard-sops:frontend@1.0.0",
+  "description": {
+    "en_US": "Assign separate implementer, verifier and reviewer assistants. The verifier and approver need access to the same preview. PR work requires approval after preview.",
+    "zh_Hans": "请为实现、验证和审查分别选择独立助手。验证者和审批人须能访问同一预览。人工预览并授权后才能操作 PR。",
+    "zh_Hant": "請為實作、驗證與審查分別選擇獨立助理。驗證人員與核准人須能存取相同預覽。經人工預覽並授權後才能操作 PR。"
+  },
+  "assistantSlots": [
+    {
+      "slot": "coordinator",
+      "label": {
+        "en_US": "Coordinator",
+        "zh_Hans": "协调助手",
+        "zh_Hant": "協調助理"
+      },
+      "description": {
+        "en_US": "Coordinates page interaction definition and delivery receipt generation.",
+        "zh_Hans": "协调页面交互定义和交付回执生成。",
+        "zh_Hant": "協調頁面互動定義並彙整交付回條。"
+      }
+    },
+    {
+      "slot": "implementer",
+      "label": {
+        "en_US": "Implementer",
+        "zh_Hans": "实现助手",
+        "zh_Hant": "實作助理"
+      },
+      "description": {
+        "en_US": "Implements the UI and freezes the candidate artifact.",
+        "zh_Hans": "实现UI并封存候选产物。",
+        "zh_Hant": "實作 UI 並封存候選版本。"
+      }
+    },
+    {
+      "slot": "previewer",
+      "label": {
+        "en_US": "Preview Builder",
+        "zh_Hans": "预览构建助手",
+        "zh_Hant": "預覽建置助理"
+      },
+      "description": {
+        "en_US": "Builds an accessible preview from the frozen candidate.",
+        "zh_Hans": "从固定候选构建可访问的预览。",
+        "zh_Hant": "從已固定的候選版本建置可存取的預覽。"
+      }
+    },
+    {
+      "slot": "verifier",
+      "label": {
+        "en_US": "Verifier",
+        "zh_Hans": "独立验证助手",
+        "zh_Hant": "獨立驗證助理"
+      },
+      "description": {
+        "en_US": "Checks real browser actions and responses, visual results, accessibility and regressions.",
+        "zh_Hans": "使用真实浏览器核对交互与请求结果，检查视觉、无障碍和回归表现。",
+        "zh_Hant": "使用實際瀏覽器核對互動與請求結果，檢查視覺、無障礙與迴歸測試結果。"
+      }
+    },
+    {
+      "slot": "reviewer",
+      "label": {
+        "en_US": "Reviewer",
+        "zh_Hans": "代码审查助手",
+        "zh_Hant": "程式碼審查助理"
+      },
+      "description": {
+        "en_US": "Performs independent code review on the verified candidate.",
+        "zh_Hans": "对已验证候选进行独立代码审查。",
+        "zh_Hant": "獨立審查已驗證候選版本的程式碼。"
+      }
+    },
+    {
+      "slot": "pr_executor",
+      "label": {
+        "en_US": "PR Executor",
+        "zh_Hans": "PR 执行助手",
+        "zh_Hant": "PR 執行助理"
+      },
+      "description": {
+        "en_US": "Rechecks the approved preview before pushing, updating or creating the PR, then verifies CI.",
+        "zh_Hans": "推送及创建或更新 PR 前再次核实获批预览，随后检查 CI。",
+        "zh_Hant": "推送及建立或更新 PR 前再次核實獲准預覽，接著檢查 CI。"
+      }
+    }
+  ],
+  "parameters": []
+}

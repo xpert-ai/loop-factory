@@ -1,6 +1,6 @@
 ---
 name: sop-authoring
-description: Inspect, validate, diagnose, author, localize and repair Xpert SOP packages. Use for read-only checks and edits. For stage translations, open only files bound by stages.*.instructions. 工作阶段说明只读取 SOP 声明引用的原文。未引用的 stages/approval.md 不要打开或翻译，人工审批标签在 pipeline.json 中处理。
+description: Inspect, validate, diagnose, author, localize and repair Xpert SOP packages. Use for read-only checks and edits. 检查阶段行为先读实际引用的说明文件。文件阶段过人工关口后，previous 必须保持绑定前一工作节点的 result，禁止建议改接 decision。 For stage translations, open only files bound by stages.*.instructions. 工作阶段说明只读取 SOP 声明引用的原文。未引用的 stages/approval.md 不要打开或翻译，人工审批标签在 pipeline.json 中处理。
 ---
 
 # SOP authoring
@@ -10,6 +10,29 @@ ordinary declarative Agent Plugin packages, including the built-in feature-pr
 example. It does not grant publication, execution or remote-delivery permission.
 Read-only inspection and error explanation are also SOP authoring-domain tasks.
 Apply this guide, but do not edit files when the user has only asked for diagnosis.
+
+## Inspect stage behavior
+
+只读检查某项行为时，先从 `sop.json` 的 `stages.*.instructions` 解析实际路径，
+再用 `sandbox_read_file` 逐个读取相关阶段的说明正文，包括引用的共享文件。
+例如检查人工预览到 PR 的授权时，须先读 `review_code` 和 `create_pr` 的说明，
+对照 `human_approval` 的路由，才可判断批准前后各有什么检查。涉及三语一致性时
+逐一核对三份原文。答复列出实际读过的路径和依据。无法读取时明确标记未核实。
+
+### 文件阶段的审批契约
+
+检查或修改 `platform.file-stage@1` 时，必须遵循下列平台契约。
+
+- `human_approval` 通过 `approved` 分支控制能否调度 `create_pr`。关口和
+  `create_pr` 都读取 `review_code.result`，这是正确且必需的绑定。
+- 后继工作的 `previous` 只能读取前一工作节点的 `result`。`decision` 是不同类型。
+  用它替换 `previous` 会导致阶段前驱校验失败。增加额外输入也不会让文件阶段
+  自动核对在线预览。诊断时不得把正确绑定列为缺口或建议更换绑定、增加端口。
+- 区分人工授权和实时环境。前者由平台路由控制，后者依赖执行阶段在写入前
+  重新核验已批准版本。若缺少实时检查，最小改动是补全实际引用的阶段说明。
+  共用文件需要独立改动时，在当前组件创建三语副本并更新 SOP 引用，保留原件。
+- 回答前逐条核对建议与上述契约。只说明已读文件能够证明的事实，区分语言路径
+  存在和译文已核对。只读请求不修改文件。
 
 ## Create a new SOP or add a component
 
@@ -92,13 +115,48 @@ stage documents. Apply the localization checklist below to **new** files too.
    For each new diagram stage write only key, label and order. Keep every
    form label and description within 200 characters **per language**. A
    short sentence is enough. Put procedures in the instruction files.
-4. Proofread each translation before validation. In particular, use 確切 and
-   會 in Traditional Chinese, 确切 and 会 in Simplified Chinese. Preserve Latin
-   identifiers. Follow the examples below.
+4. Proofread each translation before validation. In particular, use 確切、會、主體
+   in Traditional Chinese and 确切、会、主体 in Simplified Chinese. Preserve
+   Latin identifiers. Follow the examples below.
 5. Before answering, validate the whole directory. Repair and revalidate in
    this turn until the new key and every preserved sibling appear with no
    issues. Also audit business rules and translations. Schema validation
    cannot detect wrong-language prose or inappropriate approval conditions.
+
+### Frontend delivery with a human preview
+
+For a frontend-to-PR request, draft this file workflow directly. Browser
+and Preview are capabilities needed **at execution time**. A missing
+runtime must block execution, never template creation. Use these defaults
+when adding a frontend component to the standard package.
+
+| Work node | Slot | Evidence |
+| --- | --- | --- |
+| `define_pages` | coordinator | pages.md and acceptance.json with routes, expected interactions, requests, viewports and accessible behavior |
+| `implement_ui` | implementer | candidate.tar.gz, candidate.json and test-output.log for a verified local commit with nonempty headSha and archiveSha256 |
+| `build_preview` | previewer | preview.json and build.log with a reachable, access-controlled URL for that exact build, identity and expiry |
+| `verify_browser` | verifier | browser.json, screenshots.zip and a redacted network.log for real actions, responses and visual comparisons |
+| `check_accessibility` | verifier | accessibility.json and regression.log for keyboard, focus, names, contrast, reflow and regression cases |
+| `review_code` | reviewer | review-report.md and approval-request.json matching the preview, reviewed diff and nonempty requiredChecks |
+| `create_pr` | pr_executor | Use dedicated frontend instructions for preview revalidation, pr-receipt.json, ci-report.json and pr-report.md. |
+| `deliver_receipt` | coordinator | Trace every receipt. Reuse a compatible delivery stage when available. |
+
+Keep implementation, verification and review independent. Use a native
+`human_approval` gate between review and PR. Label it in every language so
+the human must open the reviewed preview and explicitly authorize the scoped
+PR. Only approval can lead to PR work. Rework waits for a new subject and
+cancellation ends the run. Use the review result as `previous` for both
+the gate and PR work. No merge, release or production deployment.
+
+Before each remote write, require the actual approval for this run and
+round, then reopen the approved preview. Match previewId, buildSha256,
+expiresAt, headSha and archiveSha256. Push without force, reconcile unknown
+writes and require successful CI on that head. Reuse existing PR instructions
+only if they enforce the preview checks. Never change sibling resources.
+A screenshot or HTTP health check alone cannot pass. Stop on missing browser
+access, unreachable or stale builds, failed checks, skipped interactions
+or unclear evidence. A changed candidate or rebuilt preview requires fresh checks,
+review and approval. Never share credentials or signed links in reports.
 
 ### Design review and freeze
 

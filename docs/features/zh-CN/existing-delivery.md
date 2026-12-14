@@ -18,7 +18,7 @@
 
 以上属于已有源码能力和继承的场景模块，不等于单插件/NsJail 环境中完整 PR→CI→合并→发布已验收。模块 README 仍包含抽离前版本与 Computer 部署叙述，应作为历史参考；当前统一入口以目录源码和本组文档为准。
 
-[声明式标准包](sop-authoring.md) 提供 design、feature-pr 和 bugfix，沿用平台文件阶段与人工关口。design 在冻结文档后结束。两个 PR 流程的真实远端交付仍需验证。frontend 和 release 专用标准模板尚未提供。
+[声明式标准包](sop-authoring.md) 提供 design、feature-pr、bugfix 和 frontend，沿用平台文件阶段与人工关口。design 在冻结文档后结束。frontend 要求可核实的临时预览、真实浏览器验证及人工预览确认。三个 PR 流程的真实远端交付仍需验证。release 专用标准模板尚未提供。
 
 ## 源码与验收依据
 

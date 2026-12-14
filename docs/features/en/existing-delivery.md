@@ -18,7 +18,7 @@ Review conclusions, self-tests, CI, merge and deployed versions are separate evi
 
 These are existing source capabilities and inherited scenario modules, not proof of a complete PR→CI→merge→release acceptance in the single-plugin/NsJail environment. Module READMEs retain pre-extraction versions and Computer deployment descriptions as historical references; use the current catalog source and these documents for the unified entry.
 
-The [declarative bundle](sop-authoring.md) uses platform file stages and human approval. The design workflow ends with a frozen document set. Remote delivery remains unverified for feature-pr and bugfix. Dedicated frontend and release templates remain planned.
+The [declarative bundle](sop-authoring.md) uses platform file stages and human approval. The design workflow ends with a frozen document set. Frontend delivery requires a verifiable temporary preview, real browser checks and human preview approval. Remote delivery remains unverified for feature-pr, bugfix and frontend. A dedicated release template remains planned.
 
 ## Source and acceptance evidence
 

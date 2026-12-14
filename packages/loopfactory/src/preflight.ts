@@ -89,6 +89,11 @@ export async function inspectSetup(registry: RuntimeCapabilityRegistry, context:
       if (!configured) result.nextActions.push('configure_coding_account')
     }
   }
+  if (sop.key === 'loopfactory.frontend@1') {
+    add('preview', 'unverified', 'preview_access_check_required')
+    add('browser', 'unverified', 'browser_interaction_check_required')
+    result.nextActions.push('verify_preview_access', 'verify_browser_interactions')
+  }
   // Public catalog metadata does not prove a role's model, executor permissions, quota or live environment.
   add('execution', 'unverified', 'role_execution_check_required')
   result.nextActions.push('verify_role_runtime_and_model')

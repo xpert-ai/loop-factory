@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "key": "frontend",
+  "version": "1.0.0",
+  "title": {
+    "en_US": "Frontend preview to PR",
+    "zh_Hans": "前端预览到 PR",
+    "zh_Hant": "前端預覽到 PR"
+  },
+  "description": {
+    "en_US": "Build a preview from a frozen candidate. Independently verify browser interactions, visual results, accessibility and regressions. Require human preview approval before PR work.",
+    "zh_Hans": "从封存的候选版本构建预览。独立验证浏览器交互、视觉、无障碍和回归结果。人工预览确认并授权后才可创建或更新 PR。",
+    "zh_Hant": "從封存的候選版本建置預覽。獨立驗證瀏覽器互動、視覺、無障礙與迴歸測試結果。經人工預覽確認並授權後才能建立或更新 PR。"
+  },
+  "projectTypes": [
+    {
+      "applicationKey": "@xpert-ai/plugin-loopfactory:loopfactory",
+      "projectTypeKey": "coding"
+    }
+  ],
+  "pipeline": "frontend/pipeline.json",
+  "form": "frontend/form.json",
+  "stages": {
+    "define_pages": {
+      "instructions": {
+        "en_US": "frontend/stages/en_US/define_pages.md",
+        "zh_Hans": "frontend/stages/zh_Hans/define_pages.md",
+        "zh_Hant": "frontend/stages/zh_Hant/define_pages.md"
+      },
+      "files": [
+        "pages.md",
+        "acceptance.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "implement_ui": {
+      "instructions": {
+        "en_US": "frontend/stages/en_US/implement_ui.md",
+        "zh_Hans": "frontend/stages/zh_Hans/implement_ui.md",
+        "zh_Hant": "frontend/stages/zh_Hant/implement_ui.md"
+      },
+      "files": [
+        "candidate.tar.gz",
+        "candidate.json",
+        "test-output.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "build_preview": {
+      "instructions": {
+        "en_US": "frontend/stages/en_US/build_preview.md",
+        "zh_Hans": "frontend/stages/zh_Hans/build_preview.md",
+        "zh_Hant": "frontend/stages/zh_Hant/build_preview.md"
+      },
+      "files": [
+        "preview.json",
+        "build.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "verify_browser": {
+      "instructions": {
+        "en_US": "frontend/stages/en_US/verify_browser.md",
+        "zh_Hans": "frontend/stages/zh_Hans/verify_browser.md",
+        "zh_Hant": "frontend/stages/zh_Hant/verify_browser.md"
+      },
+      "files": [
+        "browser.json",
+        "screenshots.zip",
+        "network.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "check_accessibility": {
+      "instructions": {
+        "en_US": "frontend/stages/en_US/check_accessibility.md",
+        "zh_Hans": "frontend/stages/zh_Hans/check_accessibility.md",
+        "zh_Hant": "frontend/stages/zh_Hant/check_accessibility.md"
+      },
+      "files": [
+        "accessibility.json",
+        "regression.log"
+      ],
+      "requireExecutionReview": false
+    },
+    "review_code": {
+      "instructions": {
+        "en_US": "frontend/stages/en_US/review_code.md",
+        "zh_Hans": "frontend/stages/zh_Hans/review_code.md",
+        "zh_Hant": "frontend/stages/zh_Hant/review_code.md"
+      },
+      "files": [
+        "review-report.md",
+        "approval-request.json"
+      ],
+      "requireExecutionReview": false
+    },
+    "create_pr": {
+      "instructions": {
+        "en_US": "frontend/stages/en_US/create_pr.md",
+        "zh_Hans": "frontend/stages/zh_Hans/create_pr.md",
+        "zh_Hant": "frontend/stages/zh_Hant/create_pr.md"
+      },
+      "files": [
+        "pr-receipt.json",
+        "ci-report.json",
+        "pr-report.md"
+      ],
+      "requireExecutionReview": false
+    },
+    "deliver_receipt": {
+      "instructions": {
+        "en_US": "stages/en_US/delivery.md",
+        "zh_Hans": "stages/delivery.md",
+        "zh_Hant": "stages/zh_Hant/delivery.md"
+      },
+      "files": [
+        "delivery-receipt.json",
+        "delivery-report.md"
+      ],
+      "requireExecutionReview": false
+    }
+  },
+  "resources": [
+    "frontend/README.md"
+  ],
+  "dependencies": [
+    "platform.document-subject@1",
+    "platform.file-stage-start@1",
+    "platform.file-stage@1",
+    "platform.file-stage-completion@1",
+    "platform.file-stage-approval@1",
+    "platform.file-stage-evidence-schema@1",
+    "platform.human-decision@1"
+  ]
+}

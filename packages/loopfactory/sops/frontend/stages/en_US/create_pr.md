@@ -1,0 +1,8 @@
+# Recheck the approved preview before writing to GitHub
+
+1. Read `requirement`, review-report.md and approval-request.json from `previous`. Verify the accepted Artifact references, SHA-256 and byte counts. Require status=ready and a verifiable approved decision from `human_approval` for this runId, roundId, reviewed preview and PR scope. A request or chat message cannot authorize a write.
+2. Before each remote write, reopen the controlled preview. Match previewId, buildSha256, expiresAt, headSha and archiveSha256 to the approved version. Check repository, baseRef, baseSha, headRef and the current remote head. Stop on unavailable, expired, replaced or mismatched evidence. A rebuild needs new verification, review and approval. A changed candidate also needs a new preview.
+3. Delegate only to an authorized GitHub and CI Runtime. Use configured credentials without logging them. Push without force, verify the remote head equals headSha and reuse a matching PR. Create one only if absent. Reconcile uncertain writes before retrying. Never merge, release or deploy.
+4. Recheck the PR base and head and every nonempty requiredChecks entry on headSha. Require completed/success for all. Pending, skipped, failed, missing, cancelled, ambiguous or unknown results block delivery.
+
+Write `pr-receipt.json` with actual PR number, URL, repository, base and head identities, approval and preview references, evidence chain and write results. Write `ci-report.json` with headSha, requiredChecks, check IDs, URLs, states, conclusions and observation time. Summarize actions and limitations in `pr-report.md`. Write all three to both planned Project targets and the Invocation handoff directory. Verify both copies and exported Artifacts before accepting the original summary.

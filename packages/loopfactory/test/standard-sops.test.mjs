@@ -39,6 +39,10 @@ const prDelivery = ['create_pr', 'deliver_receipt']
 const workflows = {
   'feature-pr': { before: [...baseline, 'review_code'], after: prDelivery, independent: ['implement', 'verify', 'review_code'] },
   bugfix: { before: [...repair, 'review_code'], after: prDelivery, independent: ['implement_fix', 'verify_fix', 'review_code'] },
+  frontend: {
+    before: ['define_pages', 'implement_ui', 'build_preview', 'verify_browser', 'check_accessibility', 'review_code'],
+    after: prDelivery, independent: ['implement_ui', 'build_preview', 'verify_browser', 'review_code']
+  },
   design: {
     terminal: 'frozen', before: ['clarify_requirements', 'produce_design', 'review_design'], after: ['freeze_design'],
     independent: ['clarify_requirements', 'produce_design', 'review_design']
@@ -47,7 +51,7 @@ const workflows = {
 
 test('standard SOP package contains exactly its declared resources', async () => {
   assert.equal(manifest.name, 'loopfactory-standard-sops')
-  assert.equal(manifest.version, '1.2.0')
+  assert.equal(manifest.version, '1.3.0')
   assert.deepEqual(entries.map(entry => entry.key).sort(), Object.keys(workflows).sort())
   for (const entry of entries) {
     const declaration = agentPipelineTemplateSchema.parse(await json(entry.path))
@@ -191,5 +195,42 @@ test('design freezes the reviewed documents and ends without starting developmen
       'runId', 'roundId', 'currentRoundId', 'generation', 'outputKey']) {
       assert(freeze.includes(field), `Missing approval check for ${field} in ${locale}`)
     }
+  }
+})
+
+test('frontend binds approval and PR work to the same verified preview in every locale', async () => {
+  const { stages, pipeline } = await json('frontend/sop.json')
+  const { template } = await json(pipeline)
+  const node = key => template.nodes.find(n => n.key === key)
+  const gate = node('human_approval')
+  assert.equal(node('verify_browser').executorSlot, node('check_accessibility').executorSlot)
+  assert.equal(node('create_pr').executorSlot, 'pr_executor')
+  const feature = await json('sop.json')
+  assert.deepEqual(stages.deliver_receipt, feature.stages.deliver_receipt)
+  assert.deepEqual(stages.create_pr.files, feature.stages.create_pr.files)
+  assert.deepEqual(stages.build_preview.files, ['preview.json', 'build.log'])
+  assert.deepEqual(stages.verify_browser.files, ['browser.json', 'screenshots.zip', 'network.log'])
+  assert.deepEqual(stages.check_accessibility.files, ['accessibility.json', 'regression.log'])
+  for (const [locale, preview] of [['en_US', 'preview'], ['zh_Hans', '预览'], ['zh_Hant', '預覽']]) {
+    const approval = gate.outcomeLabels.approved[locale]
+    assert(approval.includes(preview) && approval.includes('PR'))
+    const instruction = key => read(stages[key].instructions[locale])
+    const browser = await instruction('verify_browser')
+    assert(browser.includes('caseId') && browser.includes('status=pass'))
+    const accessibility = await instruction('check_accessibility')
+    const review = await instruction('review_code')
+    for (const file of stages.verify_browser.files) assert(accessibility.includes(file))
+    for (const file of stages.check_accessibility.files) assert(review.includes(file))
+    for (const key of ['build_preview', 'verify_browser', 'check_accessibility', 'review_code', 'create_pr']) {
+      const text = await instruction(key)
+      for (const field of ['previewId', 'headSha', 'archiveSha256', 'buildSha256']) {
+        assert(text.includes(field), `${key} missing ${field} for ${locale}`)
+      }
+    }
+    const pr = await instruction('create_pr')
+    for (const field of ['expiresAt', 'approval-request.json', 'requiredChecks', 'runId', 'roundId']) {
+      assert(review.includes(field) && pr.includes(field), `Missing frontend authorization field ${field} in ${locale}`)
+    }
+    assert(pr.includes('human_approval') && pr.includes('approved') && pr.includes('completed/success'))
   }
 })
