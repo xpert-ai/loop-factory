@@ -12,6 +12,7 @@ import { CodingAccountSessions } from '../../dist/accounts/sessions.js'
 import { LoopFactoryClaude } from '../../dist/claude.js'
 import { configSchema } from '../../dist/config.js'
 import { CodingOutputDelivery } from '../../dist/delivery.js'
+import { artifactStore } from '../fixtures/artifacts.mjs'
 import { withRunner } from './sandbox.mjs'
 
 for (const column of getMetadataArgsStorage().columns.filter(c => c.target === CodingAgentAccount)) {
@@ -24,8 +25,9 @@ const scope = { ...actor, projectId: randomUUID() }
 const config = async () => configSchema.parse({ enabled: true, claudeEnabled: true, timeoutSeconds: 60, claudeModel: 'claude-sonnet-4-6' })
 const store = new CodingAccountStore(db.getRepository(CodingAgentAccount), new AccountCipher())
 const accounts = new CodingAgentAccountService(store)
+const storage = artifactStore()
 const provider = () => {
-  const capabilities = new DefaultRuntimeCapabilityRegistry()
+  const { capabilities } = storage
   return new LoopFactoryClaude(config, new CodingAccountSessions(store, accounts, capabilities, config),
     new CodingOutputDelivery(capabilities))
 }
@@ -38,7 +40,9 @@ async function exercise(createSandbox, mode) {
   const context = { invocationId, scope,
     capabilities: new DefaultRuntimeCapabilityRegistry().register(AgentSandboxProcessCapability, sandbox),
     async checkpoint(observation) { checkpoint = JSON.parse(JSON.stringify(observation.handle)) } }
-  const delivery = { mode: 'none', reportPath: 'report.md' }
+  const delivery = mode === 'deliver' ? { mode: 'files', paths: ['check.txt', 'bundle.txt'], reportPath: 'report.md' }
+    : { mode: 'none', reportPath: 'report.md' }
+  if (mode === 'deliver') storage.lost()
   const started = await provider().start({ input: { prompt: 'Write the required files. literal $(exit 85)', delivery } }, context)
   assert.equal(started.status, 'unknown', started.error)
   assert.equal(sandbox.launches, 1)
@@ -76,7 +80,30 @@ async function exercise(createSandbox, mode) {
     assert.equal(observation.result.text, 'CLI handoff')
     assert.equal(observation.result.report.status, 'completed')
     assert.equal(observation.result.report.sha256, createHash('sha256').update('CLI handoff').digest('hex'))
-    const result = { ...observation.result, report: undefined, text: undefined }
+    // Only the first immutable version made it to the synthetic store. Keep the original
+    // result as the host would, then edit the real sandbox files before a passive retry.
+    assert.equal(observation.result.export.error, 'artifact_commit_unavailable')
+    assert.equal(storage.versions.size, 1)
+    const [first] = storage.versions.values()
+    assert.equal(first.fileName, 'bundle.txt')
+    const saved = JSON.parse(JSON.stringify(observation.result))
+    const recover = () => provider().recoverDelivery(checkpoint, { delivery, result: saved }, context)
+    sandbox.replace('check.txt', 'modified')
+    assert.equal((await recover()).export.error, 'delivery_source_changed')
+    assert.equal(storage.versions.size, 1)
+    sandbox.replace('check.txt', 'verified')
+    const restored = await recover()
+    assert.equal(restored.export.status, 'completed')
+    assert.equal(storage.versions.size, 3)
+    assert.equal(restored.artifacts.find(a => a.name === 'bundle.txt').versionId, first.id)
+    for (const artifact of restored.artifacts) {
+      const version = storage.versions.get(artifact.id)
+      const proof = saved.data.deliveryFiles.find(file => file.path === artifact.name)
+      assert.equal(version.sha256, proof.sha256)
+      assert.equal(version.size, proof.bytes)
+    }
+    console.log('PASS real sandbox mutation rejected, original files recovered in synthetic Artifact store')
+    const result = { ...saved, ...restored, report: undefined, text: undefined }
     const replayedReport = await provider().recoverDelivery(checkpoint, { delivery, result }, context)
     assert.deepEqual(replayedReport.report, observation.result.report)
     assert.equal(replayedReport.text, observation.result.text)

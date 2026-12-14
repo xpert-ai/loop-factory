@@ -18,6 +18,8 @@
 
 API 重启观察原环境和原进程；取消关联原 Invocation。缺失环境、账号或扩展不触发重放、自动切换或宿主 Shell 回退。明确未启动与不确定结果分开处理；缺少证据时保留未知状态。进程成功、报告通过、任务进入 review 和平台正式接受是不同事实。
 
+文件交付中断后，恢复操作会按原执行记录核对已读取文件的大小和 SHA-256。新建的 Artifact 版本还会保存整批文件的摘要。出现 `delivery_source_changed` 表示文件内容或交付清单不一致。请还原原始文件后重试交付，已匹配的版本会直接复用。旧版本没有整批摘要，只能按已有证据核对。
+
 ## 扩展
 
 独立适配器使用公开 `@xpert-ai/plugin-loopfactory/contracts` 和 `/extensions`，贡献认证来源状态、文件交接和管理入口，执行仍走宿主 Runtime Provider。外部凭据留在原来源。未知合成来源已通过契约验证。个人 Runner、Pro Docker 和 Cloud Computer 适配仍是计划。

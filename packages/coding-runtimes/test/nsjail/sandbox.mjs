@@ -131,6 +131,13 @@ function sandbox(api, environmentId, invocationId, deployment, mode) {
       assert.deepEqual(actual, receipt)
       return state(api('DELETE', '/services/' + processId + '?generation=' + handle.generation))
     },
+    replace(name, text) {
+      assert.equal(name, 'check.txt')
+      const [file] = api('POST', '/files/upload', { atomic: true, files: [
+        { path: executionDirectory + '/' + name, contentBase64: Buffer.from(text).toString('base64') }
+      ] })
+      assert.equal(file.error, null)
+    },
     verifyStopped() {
       const records = services()
       assert.equal(records.length, 1)

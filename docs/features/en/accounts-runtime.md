@@ -18,6 +18,8 @@ Device login runs as an independent managed sandbox operation. Refreshing observ
 
 API restart observes the original environment and process; cancellation targets the original invocation. Missing environments, accounts or extensions never trigger replay, silent switching or host-shell fallback. Definitive pre-launch rejection differs from an uncertain outcome; missing evidence remains unknown. Process success, a passing report, task review and formal platform acceptance are separate facts.
 
+When file delivery is interrupted, recovery checks available file sizes and SHA-256 digests against the original invocation. New Artifact versions also record a digest for the entire selection. A `delivery_source_changed` error means a selected file or the batch no longer matches. Restore the original files and retry delivery. Matching versions are reused. Earlier versions without a batch digest retain only the checks supported by their existing evidence.
+
 ## Extensions
 
 Independent adapters use public `@xpert-ai/plugin-loopfactory/contracts` and `/extensions` to contribute authentication status, file handoff and management entries. Execution remains a host Runtime Provider and external credentials stay at their source. An unknown synthetic source has passed contract verification. Personal Runner, Pro Docker and Cloud Computer adapters remain planned.

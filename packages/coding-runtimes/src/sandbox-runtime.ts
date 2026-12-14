@@ -3,7 +3,7 @@ import { AgentSandboxProcessCapability,
   type IAgentRuntimeStrategy, type AgentRuntimeContext, type AgentRuntimeStart,
   type AgentRuntimeHandle, type AgentRuntimeObservation, type AgentInvocationScope,
   type AgentRuntimeDeploymentSpec, type ManagedAgentRuntimeProfile } from '@xpert-ai/plugin-sdk'
-import { CodingOutputDelivery } from './delivery.js'
+import { CodingOutputDelivery, type DeliveryFingerprint } from './delivery.js'
 import type { LocalAgent } from './accounts/state.js'
 import { CodingAccountSessions } from './accounts/sessions.js'
 import type { CodingActor } from './contracts.js'
@@ -109,10 +109,11 @@ export abstract class SandboxCodingRuntime implements IAgentRuntimeStrategy {
       const output = { text: Buffer.from(report.buffer).toString('utf8'),
         data: { executionDirectory: receipt.executionDirectory, reportSha256: report.sha256,
           resultSha256: resultFile.sha256, ...result, artifacts, acceptance: 'agent-report-only' } }
+      const deliveryFiles: DeliveryFingerprint[] = []
       const exported = handle.metadata?.delivery ? await this.delivery.collect(handle, {
-        delivery: agentOutputDeliverySchema.parse(handle.metadata.delivery), result: output }, context) : {}
+        delivery: agentOutputDeliverySchema.parse(handle.metadata.delivery), result: output }, context, deliveryFiles) : {}
       return { status: 'succeeded', handle, controlEvidence: completion(receipt, handle, 'succeeded'),
-        result: { ...output, ...exported } }
+        result: { ...output, ...exported, data: deliveryFiles.length ? { ...output.data, deliveryFiles } : output.data } }
     } catch (error) {
       // Process termination is known. Invalid delivery is a failure, while authorization/transport errors retain their cause.
       if (!(error instanceof HandoffError)) throw error

@@ -59,7 +59,7 @@ class Messages(http.server.BaseHTTPRequestHandler):
         if use_tool:
             result = json.dumps(dict(schemaVersion=1, invocationId=invocation_id,
                                 decision="completed", summary="checked", evidence=["check.txt"]))
-            outputs = {"report.md": "CLI handoff", "check.txt": "verified", "result.json": result}
+            outputs = {"bundle.txt": "candidate", "report.md": "CLI handoff", "check.txt": "verified", "result.json": result}
             script = " && ".join(f"printf %s {shlex.quote(text)} > {shlex.quote(str(directory / name))}"
                                  for name, text in outputs.items())
             emit("content_block_start", index=0, content_block=dict(type="tool_use", id="toolu_1", name="Bash", input={}))
