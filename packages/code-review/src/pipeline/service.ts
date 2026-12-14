@@ -4,7 +4,8 @@ import { Repository } from 'typeorm'
 import { z } from 'zod/v3'
 import { ProjectAccessRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, ProjectPipelineCatalogRuntimeCapability, ProjectPipelinesRuntimeCapability, XPERT_RUNTIME_CAPABILITIES_TOKEN,
   type RuntimeCapabilityRegistry, type ProjectPipelineContext, type ProjectPipelineOperationContext, type ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
-import type { ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
+import { projectPipelineWorkContextSchema, type ProjectPipelineGraph, type ProjectPipelineWorkContext,
+  type ProjectPipelineEvidenceRef, type ProjectPipelineJsonValue, type ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
 import { projectContext, ReviewPipelineCatalog, reviewTemplateRefs } from './catalog.js'
 import type { PublicationMode } from '../automation-contract.js'
 import { ReviewRun } from '../automation-entities.js'
@@ -14,6 +15,7 @@ import { ReviewError, scopeSchema, reviewLabel, PROVIDER, VIEW, type Scope } fro
 import { ReviewPipelineBinding, ReviewPipelineEvidence } from './entity.js'
 import { pipelineOwner, sourceVersion } from './access.js'
 import { attachPipelineSchema, digest, evidenceId, pipelineFindingsSchema, pipelineSnapshotSchema, refs, type ReviewPipelineEvidenceContent } from './contract.js'
+import { localStageRefs } from './local-stage-contract.js'
 import { reviewPipelineConfiguration, localReviewPipelineConfiguration } from './configuration.js'
 
 @Injectable()
@@ -153,6 +155,59 @@ export class ReviewPipelineService {
     await this.root(context, row.reviewId)
     return row.content
   }
+
+  // Embedded stages create a distinct root for each (round, bundle). Only use child
+  // operation identities to locate that round. The platform graph owns the result.
+  private async embeddedWork(s: Scope, projectId: string, rootId: string, instanceId: string) {
+    const rows = await this.records.find({
+      select: { id: true, pipelineOperationId: true, pipelineInput: true },
+      where: { tenantId: s.tenantId, organizationId: s.organizationId,
+        pipelineProjectId: projectId, pipelineRootReviewId: rootId }
+    })
+    const work = rows.map(row => {
+      const input = projectPipelineWorkContextSchema.parse(row.pipelineInput)
+      if (input.instanceId !== instanceId || row.id !== input.operationId || row.pipelineOperationId !== input.operationId)
+        throw new ReviewError('pipeline_evidence_unavailable')
+      return input
+    })
+    if (new Set(work.map(item => item.roundId)).size > 1) throw new ReviewError('pipeline_evidence_unavailable')
+    return work
+  }
+
+  private embeddedReport(graph: ProjectPipelineGraph, work: ProjectPipelineWorkContext[], bindingId: string) {
+    if (graph.definition.executionAuthority !== 'platform') return null
+    const completed = (key: string) => graph.nodes.filter(({ projection: p }) =>
+      p.nodeKey === key && p.state.lifecycle === 'completed' && p.state.applicability === 'selected' &&
+      (p.state.freshness === 'current' || (graph.historical && p.state.freshness === 'superseded')))
+    const candidates = []
+    for (const spec of graph.definition.nodes) {
+      if (spec.kind !== 'work' || spec.operationRef !== localStageRefs.verify) continue
+      const nodes = completed(spec.key).filter(node => node.projection.evidence.some(ref =>
+        ref.schemaRef === refs.findings && work.some(item => item.operationId === ref.producerOperationId)) ||
+        work.some(item => item.nodeInstanceId === node.id))
+      if (!nodes.length) continue
+      const input = spec.inputBindings?.snapshot
+      if (input?.from !== 'node_output') throw new ReviewError('pipeline_evidence_unavailable')
+      const source = graph.definition.nodes.find(item => item.key === input.nodeKey)
+      if (source?.kind !== 'work' || source.outputPorts?.[input.port] !== localStageRefs.bundle)
+        throw new ReviewError('pipeline_evidence_unavailable')
+      const snapshots = completed(input.nodeKey).flatMap(node => node.projection.evidence)
+        .filter(item => item.schemaRef === localStageRefs.bundle && evidenceId(graph.roundId, item.digest) === bindingId)
+      if (snapshots.length !== 1) throw new ReviewError('pipeline_evidence_unavailable')
+      for (const node of nodes) {
+        const refsOnNode = node.projection.evidence.filter(ref => ref.schemaRef === refs.findings)
+        if (refsOnNode.length !== 1) throw new ReviewError('pipeline_evidence_unavailable')
+        const ref = refsOnNode[0]
+        if (!work.some(item => item.operationId === ref.producerOperationId && item.nodeInstanceId === node.id &&
+          item.runId === graph.runId && item.generation === graph.round.generation && item.inputDigest === graph.round.inputDigest))
+          throw new ReviewError('pipeline_evidence_unavailable')
+        candidates.push({ node, ref, pass: 'verify' as const })
+      }
+    }
+    if (candidates.length > 1) throw new ReviewError('pipeline_evidence_unavailable')
+    return candidates[0] ?? null
+  }
+
   /** Read the accepted final report for the selected root, including rounds published before this projection existed. */
   async finalReport(s: Scope, record: Review) {
     if (!record.pipelineProjectId || record.pipelineOperationId) return null
@@ -160,6 +215,7 @@ export class ReviewPipelineService {
     const bindingId = record.pipelineRootReviewId ?? record.id
     let instanceId: string | null
     let roundId: string | undefined
+    let localWork: ProjectPipelineWorkContext[] | undefined
     if (record.automationRunId) {
       const run = await this.records.manager.findOneBy(ReviewRun, {
         id: record.automationRunId, reviewId: record.id, tenantId: s.tenantId, organizationId: s.organizationId,
@@ -172,6 +228,11 @@ export class ReviewPipelineService {
       const binding = await this.bindings.findOneBy({ id: bindingId, tenantId: s.tenantId, organizationId: s.organizationId, projectId })
       if (!binding || (binding.currentReviewId ?? binding.id) !== record.id) return null
       instanceId = binding.instanceId
+      // Standalone launches persist their dispatch before starting the platform pipeline.
+      if (instanceId && record.ref.provider === 'local_git' && !record.pipelineDispatch) {
+        localWork = await this.embeddedWork(s, projectId, record.id, instanceId)
+        roundId = localWork[0]?.roundId
+      }
     }
     if (!instanceId) return null
     const context = projectContext(s, projectId)
@@ -190,17 +251,24 @@ export class ReviewPipelineService {
       if (snapshot.reviewId !== record.id || snapshot.snapshot.baseSha !== record.snapshot.baseSha ||
         snapshot.snapshot.headSha !== record.snapshot.headSha || digest(snapshot.ref) !== digest(record.ref)) return null
     }
-    const finalNode = graph.definition.nodes.find(node => node.kind === 'work' && (node.operationRef === refs.verify || node.operationRef === refs.review))
-    const node = graph.nodes.find(({ projection: p }) => p.nodeKey === finalNode?.key && p.state.lifecycle === 'completed' &&
-      (roundId || (p.state.freshness === 'current' && p.state.applicability === 'selected')))
-    const ref = node?.projection.evidence.find(ref => ref.schemaRef === refs.findings)
-    if (!ref) return null
+    let target: { node: ProjectPipelineGraph['nodes'][number]; ref: ProjectPipelineEvidenceRef; pass: 'verify' | 'review' } | null = null
+    if (localWork?.length) {
+      target = this.embeddedReport(graph, localWork, bindingId)
+    } else {
+      const finalNode = graph.definition.nodes.find(node => node.kind === 'work' &&
+        (node.operationRef === refs.verify || node.operationRef === refs.review))
+      const node = graph.nodes.find(({ projection: p }) => p.nodeKey === finalNode?.key && p.state.lifecycle === 'completed' &&
+        (roundId || (p.state.freshness === 'current' && p.state.applicability === 'selected')))
+      const ref = node?.projection.evidence.find(ref => ref.schemaRef === refs.findings)
+      if (node && ref) target = { node, ref, pass: finalNode?.kind === 'work' && finalNode.operationRef === refs.verify ? 'verify' : 'review' }
+    }
+    if (!target) return null
+    const { node, ref, pass } = target
     const report = pipelineFindingsSchema.parse(await this.read(context, ref, bindingId))
-    const pass = finalNode?.kind === 'work' && finalNode.operationRef === refs.verify ? 'verify' : 'review'
     if (report.headSha !== record.snapshot.headSha || report.inputDigest !== graph.round.inputDigest ||
         report.reviewId !== ref.producerOperationId || report.pass !== pass)
       throw new ReviewError('pipeline_evidence_unavailable')
-    return report
+    return { ...report, pipeline: { instanceId, roundId: graph.roundId, nodeId: node.id, historical: graph.historical } }
   }
   async input(context: ProjectPipelineOperationContext, port: string) {
     const input = context.inputs[port]

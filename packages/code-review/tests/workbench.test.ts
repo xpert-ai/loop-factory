@@ -30,5 +30,7 @@ test('queue parameters are bounded and source kinds are explicit', () => {
 test('review statuses have localized labels including actionable and unknown states', () => {
   assert.equal(statusLabel('awaiting_confirmation', 'zh-Hans'), '待确认')
   assert.equal(statusLabel('publication_unknown', 'en-US'), 'Check GitHub')
+  assert.equal(statusLabel('pipeline_managed', 'zh-Hans'), '流水线审查')
+  assert.equal(statusLabel('pipeline_managed', 'en-US'), 'Pipeline review')
   assert.equal(statusLabel('unrecognized_provider_state', 'zh-Hans'), '未知状态')
 })

@@ -9,10 +9,11 @@ import { refs } from '../src/pipeline/contract.js'
 
 test('local snapshot exposes only its completed, version-bound final pipeline report', async () => {
   const projectId = randomUUID(), id = randomUUID(), instanceId = randomUUID(), operationId = randomUUID()
+  const roundId = randomUUID(), nodeId = randomUUID()
   const scope = { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID(), assistantId: randomUUID() }
   const snapshot = { title: 'Local fixture', body: '', url: '', state: 'local', author: 'fixture',
     baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), files: [], comments: [], checks: [], warnings: [], fetchedAt: new Date().toISOString() }
-  const record = { id, ref: { provider: 'local_git', repository: 'fixture', bundleDigest: 'c'.repeat(64) }, snapshot, pipelineProjectId: projectId }
+  const record = { id, ref: { provider: 'local_git', repository: 'fixture', bundleDigest: 'c'.repeat(64) }, snapshot, pipelineProjectId: projectId, pipelineDispatch: { kind: 'start' } }
   const snapshotRef = { schemaRef: refs.snapshot }, findingsRef = { schemaRef: refs.findings, producerOperationId: operationId }
   const report = { reviewId: operationId, headSha: snapshot.headSha, inputDigest: 'd'.repeat(64), pass: 'verify', summary: 'Regression confirmed', findings: [] }
   const state = { lifecycle: 'completed', freshness: 'current', applicability: 'selected' }
@@ -24,10 +25,10 @@ test('local snapshot exposes only its completed, version-bound final pipeline re
       return { async graph(context: unknown) {
         assert.deepEqual(context, { projectId, actor: { tenantId: scope.tenantId, organizationId: scope.organizationId, userId: scope.userId } })
         if (!authorized) throw new Error('project_access_revoked')
-        return { projectId, instance: { id: instanceId }, round: { inputDigest: 'd'.repeat(64) },
+        return { projectId, instance: { id: instanceId }, roundId, historical: false, round: { inputDigest: 'd'.repeat(64) },
           definition: localReviewPipelineConfiguration().template,
           nodes: [{ projection: { nodeKey: 'prepare', state, evidence: [snapshotRef] } },
-            { projection: { nodeKey: 'verify', state: { ...state, lifecycle }, evidence: [findingsRef] } }] }
+            { id: nodeId, projection: { nodeKey: 'verify', state: { ...state, lifecycle }, evidence: [findingsRef] } }] }
       } }
     } },
     async read(_context: unknown, ref: unknown, bindingId: string) {
@@ -35,7 +36,9 @@ test('local snapshot exposes only its completed, version-bound final pipeline re
       return ref === snapshotRef ? { reviewId: id, ref: record.ref, snapshot, instructions: '' } : report
     }
   })
-  assert.equal((await service.finalReport(scope, record)).summary, report.summary)
+  const result = await service.finalReport(scope, record)
+  assert.equal(result?.summary, report.summary)
+  assert.deepEqual(result?.pipeline, { instanceId, roundId, nodeId, historical: false })
   state.freshness = 'superseded'; assert.equal(await service.finalReport(scope, record), null)
   state.freshness = 'current'; state.applicability = 'excluded'; assert.equal(await service.finalReport(scope, record), null)
   state.applicability = 'selected'

@@ -121,8 +121,8 @@ export function Workbench() {
         const next = viewState(h.initialQuery?.parameters)
         setState(next)
         setSearchInput(next.search)
-        if (next.recordId) void loadSelection(next.recordId)
-        else if (h.initialQuery?.selectionId) void loadSelection(h.initialQuery.selectionId)
+        const id = next.recordId || h.initialQuery?.selectionId
+        if (id) void loadSelection(id, scopeChanged || selectedRef.current?.id !== id)
         else if (scopeChanged)
           void command(ASSISTANT_CONTEXT_SET_COMMAND, { key: 'codeReview', clear: true }).catch(() => {})
       }, reload),
@@ -148,14 +148,16 @@ export function Workbench() {
     if (!entry.reviewId) void command(ASSISTANT_CONTEXT_SET_COMMAND, { key: 'codeReview', clear: true }).catch(() => {})
     if (reflect) navigate({ ...stateRef.current, recordId: entry.id }, entry)
   }
-  async function loadSelection(id: string) {
+  async function loadSelection(id: string, reveal = false) {
     const request = ++selectionRequest.current,
       generation = epoch.current
     try {
       const result = workbenchPageSchema.parse(await data({ parameters: { workbench: true, recordId: id } }))
       if (request !== selectionRequest.current || generation !== epoch.current) return
-      if (result.items[0]) setSelected(result.items[0])
-      else {
+      if (result.items[0]) {
+        if (reveal) choose(result.items[0], false)
+        else setSelected(result.items[0])
+      } else {
         setSelected(null)
         void command(ASSISTANT_CONTEXT_SET_COMMAND, { key: 'codeReview', clear: true }).catch(() => {})
         setError('review_not_found')
@@ -501,8 +503,8 @@ export function Workbench() {
                         onClick={() => choose(entry)}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="text-xs text-muted-foreground">
-                            {entry.ref.provider === 'github' ? `#${entry.ref.number}` : entry.ref.repository}
+                          <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                            {entry.ref.provider === 'github' ? `#${entry.ref.number}` : entry.headSha.slice(0, 12)}
                           </span>
                           <Badge variant="outline" className={`shrink-0 text-xs ${statusTone(entry.status)}`}>
                             {statusLabel(entry.status, locale)}

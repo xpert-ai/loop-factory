@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { DataSource, EntitySchema, getMetadataArgsStorage, type EntitySchemaColumnOptions } from 'typeorm'
-import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, ProjectPipelineEvidenceRuntimeCapability,
+import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, ProjectPipelineEvidenceRuntimeCapability, ProjectPipelinesRuntimeCapability,
   type ProjectPipelineAssistantContext, type PluginContext } from '@xpert-ai/plugin-sdk'
 import { Review } from '../src/entity.js'
 import { Reviews } from '../src/backend.js'
@@ -12,7 +12,7 @@ import { ReviewPipelineBinding, ReviewPipelineEvidence } from '../src/pipeline/e
 import { ReviewPipelineService } from '../src/pipeline/service.js'
 import { LocalReviewStages } from '../src/pipeline/local-stages.js'
 import { localStageRefs } from '../src/pipeline/local-stage-contract.js'
-import { digest } from '../src/pipeline/contract.js'
+import { digest, evidenceId } from '../src/pipeline/contract.js'
 
 // Exercise actual repositories/queries without requiring a separate Postgres installation.
 // Production DDL remains tested by installation; only column storage types change here.
@@ -78,6 +78,70 @@ test('embedded Code Review shares immutable sources across role principals but f
   await stages.prepare(verify, 'verify')
   await assert.rejects(stages.prepare({ ...verify, work: { ...verify.work, inputDigest: 'f'.repeat(64) } }, 'verify'), /stale_revision/)
   await assert.rejects(reviews.source({ ...scope, tenantId: randomUUID() }, selection, 'app.ts', 'head', 0, 10), /review_not_found/)
+  const root = await reviews.get(scope, binding.id)
+  const state = { lifecycle: 'completed', freshness: 'current', applicability: 'selected' }
+  const input = { id: randomUUID(), projection: { nodeKey: 'sealed', state: { ...state }, evidence: [snapshot] } }
+  const node = { id: verify.work.nodeInstanceId, projection: { nodeKey: 'independent', state: { ...state },
+    evidence: [first.findings] } }
+  const graph = { projectId, instance: { id: c.work.instanceId }, runId: c.work.runId, roundId: c.work.roundId,
+    historical: false, round: { inputDigest: c.work.inputDigest, generation: 1 }, nodes: [input, node],
+    definition: { executionAuthority: 'platform', nodes: [
+      { kind: 'work', key: 'sealed', outputPorts: { bundle: localStageRefs.bundle } },
+      { kind: 'work', key: 'check', operationRef: 'other.verify@1' },
+      { kind: 'work', key: 'independent', operationRef: localStageRefs.verify,
+        inputBindings: { snapshot: { from: 'node_output', nodeKey: 'sealed', port: 'bundle' } } }
+    ] } }
+  capabilities.register(ProjectPipelinesRuntimeCapability.id, {
+    graph: async (_context: unknown, instanceId: string, query: { roundId?: string }) => {
+      assert.equal(instanceId, c.work.instanceId)
+      assert.equal(query.roundId, c.work.roundId)
+      return graph
+    }
+  })
+  const report = () => service.finalReport(scope, root)
+  assert.equal(root.id, evidenceId(c.work.roundId, snapshot.digest))
+  await records.update(verify.work.operationId, { status: 'reviewed', summary: 'Independent report', findings: [] })
+  const completed = await stages.collect(verify, 'verify')
+  assert.ok(completed)
+  node.projection.evidence = [completed.findings]
+  await t.test('displays the accepted embedded verifier with its exact pipeline target', async () => {
+    const result = await report()
+    assert.equal(result?.summary, 'Independent report')
+    assert.deepEqual(result?.pipeline, { instanceId: c.work.instanceId, roundId: c.work.roundId,
+      nodeId: verify.work.nodeInstanceId, historical: false })
+    assert.equal((await reviews.get(scope, binding.id)).status, 'ready')
+  })
+  await t.test('does not display candidate findings, unselected, stale or unfinished verification', async () => {
+    node.projection.evidence = [first.findings]
+    await assert.rejects(report(), /pipeline_evidence_unavailable/)
+    node.projection.evidence = [completed.findings]
+    for (const override of [{ applicability: 'excluded' }, { lifecycle: 'active' }, { freshness: 'superseded' }]) {
+      node.projection.state = { ...state, ...override }
+      assert.equal(await report(), null)
+    }
+    node.projection.state = { ...state }
+  })
+  await t.test('keeps earlier reports on their own round and checks the input bundle and operation', async () => {
+    graph.historical = true
+    input.projection.state.freshness = node.projection.state.freshness = 'superseded'
+    assert.equal((await report())?.pipeline.historical, true)
+    input.projection.evidence = [{ ...snapshot, digest: '0'.repeat(64) }]
+    await assert.rejects(report(), /pipeline_evidence_unavailable/)
+    input.projection.evidence = [snapshot]
+    node.id = randomUUID()
+    await assert.rejects(report(), /pipeline_evidence_unavailable/)
+    node.id = verify.work.nodeInstanceId
+    graph.roundId = randomUUID()
+    await assert.rejects(report(), /pipeline_evidence_unavailable/)
+    graph.roundId = c.work.roundId
+    graph.round.generation++
+    await assert.rejects(report(), /pipeline_evidence_unavailable/)
+    graph.round.generation--
+    await records.update(second.work.operationId, { pipelineInput: { ...second.work, roundId: randomUUID() } })
+    await assert.rejects(report(), /pipeline_evidence_unavailable/)
+    await records.update(second.work.operationId, { pipelineInput: second.work })
+  })
   allowed = false
+  await assert.rejects(report(), /project_denied/)
   await assert.rejects(reviews.source(scope, selection, 'app.ts', 'head', 0, 10), /project_denied/)
 })

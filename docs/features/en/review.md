@@ -16,13 +16,21 @@ Before saving a local review, the system checks the current snapshot, pipeline r
 
 The archive and its receipt are saved in one transaction. If a request repeats or its response is lost, the same operation can retrieve the receipt with the original approval and report references. The review revision increases only once. The workbench hides cached summaries and findings when the current report lacks valid evidence.
 
+## Reading local reports in the workbench
+
+Search by repository, title or commit SHA. Short SHAs distinguish snapshots of the same repository. “Pipeline review” indicates that the project pipeline manages the review. “Verified report” means the workbench retrieved the final report for that snapshot. A standalone archive still requires human confirmation.
+
+Reviews embedded in file delivery retain their original snapshot and round. The workbench labels superseded results “Historical report”. Select “Open review pipeline” to go to the verification node in that round, or select a finding’s file location to inspect the corresponding change.
+
+Local snapshots contain no GitHub checks. An empty findings list does not establish that CI or delivery succeeded.
+
 ## GitHub PR review
 
 The existing `code-review.pull-request@1.0.0` and light templates implement fixed-PR review, independent roles, CI/policies and controlled commenting. Publication requires human confirmation or an explicit repository policy. New HEADs cannot reuse old conclusions. Independent reviewers in the [standard templates](sop-authoring.md) use file stages and have no automatic connection to this commenting flow.
 
 ## Validation scope
 
-A real local defect sample completed all three review roles, finding consolidation, rework routing and final-report retrieval. Human archival, full review-workbench browser interaction, real access revocation and the GitHub commenting loop remain unverified. Automation and persistence tests do not replace real remote-write acceptance.
+A real local defect sample completed all three review roles, finding consolidation, rework routing and final-report retrieval. Browser checks covered search, reports, finding locations and navigation to current and historical rounds for embedded file reviews. Live human archival, cross-user access revocation and the GitHub commenting loop remain unverified. Automation and persistence tests do not replace real remote-write acceptance.
 
 ## Source and acceptance evidence
 

@@ -39,7 +39,8 @@ export class ReviewView implements IXpertViewExtensionProvider {
     // The root has already passed its own access check. Its pipeline evidence has separate permissions.
     try {
       const report = await this.pipelines.finalReport(s, record)
-      if (report) return { ...dto, status: 'reviewed' as const, summary: report.summary, findings: report.findings }
+      if (report) return { ...dto, status: 'reviewed' as const, summary: report.summary, findings: report.findings,
+        ...(record.ref.provider === 'local_git' ? { reportPipeline: report.pipeline } : {}) }
       // A cached archive is not a substitute for a missing or superseded final report.
       if (record.ref.provider === 'local_git' && record.pipelineProjectId && !record.pipelineOperationId &&
         (record.status === 'reviewed' || record.summary || record.findings.length))

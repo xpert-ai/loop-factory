@@ -205,5 +205,14 @@ test(
     const shared = await page({}, other)
     assert.equal(shared.total, 1)
     assert.equal(shared.items[0].count, 1)
+    const local = await db.getRepository(Review).save({ ...s,
+      ref: { provider: 'local_git', repository: 'test-local', bundleDigest: 'e'.repeat(64) },
+      snapshot: { ...snapshot, title: 'Snapshot' }, pipelineProjectId: projectId })
+    const managed = await page({ status: 'pipeline_managed' })
+    assert.deepEqual(managed.items.map(row => row.reviewId), [local.id])
+    assert.equal((await page({ recordId: local.id })).items[0].status, 'pipeline_managed')
+    assert.equal((await page({ history: managed.items[0].key })).items[0].status, 'pipeline_managed')
+    assert.equal((await page({ recordId: local.id }, other)).total, 0)
+    assert.equal((await page({ search: 'test-local' })).items[0].reviewId, local.id)
   }
 )

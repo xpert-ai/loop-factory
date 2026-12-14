@@ -23,7 +23,8 @@ export class ReviewWorkbench {
         "CASE WHEN review.ref->>'provider' = 'local_git' THEN 'local_git' ELSE 'manual' END AS source",
         "'manual'::text AS trigger",
         'false AS "eventOnly"',
-        'review.status AS status',
+        `CASE WHEN review.ref->>'provider' = 'local_git' AND review."pipelineProjectId" IS NOT NULL
+          AND review.status = 'ready' THEN 'pipeline_managed' ELSE review.status END AS status`,
         'review.snapshot->>\'headSha\' AS "headSha"',
         'review."createdAt" AS "createdAt"',
         'review."updatedAt" AS "updatedAt"',
@@ -101,7 +102,8 @@ export class ReviewWorkbench {
     if (input.status) query.andWhere('entry.status = :status', { status: input.status })
     if (input.search) {
       const search = `%${input.search.replace(/[\\%_]/g, '\\$&')}%`
-      query.andWhere(`(entry.title ILIKE :search OR entry."headSha" ILIKE :search OR entry.key ILIKE :search)`, {
+      query.andWhere(`(entry.title ILIKE :search OR entry."headSha" ILIKE :search OR entry.key ILIKE :search
+        OR (entry.ref->>'provider' = 'local_git' AND entry.ref->>'repository' ILIKE :search))`, {
         search
       })
     }

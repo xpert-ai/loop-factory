@@ -4,6 +4,7 @@ import {
   ASSISTANT_CONTEXT_SET_COMMAND,
   ASSISTANT_CHAT_SEND_MESSAGE_COMMAND,
   WORKBENCH_NAVIGATION_OPEN_COMMAND,
+  WORKBENCH_PROJECT_PIPELINES_TARGET,
   WORKBENCH_ASSISTANT_CONVERSATION_TARGET
 } from '@xpert-ai/contracts'
 import {
@@ -68,6 +69,9 @@ const reviewSchema = z.object({
   summary: z.string(),
   findings: z.array(findingSchema),
   reportUnavailable: z.literal(true).optional(),
+  reportPipeline: z.object({
+    instanceId: z.string().uuid(), roundId: z.string().uuid(), nodeId: z.string().uuid(), historical: z.boolean()
+  }).optional(),
   canConfirmPublication: z.boolean().optional(),
   errorCode: z.string().nullable(),
   submissionUrl: z.string().nullable()
@@ -126,6 +130,9 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
         .object({ meta: z.object({ detail: reviewSchema }) })
         .parse(await data({ selectionId: entry.reviewId }))
       if (generation !== epoch.current || request.current !== n) return
+      if (result.meta.detail.id !== entry.reviewId ||
+        (entry.source === 'local_git' && result.meta.detail.snapshot.headSha !== entry.headSha))
+        throw new Error('stale_revision')
       setReview(result.meta.detail)
       setError('')
       setPath((current) =>
@@ -148,7 +155,7 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
   }
   useEffect(() => {
     void loadDetail()
-  }, [entry.reviewId, entry.roundId, entry.status, refresh, host?.scopeRevision])
+  }, [entry.reviewId, entry.headSha, entry.roundId, entry.status, refresh, host?.scopeRevision])
   useEffect(() => {
     if (tab !== 'history') return
     let active = true
@@ -223,8 +230,18 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
   const endedWithoutReport = !review?.summary && entry.reason && ['cancelled', 'skipped', 'failed', 'superseded'].includes(entry.status)
     ? message(entry.reason)
     : null
-  const pipeline = () =>
-    projectId ? perform(() => openPipeline(projectId, entry.instanceId, entry.roundId)) : Promise.resolve()
+  const local = entry.source === 'local_git'
+  const report = local && !reportNotice ? review?.reportPipeline : undefined
+  const pipeline = () => {
+    if (!projectId) return
+    if (report && projectId === review?.pipelineProjectId) {
+      return perform(() => command(WORKBENCH_NAVIGATION_OPEN_COMMAND, {
+        target: WORKBENCH_PROJECT_PIPELINES_TARGET, projectId,
+        pipelineInstanceId: report.instanceId, pipelineRoundId: report.roundId, pipelineNodeId: report.nodeId
+      }))
+    }
+    return perform(() => openPipeline(projectId, entry.instanceId, entry.roundId))
+  }
   const pendingApproval = entry.status === 'awaiting_confirmation'
   const canRetry =
     entry.runId && ['failed', 'cancelled', 'skipped', 'superseded', 'needs_configuration'].includes(entry.status)
@@ -241,8 +258,8 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
         <div className="mb-3 flex min-h-7 items-center justify-between gap-2 pl-10 text-xs text-muted-foreground">
           <span className="truncate">{reviewLabel(entry.ref)}</span>
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className={statusTone(entry.status)}>
-              {statusLabel(entry.status, locale)}
+            <Badge variant="outline" className={statusTone(report && !report.historical ? 'reviewed' : entry.status)}>
+              {report ? t(report.historical ? 'historicalReport' : 'localVerified') : statusLabel(entry.status, locale)}
             </Badge>
             {review && (
               <DropdownMenu>
@@ -446,7 +463,7 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
           <>
             {tab === 'summary' && (
               <div className="space-y-5 p-5">
-                <label className="block text-sm font-medium">
+                {!projectId && <label className="block text-sm font-medium">
                   {t('reviewFocusOptional')}
                   <Textarea
                     className="mt-2"
@@ -455,7 +472,7 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
                     maxLength={6000}
                     placeholder={t('forExampleConcurrencyAndAuthorization')}
                   />
-                </label>
+                </label>}
                 {review.snapshot.warnings.length > 0 && (
                   <div className="rounded-lg border p-3 text-sm">
                     {t('coverageLimitations')}
@@ -463,6 +480,7 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
                       {review.snapshot.warnings.map((w) => (
                         <li key={w}>
                           {{
+                            local_git_snapshot_no_remote_checks: t('localSnapshot'),
                             files_truncated: t('fileListIsIncomplete'),
                             diff_unavailable_for_some_files: t('someFilesHaveNoDiffBinaryOrToo'),
                             checks_unavailable: t('checksAreUnavailable'),
@@ -480,12 +498,12 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
                     {reportNotice || review.summary || endedWithoutReport || t(review.pipelineProjectId ? 'reviewManagedByPipeline' : 'startAReviewToGenerateADraftWith')}
                   </p>
                 </section>
-                <section>
+                {!local && <section>
                   <h3 className="mb-2 text-sm font-medium">{t('prDescription')}</h3>
                   <p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
                     {review.snapshot.body || t('noDescription')}
                   </p>
-                </section>
+                </section>}
                 {submissionUrl && (
                   <a className="text-sm underline" href={submissionUrl} target="_blank" rel="noreferrer">
                     {t('viewSubmittedReview')}
@@ -542,7 +560,7 @@ export function ReviewDetail({ host, entry, tab, onTab, onSelect, refresh, onCha
             {tab === 'checks' && (
               <div className="space-y-3 p-5">
                 {review.snapshot.checks.length === 0 && (
-                  <p className="text-sm text-muted-foreground">{t('noCheckRunsReturnedByGithub')}</p>
+                  <p className="text-sm text-muted-foreground">{t(local ? 'localChecks' : 'noCheckRunsReturnedByGithub')}</p>
                 )}
                 {review.snapshot.checks.map((c) => (
                   <div key={c.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">

@@ -52,6 +52,7 @@ export const statusKeys = {
   cancelled: 'wb_cancelled',
   publication_unknown: 'wb_publication_unknown',
   ready: 'wb_ready',
+  pipeline_managed: 'wb_pipeline_managed',
   reviewed: 'wb_reviewed',
   submitting: 'wb_submitting',
   submitted: 'wb_submitted',
