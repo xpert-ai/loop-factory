@@ -1,6 +1,6 @@
 # LoopFactory
 
-> [English guide](docs/features/en/index.md) · [中文指南](docs/features/zh-CN/index.md) · [Documentation index](docs/README.md)
+> [English guide](docs/features/en/index.md) · [中文指南](docs/features/zh-CN/index.md) · [Documentation index](docs/README.md) · [Development handoff (中文)](docs/development/handoff.md)
 
 **Open-source Coding SOPs for Xpert: turn requirements into software with Coding Agents, independent verification and code review.**
 

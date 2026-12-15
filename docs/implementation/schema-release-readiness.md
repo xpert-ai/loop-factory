@@ -24,7 +24,7 @@
 
 ### 本地验证
 
-环境：Node 24.14.1、pnpm 11.15.1。回执位于本机忽略目录 `.xpert-local-environment/loop-factory/schema-release-20261208`。
+环境：Node 24.14.1、pnpm 11.15.1。回执保存在仓库外。
 
 | 检查 | 结果 |
 | --- | --- |

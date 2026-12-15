@@ -1,5 +1,7 @@
 # Xpert 主线集成与 SDK 消费者验证
 
+> 历史记录，文中的工作树、审批和验收状态仅适用于当时的批次。当前进度见[开发交接](../development/handoff.md)。
+
 > 历史实施回执：文中的“当前”“尚未”和版本号属于记录当时；后续进度见[当前功能文档](../features/zh-CN/index.md)与[剩余清单](../plans/2026-12-09-remaining-work.md)。本次审核保留原验收事实，不将不同批次测试数相加。
 
 日期：2026-12-08（Asia/Shanghai）。接续[当前 schema 与发布准备](schema-release-readiness.md)。本批完成源码集成、构建与隔离回归，没有切换现有手动验收服务，没有暂存、提交、推送或发布。
@@ -8,10 +10,10 @@
 
 | 仓库 | 本批位置与状态 |
 | --- | --- |
-| xpert | `/Users/lilinhao/.codex/worktrees/loopfactory-main/xpert`，分支 `codex/loopfactory-main-integration`；以最新 `origin/main` 为基线，将已批准补丁合入工作区，保持未暂存 |
-| loop-factory | `/Users/lilinhao/tiwen/loop-factory`；本批仅补充集成回执和计划进度，保留当前 SDK archive/锁文件及运行配对环境 |
+| xpert | `<worktrees>/loopfactory-main/xpert`，分支 `codex/loopfactory-main-integration`；以最新 `origin/main` 为基线，将已批准补丁合入工作区，保持未暂存 |
+| loop-factory | `loop-factory/`；本批仅补充集成回执和计划进度，保留当前 SDK archive/锁文件及运行配对环境 |
 
-新 Xpert 工作区已关联当前聊天。原 `/Users/lilinhao/tiwen/worktrees/loopcoding-plan/xpert` 保留，仍是当前验收服务的来源；其中的未提交改动和无关前端生成文件没有覆盖或搬走。后续平台主线集成应审核新工作区，避免将两个工作区当作两套不同功能重复提交。
+新 Xpert 工作区已关联当前聊天。原 `<worktrees>/loopcoding-plan/xpert` 保留，仍是当前验收服务的来源；其中的未提交改动和无关前端生成文件没有覆盖或搬走。后续平台主线集成应审核新工作区，避免将两个工作区当作两套不同功能重复提交。
 
 ## 源码集成
 
@@ -60,7 +62,7 @@
 
 版本号来自主线 package.json，但 archive 含未发布的平台补丁，**不是公开 npm 3.42.0 可用性的证明**。这些制品未上传。下述本地服务切换刷新的是原仓库的 code 插件注册，不是安装此隔离消费者 archive。
 
-完整命令、来源清单、初次失败及最终通过回执位于 `.xpert-local-environment/loop-factory/main-integration-20261208`，保持在仓库外。
+完整命令、来源清单、初次失败及最终通过回执保存在仓库外。
 
 ## 暂存与手动验收准备
 
@@ -79,7 +81,7 @@ API 与 Cloud 已切换到上述新 Xpert 集成 worktree，标准 build → sch
 - 在当前项目已启用 NsJail 的角色会话中，通过受授权的 terminal API 执行无副作用命令并收到预期标记。入口助手自身未启用沙箱，不能使用其会话作为沙箱探针。
 - 重载宿主页面后，看板、SOP 配置检查和软件包入口正常显示。
 
-手动验收使用“LoopFactory 单插件验收”项目，先通过软件包入口创建新 Case，检查开发、独立验证、代码审查及交付。此次切换尚未重跑完整 Coding Agent / Pipeline 业务链路，不能将启动检查当作新版本的完整业务验收。来源、入口、进程、依赖调整与恢复回执保存在仓库外的 `.xpert-local-environment/loop-factory/manual-acceptance-20261208`。
+手动验收使用“LoopFactory 单插件验收”项目，先通过软件包入口创建新 Case，检查开发、独立验证、代码审查及交付。此次切换尚未重跑完整 Coding Agent / Pipeline 业务链路，不能将启动检查当作新版本的完整业务验收。来源、入口、进程、依赖调整与恢复回执保存在仓库外。
 
 ## 下一步
 

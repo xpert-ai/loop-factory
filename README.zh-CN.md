@@ -1,6 +1,6 @@
 # LoopFactory
 
-> [中文指南](docs/features/zh-CN/index.md) · [English guide](docs/features/en/index.md) · [文档目录](docs/README.md)
+> [中文指南](docs/features/zh-CN/index.md) · [English guide](docs/features/en/index.md) · [文档目录](docs/README.md) · [开发交接](docs/development/handoff.md)
 
 **基于 Xpert 的开源 Coding SOP：让 Coding Agent 实现需求，通过独立验证与代码审查，交付可检查的软件。**
 

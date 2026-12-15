@@ -1,0 +1,726 @@
+{
+  "schemaVersion": "1.3",
+  "pipeline": {
+    "key": "package-local",
+    "title": "LoopFactory 本地软件包交付",
+    "description": "Platform-owned Project Pipeline; standalone role Assistants; invocation-bound files. Structural blueprint; installed acceptance pending.",
+    "artifactNamespace": "coding_project",
+    "templateKey": "loopfactory-package-local",
+    "templateVersion": 1,
+    "startNodeKey": "dispatch"
+  },
+  "caseModel": {
+    "keyField": "id",
+    "titleField": "title",
+    "statusField": "projected-run-state",
+    "revisionField": "revision",
+    "templateKeyField": "binding-template-key",
+    "templateVersionField": "binding-template-version",
+    "scopeFields": [
+      "tenant-id",
+      "organization-id",
+      "project-id"
+    ],
+    "lifecycleStatuses": [
+      "active",
+      "waiting",
+      "completed",
+      "cancelled"
+    ]
+  },
+  "delivery": {
+    "surfaces": [
+      "assistant",
+      "backend",
+      "workbench"
+    ],
+    "assistantTopology": "standalone_roles",
+    "assistantParticipants": {
+      "roleMode": "independent_assistants",
+      "orchestratorDelegation": "none",
+      "externalXpertConnections": "none"
+    },
+    "pipelineWorkbench": {
+      "mode": "required",
+      "overviewViewKey": "project-pipelines",
+      "dashboardViewKey": "loopfactory-dashboard"
+    }
+  },
+  "projectionContract": {
+    "dashboardProject": "platform-dashboard-project",
+    "caseList": "platform-case-list",
+    "caseCreate": "file-delivery-start",
+    "caseGet": "platform-case-get",
+    "flowProject": "platform-flow-project",
+    "executableNodes": "platform-executable-nodes",
+    "nodeStart": "platform-node-start",
+    "nextNodeProcess": "platform-next-node-process",
+    "humanTaskComplete": "not-used-no-human-gate",
+    "blockerResolve": "platform-blocker-resolve",
+    "nodeWorkspaceGet": "platform-node-workspace-get",
+    "executionRecordList": "platform-execution-record-list",
+    "refreshStrategy": "hybrid"
+  },
+  "executionRecords": {
+    "mode": "case_node_lane_bound",
+    "retention": "immutable_attempts",
+    "navigationClientCommand": "workbench.navigation.open",
+    "navigationTarget": "assistant.conversation",
+    "visibleLimit": 10,
+    "presentationTargets": [
+      "assistant_card",
+      "task_card"
+    ]
+  },
+  "viewExperience": {
+    "componentLibrary": "@xpert-ai/plugin-shadcn-ui",
+    "dashboard": {
+      "chartLibrary": "echarts",
+      "layout": "management_monitoring"
+    },
+    "swimlane": {
+      "assistantAvatarSource": "platform_assistant",
+      "assistantExecutionMarkerPlacement": "assistant_card_bottom_right",
+      "nodeExecutionMarkerPlacement": "task_card_bottom_right",
+      "logicNodeShape": "diamond",
+      "dragPan": true,
+      "laneSelection": true
+    }
+  },
+  "features": [
+    "file-delivery",
+    "code-review",
+    "pipeline-workbench",
+    "management-dashboard"
+  ],
+  "roles": [
+    {
+      "key": "entry",
+      "title": "发起与返工",
+      "kind": "business",
+      "writeAuthority": true,
+      "assistantTemplateKey": "loopfactory-package-entry",
+      "middlewareBindings": [
+        "file-delivery"
+      ]
+    },
+    {
+      "key": "developer",
+      "title": "开发协调",
+      "kind": "business",
+      "writeAuthority": true,
+      "assistantTemplateKey": "loopfactory-package-developer",
+      "middlewareBindings": [
+        "file-delivery"
+      ]
+    },
+    {
+      "key": "verifier",
+      "title": "独立执行验证",
+      "kind": "business",
+      "writeAuthority": true,
+      "assistantTemplateKey": "loopfactory-package-verifier",
+      "middlewareBindings": [
+        "file-delivery"
+      ]
+    },
+    {
+      "key": "correctness",
+      "title": "正确性审查",
+      "kind": "business",
+      "writeAuthority": true,
+      "assistantTemplateKey": "loopfactory-review-correctness",
+      "middlewareBindings": [
+        "code-review"
+      ]
+    },
+    {
+      "key": "security",
+      "title": "安全审查",
+      "kind": "business",
+      "writeAuthority": true,
+      "assistantTemplateKey": "loopfactory-review-security",
+      "middlewareBindings": [
+        "code-review"
+      ]
+    },
+    {
+      "key": "review-verifier",
+      "title": "问题复核",
+      "kind": "business",
+      "writeAuthority": true,
+      "assistantTemplateKey": "loopfactory-review-verifier",
+      "middlewareBindings": [
+        "code-review"
+      ]
+    },
+    {
+      "key": "delivery",
+      "title": "本地交付",
+      "kind": "business",
+      "writeAuthority": true,
+      "assistantTemplateKey": "loopfactory-package-delivery",
+      "middlewareBindings": [
+        "file-delivery"
+      ]
+    },
+    {
+      "key": "system",
+      "title": "平台自动执行（项目负责人负责）",
+      "kind": "human_only",
+      "writeAuthority": false,
+      "middlewareBindings": []
+    }
+  ],
+  "lanes": [
+    {
+      "key": "developer",
+      "title": "开发协调",
+      "accountableRoleKey": "developer",
+      "order": 1
+    },
+    {
+      "key": "verifier",
+      "title": "独立执行验证",
+      "accountableRoleKey": "verifier",
+      "order": 2
+    },
+    {
+      "key": "correctness",
+      "title": "正确性审查",
+      "accountableRoleKey": "correctness",
+      "order": 3
+    },
+    {
+      "key": "security",
+      "title": "安全审查",
+      "accountableRoleKey": "security",
+      "order": 4
+    },
+    {
+      "key": "review-verifier",
+      "title": "问题复核",
+      "accountableRoleKey": "review-verifier",
+      "order": 5
+    },
+    {
+      "key": "delivery",
+      "title": "本地交付",
+      "accountableRoleKey": "delivery",
+      "order": 6
+    },
+    {
+      "key": "system",
+      "title": "执行与文件校验",
+      "accountableRoleKey": "system",
+      "order": 8
+    }
+  ],
+  "stages": [
+    {
+      "key": "implementation",
+      "title": "实现与封存",
+      "order": 0
+    },
+    {
+      "key": "verification",
+      "title": "独立验证",
+      "order": 1
+    },
+    {
+      "key": "review",
+      "title": "代码审查",
+      "order": 2
+    },
+    {
+      "key": "delivery",
+      "title": "交付或返工",
+      "order": 3
+    }
+  ],
+  "artifacts": [
+    {
+      "key": "dispatch",
+      "title": "dispatch",
+      "ownerRoleKey": "developer",
+      "versioned": true
+    },
+    {
+      "key": "candidate",
+      "title": "candidate",
+      "ownerRoleKey": "developer",
+      "versioned": true
+    },
+    {
+      "key": "snapshot",
+      "title": "snapshot",
+      "ownerRoleKey": "system",
+      "versioned": true
+    },
+    {
+      "key": "verification",
+      "title": "verification",
+      "ownerRoleKey": "verifier",
+      "versioned": true
+    },
+    {
+      "key": "correctness-report",
+      "title": "correctness-report",
+      "ownerRoleKey": "correctness",
+      "versioned": true
+    },
+    {
+      "key": "security-report",
+      "title": "security-report",
+      "ownerRoleKey": "security",
+      "versioned": true
+    },
+    {
+      "key": "review-report",
+      "title": "review-report",
+      "ownerRoleKey": "review-verifier",
+      "versioned": true
+    },
+    {
+      "key": "delivery",
+      "title": "delivery",
+      "ownerRoleKey": "delivery",
+      "versioned": true
+    }
+  ],
+  "middleware": [
+    {
+      "key": "file-delivery",
+      "ownerRoleKey": "entry",
+      "featureKeys": [
+        "file-delivery"
+      ],
+      "tools": [
+        {
+          "name": "file_delivery_start",
+          "mode": "write"
+        },
+        {
+          "name": "file_delivery_get",
+          "mode": "read"
+        },
+        {
+          "name": "file_delivery_revise",
+          "mode": "write"
+        },
+        {
+          "name": "file_delivery_context",
+          "mode": "read"
+        },
+        {
+          "name": "file_delivery_register_task",
+          "mode": "write"
+        },
+        {
+          "name": "file_delivery_submit_verification",
+          "mode": "write"
+        },
+        {
+          "name": "file_delivery_export",
+          "mode": "write"
+        }
+      ]
+    },
+    {
+      "key": "code-review",
+      "ownerRoleKey": "correctness",
+      "featureKeys": [
+        "code-review"
+      ],
+      "tools": [
+        {
+          "name": "code_review_context",
+          "mode": "read"
+        },
+        {
+          "name": "code_review_file",
+          "mode": "read"
+        },
+        {
+          "name": "code_review_source",
+          "mode": "read"
+        },
+        {
+          "name": "code_review_complete",
+          "mode": "write"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "key": "loopfactory-dashboard",
+      "title": "编程工作台",
+      "kind": "operations_dashboard",
+      "featureKeys": [
+        "management-dashboard"
+      ],
+      "actionKeys": [
+        "dashboard-refresh",
+        "case-open"
+      ],
+      "clientCommandKeys": [
+        "workbench.navigation.open"
+      ]
+    },
+    {
+      "key": "project-pipelines",
+      "title": "项目流水线（原生）",
+      "kind": "pipeline_overview",
+      "featureKeys": [
+        "pipeline-workbench"
+      ],
+      "actionKeys": [
+        "case-refresh",
+        "node-open",
+        "node-retry",
+        "case-cancel"
+      ],
+      "clientCommandKeys": [
+        "workbench.navigation.open"
+      ]
+    }
+  ],
+  "routeFacts": [
+    {
+      "key": "implementation-outcome",
+      "sourceArtifactKey": "candidate",
+      "values": [
+        "ready",
+        "rework"
+      ]
+    },
+    {
+      "key": "readiness",
+      "sourceArtifactKey": "verification",
+      "values": [
+        "deliver",
+        "rework"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "key": "dispatch",
+      "title": "派发真实任务",
+      "kind": "task",
+      "laneKey": "developer",
+      "stageKey": "implementation",
+      "openMode": "dialog",
+      "accountableRoleKey": "developer",
+      "completion": {
+        "artifactKey": "dispatch",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "assistant_task",
+        "toolNames": [
+          "file_delivery_register_task"
+        ]
+      },
+      "requiredFeatureKeys": [
+        "file-delivery"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "implementation",
+      "title": "观察原 Invocation 并封存",
+      "kind": "task",
+      "laneKey": "system",
+      "stageKey": "implementation",
+      "openMode": "dialog",
+      "accountableRoleKey": "system",
+      "completion": {
+        "artifactKey": "candidate",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "system",
+        "toolNames": []
+      },
+      "requiredFeatureKeys": [
+        "file-delivery"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "implementation-outcome",
+      "title": "实现报告决定",
+      "kind": "router",
+      "stageKey": "implementation",
+      "routeFactKey": "implementation-outcome"
+    },
+    {
+      "key": "review-input",
+      "title": "固定审查快照",
+      "kind": "task",
+      "laneKey": "system",
+      "stageKey": "implementation",
+      "openMode": "dialog",
+      "accountableRoleKey": "system",
+      "completion": {
+        "artifactKey": "snapshot",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "system",
+        "toolNames": []
+      },
+      "requiredFeatureKeys": [
+        "file-delivery"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "verify",
+      "title": "独立安装与测试",
+      "kind": "task",
+      "laneKey": "verifier",
+      "stageKey": "verification",
+      "openMode": "dialog",
+      "accountableRoleKey": "verifier",
+      "completion": {
+        "artifactKey": "verification",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "assistant_task",
+        "toolNames": [
+          "file_delivery_submit_verification"
+        ]
+      },
+      "requiredFeatureKeys": [
+        "file-delivery"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "correctness",
+      "title": "正确性审查",
+      "kind": "task",
+      "laneKey": "correctness",
+      "stageKey": "review",
+      "openMode": "dialog",
+      "accountableRoleKey": "correctness",
+      "completion": {
+        "artifactKey": "correctness-report",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "assistant_task",
+        "toolNames": [
+          "code_review_complete"
+        ]
+      },
+      "requiredFeatureKeys": [
+        "code-review"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "security",
+      "title": "安全审查",
+      "kind": "task",
+      "laneKey": "security",
+      "stageKey": "review",
+      "openMode": "dialog",
+      "accountableRoleKey": "security",
+      "completion": {
+        "artifactKey": "security-report",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "assistant_task",
+        "toolNames": [
+          "code_review_complete"
+        ]
+      },
+      "requiredFeatureKeys": [
+        "code-review"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "review-verify",
+      "title": "复核审查问题",
+      "kind": "task",
+      "laneKey": "review-verifier",
+      "stageKey": "review",
+      "openMode": "dialog",
+      "accountableRoleKey": "review-verifier",
+      "completion": {
+        "artifactKey": "review-report",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "assistant_task",
+        "toolNames": [
+          "code_review_complete"
+        ]
+      },
+      "requiredFeatureKeys": [
+        "code-review"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "readiness",
+      "title": "交付判断",
+      "kind": "router",
+      "stageKey": "delivery",
+      "routeFactKey": "readiness"
+    },
+    {
+      "key": "deliver",
+      "title": "导出原始软件包",
+      "kind": "task",
+      "laneKey": "delivery",
+      "stageKey": "delivery",
+      "openMode": "dialog",
+      "accountableRoleKey": "delivery",
+      "completion": {
+        "artifactKey": "delivery",
+        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
+      },
+      "execution": {
+        "mode": "assistant_task",
+        "toolNames": [
+          "file_delivery_export"
+        ]
+      },
+      "requiredFeatureKeys": [
+        "file-delivery"
+      ],
+      "allowedActionKeys": [
+        "node-open"
+      ],
+      "risk": "medium",
+      "humanGate": "none"
+    },
+    {
+      "key": "delivered",
+      "title": "交付完成",
+      "kind": "terminal",
+      "stageKey": "delivery"
+    },
+    {
+      "key": "rework",
+      "title": "等待显式返工",
+      "kind": "terminal",
+      "stageKey": "delivery"
+    }
+  ],
+  "edges": [
+    {
+      "from": "dispatch",
+      "to": "implementation"
+    },
+    {
+      "from": "implementation",
+      "to": "implementation-outcome"
+    },
+    {
+      "from": "review-input",
+      "to": "verify"
+    },
+    {
+      "from": "verify",
+      "to": "correctness"
+    },
+    {
+      "from": "verify",
+      "to": "security"
+    },
+    {
+      "from": "correctness",
+      "to": "review-verify"
+    },
+    {
+      "from": "security",
+      "to": "review-verify"
+    },
+    {
+      "from": "review-verify",
+      "to": "readiness"
+    },
+    {
+      "from": "deliver",
+      "to": "delivered"
+    },
+    {
+      "from": "implementation-outcome",
+      "to": "review-input",
+      "condition": {
+        "factKey": "implementation-outcome",
+        "value": "ready"
+      }
+    },
+    {
+      "from": "implementation-outcome",
+      "to": "rework",
+      "condition": {
+        "factKey": "implementation-outcome",
+        "value": "rework"
+      }
+    },
+    {
+      "from": "readiness",
+      "to": "deliver",
+      "condition": {
+        "factKey": "readiness",
+        "value": "deliver"
+      }
+    },
+    {
+      "from": "readiness",
+      "to": "rework",
+      "condition": {
+        "factKey": "readiness",
+        "value": "rework"
+      }
+    }
+  ],
+  "implementationNotes": [
+    "Exact template reference: loopfactory.package-local@1.0.0. Host definition adds fork/join around the two review roles; these synchronization nodes own no business state.",
+    "The system lane executes platform services, accountable to Project management; it is not an extra Assistant.",
+    "Entry starts the native pipeline; it does not orchestrate role Agents through External Xperts. Role-based middleware options are positive allowlists.",
+    "Implementation blocked/needs_input currently blocks the router with a diagnostic; no fabricated rework decision.",
+    "Dashboard and swimlane reuse installed LoopFactory dashboard and native project.pipelines. View fields state acceptance targets; this new SOP has not yet passed installed acceptance.",
+    "Only terminal awaiting_new_subject allows revised requirement/new Round. No automatic repair loop or invented business attempt budget.",
+    "Deliver verified local bytes only. Agent reports do not grant platform formal acceptance; no push, publication, PR or host installation."
+  ]
+}
