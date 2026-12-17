@@ -16,11 +16,17 @@ it('publishes independent role templates with a shared baseline and positive too
     expect(shell).toBe(template.key.endsWith('-verifier'))
     const entry = template.key.endsWith('-entry')
     expect(middleware.some(node => 'provider' in node.entity && node.entity.provider === 'loopfactory-catalog')).toBe(entry)
-    if (entry) expect(middleware.some(node => 'provider' in node.entity && node.entity.provider === 'project-tasks')).toBe(true)
+    const tasks = middleware.find(node => 'provider' in node.entity && node.entity.provider === 'project-tasks')
+    if (entry) expect(tasks?.entity).toMatchObject({ options: { tools: [
+      'project_get_pipeline', 'project_present_pipeline_results', 'project_list_tasks',
+      'project_get_task', 'project_read_task_result', 'project_list_task_runtimes'
+    ] } })
+    else if (template.key.endsWith('-developer')) expect(tasks?.entity).toHaveProperty('options', {})
+    else expect(tasks).toBeUndefined()
     if (entry) expect(middleware.find(node => 'provider' in node.entity && node.entity.provider === 'loopfactory-catalog')?.entity)
       .toMatchObject({ options: { fixedSopKey: 'loopfactory.package-local@1' } })
-    expect(graph.team.version).toBe(entry ? '5' : '2')
-    expect(template.manifest?.version).toBe(entry ? '5.0.0' : '2.0.0')
+    expect(graph.team.version).toBe(entry ? '6' : '2')
+    expect(template.manifest?.version).toBe(entry ? '6.0.0' : '2.0.0')
   }
   expect(fileToolAllowlist.entry).not.toContain('file_delivery_export')
   expect(fileToolAllowlist.developer).not.toContain('file_delivery_submit_verification')

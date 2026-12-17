@@ -25,7 +25,13 @@ export const fileDeliveryTemplates: XpertTemplateContribution[] = definitions.ma
     { provider: 'todoListMiddleware', options: {} },
     { provider: FILE_DELIVERY, options: { role: definition.role } },
     ...(definition.role === 'entry' ? [{ provider: 'loopfactory-catalog', options: { fixedSopKey: 'loopfactory.package-local@1' } }] : []),
-    ...(['entry', 'developer'].includes(definition.role) ? [{ provider: 'project-tasks', options: {} }] : []),
+    // A lifecycle notification can wake the entry after a failed operation. It
+    // may inspect the run, but only the developer owns implementation dispatch.
+    ...(definition.role === 'entry' ? [{ provider: 'project-tasks', options: { tools: [
+      'project_get_pipeline', 'project_present_pipeline_results', 'project_list_tasks',
+      'project_get_task', 'project_read_task_result', 'project_list_task_runtimes'
+    ] } }] : []),
+    ...(definition.role === 'developer' ? [{ provider: 'project-tasks', options: {} }] : []),
     ...(definition.role === 'verifier' ? [{ provider: 'SandboxShell', options: {} }, { provider: 'SandboxFile', options: {} }] : [])
   ]
   const middlewares: IWFNMiddleware[] = providers.map((provider, index) => ({ ...provider,
@@ -33,7 +39,7 @@ export const fileDeliveryTemplates: XpertTemplateContribution[] = definitions.ma
   const graph = {
     team: { name: identity.key, title: identity.title.zh_Hans, description: identity.description, type: XpertTypeEnum.Agent,
       avatar: identity.avatar,
-      version: definition.role === 'entry' ? '5' : '2', agent: { key: identity.key }, agentConfig: { recursionLimit: definition.role === 'verifier' ? 400 : 100 },
+      version: definition.role === 'entry' ? '6' : '2', agent: { key: identity.key }, agentConfig: { recursionLimit: definition.role === 'verifier' ? 400 : 100 },
       options: { workspaceScope: { mode: 'project-required', onMissing: 'create', projectType: TYPE } },
       features: { opener: { enabled: definition.role === 'entry', message: identity.description, questions: identity.startPrompts },
         suggestion: { enabled: false, prompt: '' }, textToSpeech: { enabled: false }, speechToText: { enabled: false },
@@ -47,7 +53,7 @@ export const fileDeliveryTemplates: XpertTemplateContribution[] = definitions.ma
     connections: middlewares.map(node => ({ key: `${identity.key}/${node.key}`, from: identity.key, to: node.key, type: 'workflow', required: true }))
   } satisfies TXpertTeamDraft
   return { ...identity, type: XpertTypeEnum.Agent,
-    manifest: { schemaVersion: 2, version: definition.role === 'entry' ? '5.0.0' : '2.0.0', execution: { offline: 'requires-online' } },
+    manifest: { schemaVersion: 2, version: definition.role === 'entry' ? '6.0.0' : '2.0.0', execution: { offline: 'requires-online' } },
     targetApps: ['xpert'], targetAppMeta: { xpert: { types: ['assistant'], capabilities: [FILE_FEATURE],
       requiredPlugins: [PLUGIN_NAME] } },
     dependencies: { plugins: ['@xpert-ai/plugin-loopfactory'] },

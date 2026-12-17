@@ -144,8 +144,13 @@ test('one template catalog resolves every SOP in both locales without old plugin
       assert.notEqual(graph.team.features?.sandbox?.provider, 'docker-sandbox')
       const middleware = graph.nodes.filter(node => node.type === 'workflow' && node.entity.type === 'middleware')
       if (item.key === 'loopfactory-package-entry') {
-        assert.equal(graph.team.version, '5')
-        assert.equal(resolved.manifest.version, '5.0.0')
+        assert.equal(graph.team.version, '6')
+        assert.equal(resolved.manifest.version, '6.0.0')
+        const tasks = middleware.find(node => node.entity.provider === 'project-tasks')
+        assert.deepEqual(tasks.entity.options.tools, [
+          'project_get_pipeline', 'project_present_pipeline_results', 'project_list_tasks',
+          'project_get_task', 'project_read_task_result', 'project_list_task_runtimes'
+        ])
         const catalog = middleware.find(node => node.entity.provider === 'loopfactory-catalog')
         assert(catalog)
         assert.equal(catalog.entity.options.fixedSopKey, 'loopfactory.package-local@1')
