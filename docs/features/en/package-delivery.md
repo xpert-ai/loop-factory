@@ -2,11 +2,11 @@
 
 [中文](../zh-CN/package-delivery.md) · [English](../en/package-delivery.md) · [Index](index.md)
 
-Reviewed on 2026-12-09. Acceptance statements refer to existing records; this documentation review did not rerun business acceptance.
+Create a 1.1.0 binding for new cases. Existing 1.0.0 instances retain their pinned definition and history. Business acceptance results below refer to the earlier version.
 
 ## From requirements to the original package
 
-`loopfactory.package-local@1.0.0` accepts revisioned requirements in the current project. A Case represents the requirement; the platform owns rounds and executions. Six independent assistants handle implementation coordination, execution verification, correctness review, security review, finding verification and delivery.
+`loopfactory.package-local@1.1.0` accepts revisioned requirements in the current project. A Case represents the requirement; the platform owns rounds and executions. Six independent assistants handle implementation coordination, execution verification, correctness review, security review, finding verification and delivery.
 
 1. The coordinator selects an authorized Coding Runtime and dispatches a Project Task. Codex implements, tests, packages and writes the file handoff.
 2. The service verifies the original invocation, paths, sizes, hashes and producer operation before sealing a separate candidate directory.
@@ -24,9 +24,19 @@ After `file_revision_unconfirmed`, inspect the original Case first. If access is
 
 In `file_delivery_get`, `nativeModelBudget` covers platform-native model calls and tokens across the instance. External Coding CLI usage is excluded. A true `admissionBlocked` means new calls cannot currently be admitted. Reservations alone can cause this. Only an open `MODEL_BUDGET_EXCEEDED` blocker for the current round prompts `report_model_budget_blocker`. Report it to the user. Reading progress never changes the limit or retries the work.
 
-The implementation stage follows the original invocation. Cancellation checks the operation, dispatch receipt and caller scope. The subscription can still confirm that the original execution stopped after a requirement change. Conflicting identities or completion evidence leave the outcome `unknown`. Do not dispatch a replacement. A success status without a result cannot seal a new candidate.
+Version 1.1.0 combines dispatch, observation and candidate sealing in one implementation node. Each attempt registers one Project Task execution and its invocation. The platform controls cancellation of the assistant task tree. Child notifications reuse the existing registration.
 
-If a child notification wakes the coordinator after a valid dispatch receipt has been sealed, it ends its coordination role without redispatching. Technical retries retain failed attempts and are distinct from business rework.
+- A settled failure with matching execution, runtime and control evidence enables a retry on the same node in the same round. The default limit is two attempts including the first. The new attempt gets a separate conversation, task registration and working directory. The original failure remains in the history.
+- For missing registrations, unknown outcomes or conflicting evidence, inspect the original operation. Interrupted collection resumes from the same successful invocation. On failed nodes, use “Recover completed result” when available to collect existing work without another execution.
+- Verification and review can still request rework. Start a new round with a revised requirement in that case. A technical retry preserves the requirement version.
+
+After the coding executor finishes, the system checks the review bundle against the confirmed candidate manifest. A declared size above 5 MB ends the attempt with a specific error. Once the digest matches, invalid JSON, invalid fields, and missing or duplicate source mappings also end the attempt. If the file cannot be read or the digest differs, the original execution stays under observation without a new dispatch.
+
+### Continuing after an API restart
+
+Open the failed node in the current round. Once the platform confirms that the original execution stopped, a project manager can select **Recover completed result**. Independent verification reads the sealed report and its test evidence. Correctness, security and final review require completed reviews on the original snapshot. Final review also checks both upstream reports. Export verifies the existing delivery receipt and files without exporting again. Drafts, mismatched attempts and modified files cannot advance the workflow.
+
+If no result can be recovered, use a same-round retry only when the platform offers it. A missing tool callback allows evidence recovery only. When dispatch or termination remains unconfirmed, wait for the platform to inspect the original task.
 
 Before export, LoopFactory matches the case, requirement revision, pipeline instance, run and round. It checks the candidate, verification and final review against the evidence accepted by the current completed nodes. If an input changes during export, the old evidence cannot produce a successful receipt. Check the results selected for the current round.
 

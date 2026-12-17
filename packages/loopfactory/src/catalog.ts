@@ -35,7 +35,7 @@ export const sops = [
     refs: ['agent-plugin:loopfactory-standard-sops:release@1.0.0'],
     requirements: ['固定候选包及上游验收结论', '明确外部目标、覆盖和重启权限', '人工批准及获准交付工具', '独立目标验收和真实交付回执'], status: 'declarative-template' },
   { key: 'loopfactory.package-local@1', title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['loopfactory.package-local@1.0.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
+    refs: ['loopfactory.package-local@1.1.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
 ] as const
 
 export function projectSops(catalog: ProjectPipelineCatalog) {

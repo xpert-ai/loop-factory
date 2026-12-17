@@ -7,7 +7,7 @@ import {
 import { projectPipelineJsonSchema, type ProjectPipelineJsonValue } from '@xpert-ai/contracts'
 import { canonical, digest } from '../constants'
 import { FileDeliveryError, fileRefSchema, pathSchema, type FileRef, type Candidate, type Verification,
-  refs, candidateSchema, verificationSchema, deliverySchema } from './contracts'
+  refs, candidateSchema, verificationSchema, deliverySchema, MAX_REVIEW_BYTES, bundleSourcesSchema } from './contracts'
 
 export const MAX_FILE = 24 * 1024 * 1024
 export const MAX_TOTAL = 64 * 1024 * 1024
@@ -85,7 +85,34 @@ export class FileDeliveryFiles {
       }
     }
   }
-  async json(c: ProjectPipelineContext, ref: FileRef): Promise<ProjectPipelineJsonValue> {
+  // A pinned manifest can declare an impossible size. Never fetch such a file.
+  // All other rejections require verified bytes. Storage and digest errors propagate unchanged.
+  async checkReviewBundle(c: ProjectPipelineContext, ref: FileRef) {
+    if (ref.bytes > MAX_REVIEW_BYTES) return { ok: false, code: 'file_review_bundle_too_large' } as const
+    const bytes = await this.verified(c, ref)
+    let value: unknown
+    try { value = JSON.parse(bytes.toString('utf8')) }
+    catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+      return { ok: false, code: 'file_review_bundle_invalid' } as const
+    }
+    const result = bundleSourcesSchema.safeParse(value)
+    if (!result.success) return { ok: false, code: 'file_review_bundle_invalid' } as const
+    const { files, sources } = result.data
+    const names = new Set(files.map(file => file.filename))
+    if (names.size !== files.length) return { ok: false, code: 'file_review_bundle_invalid' } as const
+    if (names.size !== sources.length || new Set(sources.map(source => source.path)).size !== sources.length ||
+      sources.some(source => !names.has(source.path)))
+      return { ok: false, code: 'file_review_sources_invalid' } as const
+    return { ok: true, data: result.data } as const
+  }
+  async reviewBundle(c: ProjectPipelineContext, ref: FileRef) {
+    const result = await this.checkReviewBundle(c, ref)
+    if (!result.ok) throw new FileDeliveryError(result.code)
+    return result.data
+  }
+  async json(c: ProjectPipelineContext, ref: FileRef, schemaRef?: string): Promise<ProjectPipelineJsonValue> {
+    if (schemaRef === refs.reviewBundle) return this.reviewBundle(c, ref)
     return projectPipelineJsonSchema.parse(JSON.parse((await this.verified(c, ref)).toString('utf8')))
   }
   async put(c: ProjectPipelineContext, path: string, buffer: Buffer, conflictCode?: string): Promise<FileRef> {

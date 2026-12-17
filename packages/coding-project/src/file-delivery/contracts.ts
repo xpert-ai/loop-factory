@@ -4,13 +4,15 @@ import { storedContextSchema, hashSchema } from '../schemas'
 
 export const FILE_DELIVERY = 'loopfactory-file-delivery'
 export const FILE_FEATURE = 'coding_project.file_delivery'
-export const TEMPLATE = 'loopfactory.package-local@1.0.0'
+export const PREVIOUS_TEMPLATE = 'loopfactory.package-local@1.0.0'
+export const TEMPLATE = 'loopfactory.package-local@1.1.0'
 export const refs = {
   subject: 'coding_project.file-requirement@1', subjectSchema: 'coding_project.file-requirement-schema@1',
   evidence: 'coding_project.file-evidence@1', dispatchSchema: 'coding_project.file-dispatch@1',
   candidateSchema: 'coding_project.file-candidate@1', verificationSchema: 'coding_project.file-verification@1',
   deliverySchema: 'coding_project.file-delivery@1', dispatch: 'coding_project.file-dispatch@1',
-  implementation: 'coding_project.file-implementation@1', verify: 'coding_project.file-verify@1',
+  implementationOperation: 'coding_project.file-implement@1',
+  implementationSubscription: 'coding_project.file-implementation@1', verify: 'coding_project.file-verify@1',
   snapshot: 'coding_project.file-review-input@1',
   deliver: 'coding_project.file-export@1', readiness: 'coding_project.file-readiness@1',
   implementationOutcome: 'coding_project.file-implementation-outcome@1',
@@ -64,10 +66,19 @@ export function storedDelivery(value: unknown, root: string) {
     throw new FileDeliveryError('file_evidence_invalid')
   return receipt
 }
-// Only these fields are used here; the Code Review schema owns and validates the full import protocol.
-export const bundleSourcesSchema = z.object({ baseSha: z.string().regex(/^[a-f0-9]{40}$/), headSha: z.string().regex(/^[a-f0-9]{40}$/),
-  sources: z.array(z.object({ path: pathSchema, base: z.string().nullable(), head: z.string().nullable() }).strict()).max(200),
-  files: z.array(z.object({ filename: pathSchema }).passthrough()).max(200) }).passthrough()
+// File-backed code is bounded by the local Git import format. Only the reference
+// travels in Pipeline parameters. Code Review validates the complete import on read.
+const sourceText = z.string().max(500_000)
+export const MAX_REVIEW_BYTES = 5_000_000
+export const bundleSourcesSchema = z.object({
+  requestId: z.string().uuid(), repository: z.string().min(1).max(200), title: z.string().min(1).max(300),
+  instructions: z.string().max(6000).optional(),
+  baseSha: z.string().regex(/^[a-f0-9]{40}$/), headSha: z.string().regex(/^[a-f0-9]{40}$/),
+  sources: z.array(z.object({ path: pathSchema, base: sourceText.nullable(), head: sourceText.nullable() }).strict()).max(200),
+  files: z.array(z.object({ filename: pathSchema, previous_filename: pathSchema.optional(), status: z.string().max(16384),
+    additions: z.number().int().nonnegative(), deletions: z.number().int().nonnegative(),
+    patch: sourceText.optional() }).strict()).min(1).max(200)
+}).strict()
 export class FileDeliveryError extends Error {
   constructor(readonly code: string, message = code) { super(message); this.name = 'FileDeliveryError' }
 }

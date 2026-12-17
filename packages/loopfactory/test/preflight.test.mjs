@@ -6,7 +6,7 @@ import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, Proje
 import { LoopFactoryCatalog } from '../dist/catalog.js'
 import { CodingIntegrationsCapability } from '../modules/coding-runtimes/dist/contracts.js'
 
-const sopKey = 'loopfactory.package-local@1', templateRef = 'loopfactory.package-local@1.0.0'
+const sopKey = 'loopfactory.package-local@1', templateRef = 'loopfactory.package-local@1.1.0'
 function fixture(ref = templateRef) {
   const registry = new DefaultRuntimeCapabilityRegistry()
   const context = { actor: { tenantId: 'tenant', organizationId: 'org', userId: 'owner' }, projectId: 'project' }

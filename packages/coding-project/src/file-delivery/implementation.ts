@@ -1,16 +1,19 @@
 import { Injectable } from '@nestjs/common'
-import { IsNull, Raw } from 'typeorm'
+import { In, IsNull, Raw } from 'typeorm'
 import {
   AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, isAgentInvocationTerminal,
-  type ProjectPipelineContext, type ProjectPipelineOperationContext, type RuntimeIdentityScope
+  type ProjectPipelineAssistantContext, type ProjectPipelineContext, type ProjectPipelineOperationContext, type RuntimeIdentityScope
 } from '@xpert-ai/plugin-sdk'
-import { projectPipelineJsonSchema, type ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
+import type { ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
 import { FileDeliveryStore, operationRoot, where } from './store'
-import { refs, contextSchema, runtimeScopeSchema, dispatchSchema, candidateManifestSchema, candidateSchema, bundleSourcesSchema,
+import { refs, contextSchema, runtimeScopeSchema, dispatchSchema, candidateManifestSchema, candidateSchema,
   FileDeliveryError, type Candidate, type FileRef } from './contracts'
 import { digest, canonical } from '../constants'
 import { bytesHash, MAX_TOTAL } from './files'
 import { codingIntegrations, runtimeBindingSchema, evidenceSchema, matchesInvocation, matchesControl } from './runtime-handoff'
+
+type Operation = Awaited<ReturnType<FileDeliveryStore['operation']>>
+type Dispatch = ReturnType<typeof dispatchSchema.parse>
 
 @Injectable()
 export class FileImplementation {
@@ -21,7 +24,7 @@ export class FileImplementation {
   async registered(c: ProjectPipelineContext, caller: { conversationId?: string; xpertId?: string }) {
     if (!caller.conversationId || !caller.xpertId) return false
     await this.store.access(c)
-    const rows = await this.store.operations.find({ where: { ...where(c), phase: 'dispatch',
+    const rows = await this.store.operations.find({ where: { ...where(c), phase: In(['dispatch', 'implementation']),
       context: Raw(column => `(${column} -> 'executor' ->> 'conversationId') = :conversationId`,
         { conversationId: caller.conversationId }) }, take: 2 })
     if (!rows.length) return false
@@ -30,23 +33,35 @@ export class FileImplementation {
     if (!executor || executor.xpertId !== caller.xpertId ||
       (executor.userId ?? row.context.actor.userId) !== c.actor.userId)
       throw new FileDeliveryError('file_producer_mismatch')
-    if (!row.outputs) return false
-    const receipt = dispatchSchema.parse(await this.store.read(c, this.store.references(row.id, row.outputs).dispatch))
-    if (receipt.operationId !== row.id) throw new FileDeliveryError('file_operation_identity_conflict')
-    return true
+    return Boolean(await this.registration(c, row))
+  }
+
+  private async registration(c: ProjectPipelineContext, row: Operation): Promise<Dispatch | null> {
+    let receipt: Dispatch | undefined
+    if (row.phase === 'dispatch') {
+      if (!row.outputs) return null
+      receipt = dispatchSchema.parse(await this.store.read(c, this.store.references(row.id, row.outputs).dispatch))
+    } else {
+      if (!row.runtimeScope && !row.runtimeBinding && !row.outputs) return null
+      this.checkScope(c, row.context, runtimeScopeSchema.parse(row.runtimeScope))
+      receipt = runtimeBindingSchema.parse(row.runtimeBinding).dispatch
+    }
+    if (!receipt || receipt.operationId !== row.id) throw new FileDeliveryError('file_operation_identity_conflict')
+    return receipt
   }
 
   async register(c: ProjectPipelineContext, caller: RuntimeIdentityScope,
     input: { operationId: string; taskId: string; executionId: string }) {
     const row = await this.store.operation(c, input.operationId), executor = row.context.executor
-    if (row.phase !== 'dispatch' || !executor || executor.conversationId !== caller.conversationId || executor.xpertId !== caller.xpertId ||
+    if (!['dispatch', 'implementation'].includes(row.phase) || !executor ||
+      executor.conversationId !== caller.conversationId || executor.xpertId !== caller.xpertId ||
       (executor.userId ?? row.context.actor.userId) !== c.actor.userId) throw new FileDeliveryError('file_producer_mismatch')
     const scope = runtimeScopeSchema.parse(caller)
     this.checkScope(c, row.context, scope)
-    if (row.outputs) {
-      const saved = dispatchSchema.parse(await this.store.read(c, this.store.references(row.id, row.outputs).dispatch))
-      if (saved.taskId !== input.taskId || saved.executionId !== input.executionId) throw new FileDeliveryError('file_dispatch_already_registered')
-      return { registered: true, ...saved }
+    const existing = await this.registration(c, row)
+    if (existing) {
+      if (existing.taskId !== input.taskId || existing.executionId !== input.executionId) throw new FileDeliveryError('file_dispatch_already_registered')
+      return { registered: true, ...existing }
     }
     await this.store.active(c, row)
     const graph = await this.store.capabilities.require(ProjectTasksRuntimeCapability).graph(c)
@@ -55,22 +70,25 @@ export class FileImplementation {
     const invocation = await this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope).inspect(attempt.invocationId)
     if (!matchesInvocation(scope, attempt.invocationId, invocation)) throw new FileDeliveryError('file_runtime_scope_mismatch')
     const { bindingId, provider, reference, revision } = invocation.request.target
-    const runtimeBinding = runtimeBindingSchema.parse({ version: 1, target: { bindingId, provider, reference, revision },
-      contribution: this.store.capabilities.require(codingIntegrations).pin({ ...c.actor, organizationId: c.actor.organizationId ?? null }, invocation.request.target) })
     const saved = dispatchSchema.parse({ schemaVersion: 1, operationId: row.id, taskId: input.taskId,
       executionId: input.executionId, invocationId: invocation.id, summary: 'Implementation delegated; candidate not yet accepted.' })
-    // Persist the trusted caller separately from model-written files before sealing the dispatch receipt.
-    if (row.runtimeScope && (canonical(runtimeScopeSchema.parse(row.runtimeScope)) !== canonical(scope) ||
-      canonical(runtimeBindingSchema.parse(row.runtimeBinding)) !== canonical(runtimeBinding)))
-      throw new FileDeliveryError('file_runtime_scope_mismatch')
+    // The new operation has just one final output (candidate). Pin the intermediate
+    // registration with its trusted runtime in one write, outside model-writable files.
+    const runtimeBinding = runtimeBindingSchema.parse({ version: 1, target: { bindingId, provider, reference, revision },
+      ...(row.phase === 'implementation' ? { dispatch: saved } : {}),
+      contribution: this.store.capabilities.require(codingIntegrations).pin({ ...c.actor, organizationId: c.actor.organizationId ?? null }, invocation.request.target) })
     if (!row.runtimeScope) {
-      await this.store.operations.update({ ...where(c), id: row.id, runtimeScope: IsNull() }, { runtimeScope: scope, runtimeBinding })
-      const stored = await this.store.operation(c, row.id)
-      if (canonical(runtimeScopeSchema.parse(stored.runtimeScope)) !== canonical(scope) ||
-        canonical(runtimeBindingSchema.parse(stored.runtimeBinding)) !== canonical(runtimeBinding))
-        throw new FileDeliveryError('file_runtime_scope_mismatch')
+      await this.store.operations.update({ ...where(c), id: row.id, runtimeScope: IsNull(), runtimeBinding: IsNull(), outputs: IsNull() },
+        { runtimeScope: scope, runtimeBinding })
     }
-    await this.store.seal({ ...row.context, actor: c.actor }, { dispatch: { schemaRef: refs.dispatchSchema, value: saved } })
+    const stored = await this.store.operation(c, row.id)
+    const binding = runtimeBindingSchema.parse(stored.runtimeBinding)
+    if (binding.dispatch && canonical(binding.dispatch) !== canonical(saved))
+      throw new FileDeliveryError('file_dispatch_already_registered')
+    if (canonical(runtimeScopeSchema.parse(stored.runtimeScope)) !== canonical(scope) ||
+      canonical(binding) !== canonical(runtimeBinding)) throw new FileDeliveryError('file_runtime_scope_mismatch')
+    if (row.phase === 'dispatch')
+      await this.store.seal({ ...row.context, actor: c.actor }, { dispatch: { schemaRef: refs.dispatchSchema, value: saved } })
     return { registered: true, ...saved }
   }
 
@@ -80,6 +98,19 @@ export class FileImplementation {
       scope.organizationId !== c.actor.organizationId || scope.userId !== (executor.userId ?? producer.actor.userId) ||
       scope.workspaceId !== executor.workspaceId || scope.conversationId !== executor.conversationId || scope.xpertId !== executor.xpertId)
       throw new FileDeliveryError('file_runtime_scope_mismatch')
+  }
+
+  async collect(c: ProjectPipelineAssistantContext, mode: 'collect' | 'reconcile') {
+    const row = await this.store.operation(c, c.work.operationId)
+    // The bridge prepares as the owner and collects as the pinned executor.
+    const actor = { ...row.context.actor, userId: row.context.executor?.userId ?? row.context.actor.userId }
+    if (row.phase !== 'implementation' || row.caseId !== c.subjects[0]?.objectKey ||
+      canonical({ ...row.context, actor }) !== canonical(contextSchema.parse(c)))
+      throw new FileDeliveryError('file_operation_identity_conflict')
+    const dispatch = await this.registration(c, row)
+    // A lost registration reply cannot prove that no Project Task was launched.
+    if (!dispatch) throw new FileDeliveryError('file_dispatch_unconfirmed')
+    return this.observeTask(c, row, row, dispatch, false, mode)
   }
 
   async observe(c: ProjectPipelineOperationContext, cancel = false, receiptKey?: string): Promise<ProjectPipelineOperationReceipt> {
@@ -92,6 +123,12 @@ export class FileImplementation {
       canonical(row.context) !== canonical(contextSchema.parse(c))) throw new FileDeliveryError('file_operation_identity_conflict')
     const dispatch = dispatchSchema.parse(await this.store.input(c, 'dispatch'))
     const producer = await this.store.operation(c, dispatch.operationId)
+    return this.observeTask(c, row, producer, dispatch, cancel, 'collect')
+  }
+
+  private async observeTask(c: ProjectPipelineOperationContext, row: Operation, producer: Operation,
+    dispatch: Dispatch, cancel: boolean, mode: 'collect' | 'reconcile'): Promise<ProjectPipelineOperationReceipt> {
+    const id = row.id
     const scope = runtimeScopeSchema.parse(producer.runtimeScope)
     this.checkScope(c, producer.context, scope)
     const pinned = runtimeBindingSchema.parse(producer.runtimeBinding)
@@ -101,7 +138,7 @@ export class FileImplementation {
       return { status: 'unknown', receiptKey: id, code: 'file_invocation_mismatch' }
     if (!matchesControl(invocation))
       return { status: 'unknown', receiptKey: id, code: 'file_control_mismatch' }
-    // The Project Task owns the Invocation. This subscription never claims another native execution.
+    // The Project Task owns the Invocation. Observation never claims another native execution.
     const receipt = { receiptKey: id, control: invocation.controlEvidence }
     if (invocation.controlEvidence?.state !== 'settled' || !isAgentInvocationTerminal(invocation.status))
       return { ...receipt, status: invocation.status === 'unknown' ? 'unknown' : 'pending' }
@@ -109,12 +146,14 @@ export class FileImplementation {
     if (canonical(pinned.target) !== canonical({ bindingId, provider, reference, revision }))
       throw new FileDeliveryError('file_runtime_binding_changed')
     if (invocation.status === 'cancelled') return { ...receipt, status: 'cancelled' }
-    if (invocation.status !== 'succeeded') return { ...receipt, status: 'failed', code: 'file_implementation_failed' }
+    if (invocation.status === 'failed' && !row.outputs)
+      return { ...receipt, status: 'failed', code: 'file_implementation_failed' }
+    if (invocation.status !== 'succeeded') return { ...receipt, status: 'unknown', code: 'file_control_mismatch' }
     if (cancel) return { ...receipt, status: 'cancelled' }
     const existing = await this.store.collect(c)
     if (existing) return { ...receipt, status: 'succeeded', outputs: existing }
     if (!invocation.result) return { status: 'unknown', receiptKey: id, code: 'file_implementation_result_missing' }
-    await this.store.active(c, row)
+    await this.store.active(c, row, mode)
     const handoff = evidenceSchema.parse(this.store.capabilities.require(codingIntegrations)
       .readHandoff({ ...c.actor, organizationId: c.actor.organizationId ?? null }, pinned.contribution, invocation))
     const { directory } = handoff
@@ -130,16 +169,28 @@ export class FileImplementation {
       const manifestReceipt = handoff.artifacts.find(file => file.path === 'candidate.json')
       if (!manifestReceipt || manifestReceipt.bytes > 256 * 1024) throw new FileDeliveryError('file_candidate_receipt_missing')
       const raw = await this.store.files.verified(c, { ...manifestReceipt, path: `${directory}/candidate.json` })
-      const manifest = candidateManifestSchema.parse(JSON.parse(raw.toString('utf8')))
+      // Only these exact bytes are bound to the settled CLI receipt. A read or digest
+      // error above still has an uncertain outcome and must never authorize a retry.
+      let value: unknown
+      try { value = JSON.parse(raw.toString('utf8')) }
+      catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        return { ...receipt, status: 'failed', code: 'file_candidate_json_invalid' }
+      }
+      const parsedManifest = candidateManifestSchema.safeParse(value)
+      if (!parsedManifest.success) {
+        const identity = parsedManifest.error.issues.some(issue => issue.path[0] === 'operationId')
+        return { ...receipt, status: 'failed', code: identity ? 'file_candidate_operation_invalid' : 'file_candidate_invalid' }
+      }
+      const manifest = parsedManifest.data
       if (manifest.operationId !== producer.id || new Set(manifest.files.map(file => file.path)).size !== manifest.files.length ||
         !manifest.files.some(file => file.kind === 'package') || manifest.files.reduce((n, file) => n + file.bytes, 0) > MAX_TOTAL)
-        throw new FileDeliveryError('file_candidate_invalid')
-      if (manifest.reviewBundle.bytes > 5_000_000) throw new FileDeliveryError('file_review_bundle_too_large')
-      const review = await this.store.files.verified(c, { ...manifest.reviewBundle, path: `${workingRoot}/${manifest.reviewBundle.path}` })
-      const reviewJson = projectPipelineJsonSchema.parse(JSON.parse(review.toString('utf8')))
-      const parsed = bundleSourcesSchema.parse(reviewJson)
-      if (new Set(parsed.sources.map(file => file.path)).size !== parsed.sources.length)
-        throw new FileDeliveryError('file_review_sources_invalid')
+        return { ...receipt, status: 'failed', code: 'file_candidate_invalid' }
+      const review = await this.store.files.checkReviewBundle(c, {
+        ...manifest.reviewBundle, path: `${workingRoot}/${manifest.reviewBundle.path}`
+      })
+      if (!review.ok) return { ...receipt, status: 'failed', code: review.code }
+      const parsed = review.data
       for (const file of manifest.files) {
         const content = await this.store.files.verified(c, { ...file, path: `${workingRoot}/${file.path}` })
         if (file.kind !== 'package') {
@@ -152,16 +203,15 @@ export class FileImplementation {
         files.push({ ...copied, kind: file.kind })
       }
       const sourceNames = new Set(manifest.files.filter(file => file.kind !== 'package').map(file => file.path))
-      if (parsed.sources.some(source => source.head !== null && !sourceNames.has(source.path)) ||
-        parsed.files.some(file => !parsed.sources.some(source => source.path === file.filename)))
+      if (parsed.sources.some(source => source.head !== null && !sourceNames.has(source.path)))
         throw new FileDeliveryError('file_review_candidate_mismatch')
-      bundle = await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/candidate/review-bundle.json`, reviewJson)
+      bundle = await this.store.files.putJson(c, `${operationRoot(row.caseId, row.id)}/candidate/review-bundle.json`, parsed)
     }
     const candidate = candidateSchema.parse({ schemaVersion: 1, operationId: row.id, invocationId: invocation.id,
       decision: handoff.decision, summary: handoff.summary, report: sealedReport, files, bundle,
       candidateDigest: digest({ files, bundle }) })
     return { ...receipt, status: 'succeeded', outputs: await this.store.seal(c, {
       candidate: { schemaRef: refs.candidateSchema, value: candidate }
-    }) }
+    }, mode) }
   }
 }

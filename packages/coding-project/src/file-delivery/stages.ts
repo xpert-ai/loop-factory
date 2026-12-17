@@ -5,12 +5,12 @@ import type { ProjectPipelineAssistantContext, ProjectPipelineContext, ProjectPi
 import { projectPipelineJsonSchema, type ProjectPipelineGraph, type ProjectPipelinePolicyReceipt } from '@xpert-ai/contracts'
 import { FileDeliveryStore, operationRoot } from './store'
 import { refs, candidateManifestSchema, candidateSchema, verificationSchema, deliverySchema,
-  bundleSourcesSchema, FileDeliveryError } from './contracts'
+  FileDeliveryError } from './contracts'
 import { digest } from '../constants'
 
 const reviewSchema = z.object({ reviewId: z.string().uuid(), headSha: z.string(), pass: z.literal('verify'),
   inputDigest: z.string(), summary: z.string(), findings: z.array(z.object({ priority: z.enum(['P0', 'P1', 'P2', 'P3']) }).passthrough()) }).passthrough()
-type Phase = 'dispatch' | 'verify' | 'deliver'
+type Phase = 'dispatch' | 'implementation' | 'verify' | 'deliver'
 
 @Injectable()
 export class FileDeliveryStages {
@@ -32,7 +32,7 @@ export class FileDeliveryStages {
         format: '{requestId: UUID, repository: string, title: string, baseSha: 40-hex Git commit, headSha: 40-hex Git commit, files: [{filename: relative path, status: string, patch: unified diff, additions: integer, deletions: integer}], sources: [{path: matching filename, base: UTF-8 text or null, head: UTF-8 text or null}], instructions: string}',
         constraints: 'Only these fields; unique changed-file paths, at most 200 files, each patch/source text <=500000 chars, total JSON <=5 MB. Include every candidate source/test file in files and sources; head bytes must match. For a new project use a real empty initial Git commit as base, then commit the implementation. Exclude generated package archives from the review snapshot but list them as package in candidate.json.' } }
     await this.store.files.putJson(c, `${root}/contract.json`, contract)
-    const instruction = phase === 'dispatch'
+    const instruction = phase === 'dispatch' || phase === 'implementation'
       ? `Coordinate one implementation task through Project Tasks and an authorized file-handoff Runtime from the live catalog. Honor the requested provider and stop if unavailable. Read file_delivery_context for the exact specification and file contract. Delegate the authorized implementation, tests and packaging to the CLI; let it choose commands. The CLI must write ${root}/work/candidate.json and a Code Review local import bundle, with source head bytes matching the candidate files. Use real Git base/head commit references; the snapshot contains local evidence only. File and reviewBundle paths in candidate.json are relative to ${root}/work. The manifest operationId is ${row.id}. The CLI must also copy candidate.json to its Invocation handoff directory and include candidate.json in result.json evidence, alongside its normal report.md/result.json. This binds the candidate manifest to the actual CLI receipt. Register the exact taskId and executionId using file_delivery_register_task, then finish this dispatch turn. Registration is not implementation success; the platform waits for the original Invocation. Do not duplicate tasks, substitute a runtime, push, publish or grant formal acceptance.`
       : phase === 'verify'
         ? `Independently verify the fixed candidate. Read file_delivery_context, inspect the requirement and candidate files, then choose and run meaningful installation/tests in your authorized NsJail workspace. Copy inputs to ${root}/work before running commands; preserve the frozen candidate bytes. Save verification.json in that directory. Use the top-level operationId and candidate.candidateDigest from file_delivery_context. The digest identifies the full candidate, including its review bundle. Individual package hashes identify only one file. Include your pass/rework/needs_input decision, actual checks, unresolved issues and bounded evidence file references. Use file_delivery_submit_verification to submit the file. A summary without a submitted report does not complete this stage. Do not repair the candidate or invent successful checks.`
@@ -102,7 +102,7 @@ export class FileDeliveryStages {
     const review = await this.store.input(c, 'review')
     const finalReview = reviewSchema.parse(review)
     if (!candidate.bundle) throw new FileDeliveryError('file_review_bundle_missing')
-    const bundle = bundleSourcesSchema.parse(await this.store.files.json(c, candidate.bundle))
+    const bundle = await this.store.files.reviewBundle(c, candidate.bundle)
     if (verification.candidateDigest !== candidate.candidateDigest || finalReview.headSha !== bundle.headSha ||
       finalReview.inputDigest !== c.work.inputDigest) throw new FileDeliveryError('file_verification_candidate_mismatch')
     await this.store.files.verifyChecks(c, operationRoot(c.subjects[0].objectKey, verification.operationId), verification)

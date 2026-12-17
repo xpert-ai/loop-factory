@@ -7,7 +7,7 @@
     "artifactNamespace": "coding_project",
     "templateKey": "loopfactory-package-local",
     "templateVersion": 1,
-    "startNodeKey": "dispatch"
+    "startNodeKey": "implementation"
   },
   "caseModel": {
     "keyField": "id",
@@ -240,12 +240,6 @@
   ],
   "artifacts": [
     {
-      "key": "dispatch",
-      "title": "dispatch",
-      "ownerRoleKey": "developer",
-      "versioned": true
-    },
-    {
       "key": "candidate",
       "title": "candidate",
       "ownerRoleKey": "developer",
@@ -406,15 +400,15 @@
   ],
   "nodes": [
     {
-      "key": "dispatch",
-      "title": "派发真实任务",
+      "key": "implementation",
+      "title": "派发实现任务并封存候选",
       "kind": "task",
       "laneKey": "developer",
       "stageKey": "implementation",
       "openMode": "dialog",
       "accountableRoleKey": "developer",
       "completion": {
-        "artifactKey": "dispatch",
+        "artifactKey": "candidate",
         "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
       },
       "execution": {
@@ -422,31 +416,6 @@
         "toolNames": [
           "file_delivery_register_task"
         ]
-      },
-      "requiredFeatureKeys": [
-        "file-delivery"
-      ],
-      "allowedActionKeys": [
-        "node-open"
-      ],
-      "risk": "medium",
-      "humanGate": "none"
-    },
-    {
-      "key": "implementation",
-      "title": "观察原 Invocation 并封存",
-      "kind": "task",
-      "laneKey": "system",
-      "stageKey": "implementation",
-      "openMode": "dialog",
-      "accountableRoleKey": "system",
-      "completion": {
-        "artifactKey": "candidate",
-        "predicate": "Exact current-operation evidence is submitted, schema-valid and digest-verified"
-      },
-      "execution": {
-        "mode": "system",
-        "toolNames": []
       },
       "requiredFeatureKeys": [
         "file-delivery"
@@ -646,10 +615,6 @@
   ],
   "edges": [
     {
-      "from": "dispatch",
-      "to": "implementation"
-    },
-    {
       "from": "implementation",
       "to": "implementation-outcome"
     },
@@ -715,7 +680,7 @@
     }
   ],
   "implementationNotes": [
-    "Exact template reference: loopfactory.package-local@1.0.0. Host definition adds fork/join around the two review roles; these synchronization nodes own no business state.",
+    "The template is loopfactory.package-local@1.1.0. Implementation owns dispatch, observation and candidate sealing in a single attempt. The host definition adds fork/join around the two review roles.",
     "The system lane executes platform services, accountable to Project management; it is not an extra Assistant.",
     "Entry starts the native pipeline; it does not orchestrate role Agents through External Xperts. Role-based middleware options are positive allowlists.",
     "Implementation blocked/needs_input currently blocks the router with a diagnostic; no fabricated rework decision.",

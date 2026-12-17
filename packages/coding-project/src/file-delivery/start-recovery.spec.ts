@@ -77,6 +77,27 @@ describe.each(engines)('entry start discovery and recovery receipts (%s)', engin
     expect(result.nextAction).toBe('observe_pipeline')
   })
 
+  it('selects only 1.1 for new cases and preserves a previously pinned 1.0 case on replay', async () => {
+    const s = setup()
+    const previous = structuredClone(s.binding)
+    previous.id = randomUUID()
+    previous.configuration.binding.templateRef = 'loopfactory.package-local@1.0.0'
+    previous.configuration.template.version = '1.0.0'
+    s.list.mockResolvedValue({ items: [previous, s.binding], next: null })
+    s.lookup.mockImplementation(async (_c, id) => id === previous.id ? previous : s.binding)
+    const explicit = { ...input, bindingId: previous.id }
+    expect(await s.call(explicit)).toMatchObject({ code: 'file_pipeline_binding_mismatch', outcome: 'not_applied' })
+    expect(s.start).not.toHaveBeenCalled()
+    const first = await s.call()
+    expect(first.nextAction).toBe('observe_pipeline')
+    expect(s.lookup.mock.calls.at(-1)?.[1]).toBe(s.binding.id)
+    // Simulate a previously persisted case bound before the template upgrade.
+    await f.store.cases.update(first.caseId, { bindingId: previous.id })
+    expect(await s.call()).toMatchObject({ caseId: first.caseId, instanceId: first.instanceId })
+    expect(s.lookup.mock.calls.at(-1)?.[1]).toBe(previous.id)
+    expect(s.start).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects a fabricated binding before writes, then starts exactly one case with the original key', async () => {
     const s = setup(), initialCases = await f.store.cases.count(), initialFiles = new Map(f.memory)
     const bad = { ...input, bindingId: '00000000-0000-0000-0000-000000000001' }

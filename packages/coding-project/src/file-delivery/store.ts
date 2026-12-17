@@ -11,7 +11,7 @@ import {
 import type { ProjectPipelineGraph, ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
 import { FileDeliveryCase, FileDeliveryOperation } from './entities'
 import { bytesHash, FileDeliveryFiles } from './files'
-import { refs, TEMPLATE, contextSchema, outputsSchema, fileRefSchema, storedDelivery, FileDeliveryError } from './contracts'
+import { refs, TEMPLATE, PREVIOUS_TEMPLATE, contextSchema, outputsSchema, fileRefSchema, storedDelivery, FileDeliveryError } from './contracts'
 import { canonical, digest, identity, TYPE } from '../constants'
 import { readForStart, RevisionUnconfirmed } from './start-errors'
 
@@ -112,13 +112,15 @@ export class FileDeliveryStore {
         after = page.next ?? undefined
       } while (after && choices.length < 2)
       if (choices.length !== 1) throw new FileDeliveryError('file_pipeline_binding_required',
-        'Configure one package-local pipeline with independent development, verification, review and delivery Assistants, or select its exact bindingId.')
+        `Configure one ${TEMPLATE} pipeline with independent development, verification, review and delivery Assistants, or select its exact bindingId.`)
       return choices[0]
     }, existing)
     const selectedBindingId = bindingId
     const binding = await readForStart('binding_lookup', () => catalog.binding(c, selectedBindingId, { protocol: 3 }), existing)
     await readForStart('role_validation', async () => {
-      if (binding.configuration.binding.templateRef !== TEMPLATE) throw new FileDeliveryError('file_pipeline_binding_mismatch')
+      const template = binding.configuration.binding.templateRef
+      if (template !== TEMPLATE && !(prior && template === PREVIOUS_TEMPLATE))
+        throw new FileDeliveryError('file_pipeline_binding_mismatch', `Select a binding for ${TEMPLATE}.`)
       const assistants = ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery']
         .map(key => binding.configuration.binding.executorBindings?.[key]?.selectionKey)
       if (assistants.some(id => !id) || new Set(assistants).size !== 6)
@@ -233,12 +235,18 @@ export class FileDeliveryStore {
       throw new FileDeliveryError('file_operation_not_active')
     return graph
   }
-  async active(c: ProjectPipelineContext, row: Awaited<ReturnType<FileDeliveryStore['operation']>>) {
+  async active(c: ProjectPipelineContext, row: Awaited<ReturnType<FileDeliveryStore['operation']>>,
+    mode: 'collect' | 'reconcile' = 'collect') {
     await this.current(c, row.context.subjects[0])
     const graph = await this.graph(c, row.context.work)
     const node = graph.nodes.find(item => item.id === row.context.work.nodeInstanceId)
-    if (node?.projection.state.freshness !== 'current' || ['completed', 'cancelled', 'failed'].includes(node.projection.state.lifecycle))
-      throw new FileDeliveryError('file_operation_not_active')
+    // Only the host's authorized recovery callback may finish a failed implementation.
+    const state = node?.projection.state
+    if (state?.freshness !== 'current') throw new FileDeliveryError('file_operation_not_active')
+    const allowed = mode === 'reconcile'
+      ? row.phase === 'implementation' && row.context.executor && state.lifecycle === 'failed'
+      : !['completed', 'cancelled', 'failed'].includes(state.lifecycle)
+    if (!allowed) throw new FileDeliveryError('file_operation_not_active')
     return graph
   }
   async checkReviewedInputs(c: ProjectPipelineOperationContext, active?: ProjectPipelineGraph) {
@@ -256,7 +264,8 @@ export class FileDeliveryStore {
     if (canonical(saved.work) !== canonical(c.work) || canonical(saved.subjects) !== canonical(c.subjects) ||
       canonical(saved.inputs) !== canonical(c.inputs)) throw new FileDeliveryError('file_operation_identity_conflict')
   }
-  async seal(c: ProjectPipelineOperationContext, values: Record<string, { schemaRef: string; value: ProjectPipelineJsonValue }>) {
+  async seal(c: ProjectPipelineOperationContext, values: Record<string, { schemaRef: string; value: ProjectPipelineJsonValue }>,
+    mode: 'collect' | 'reconcile' = 'collect') {
     const row = await this.operation(c, c.work.operationId)
     this.checkOperation(c, row.context)
     const root = operationRoot(row.caseId, row.id)
@@ -271,7 +280,7 @@ export class FileDeliveryStore {
       if (canonical(row.outputs) !== canonical(outputs)) throw new FileDeliveryError('file_evidence_immutable')
       return this.references(row.id, row.outputs)
     }
-    const graph = await this.active(c, row)
+    const graph = await this.active(c, row, mode)
     if (row.phase === 'deliver') await this.checkReviewedInputs(c, graph)
     await this.operations.update({ ...where(c), id: row.id, outputs: IsNull() }, { outputs })
     const saved = await this.operation(c, row.id)
@@ -290,7 +299,7 @@ export class FileDeliveryStore {
     const row = await this.operation(c, id), output = row.outputs?.[port]
     if (!output || canonical(this.references(id, { [port]: output })[port]) !== canonical(ref))
       throw new FileDeliveryError('file_evidence_invalid')
-    return this.files.json(c, output.file)
+    return this.files.json(c, output.file, output.schemaRef)
   }
   async input(c: ProjectPipelineOperationContext, port: keyof typeof producers | 'review') {
     const input = c.inputs[port]
@@ -328,7 +337,7 @@ export class FileDeliveryStore {
     const output = row?.outputs ? outputsSchema.parse(row.outputs).delivery : undefined
     if (!row || !output || output.schemaRef !== refs.deliverySchema) throw new FileDeliveryError('file_delivery_unavailable')
     const root = operationRoot(row.caseId, row.id)
-    const receipt = storedDelivery(await this.files.json(c, output.file), root)
+    const receipt = storedDelivery(await this.files.json(c, output.file, output.schemaRef), root)
     if (receipt.operationId !== operationId) throw new FileDeliveryError('file_delivery_unavailable')
     return { receipt, directory: `${root}/delivery/`, reference: this.references(operationId, { delivery: output }).delivery }
   }
@@ -355,7 +364,7 @@ export class FileDeliveryStore {
     if (!row.outputs) return null
     for (const output of Object.values(row.outputs)) {
       const root = operationRoot(row.caseId, row.id)
-      const value = await this.files.json(c, output.file)
+      const value = await this.files.json(c, output.file, output.schemaRef)
       if (candidateDigest !== undefined && (!value || typeof value !== 'object' || Array.isArray(value) ||
         value.candidateDigest !== candidateDigest)) throw new FileDeliveryError('file_verification_candidate_mismatch')
       await this.files.verifyOutput(c, row.id, root, output.schemaRef,

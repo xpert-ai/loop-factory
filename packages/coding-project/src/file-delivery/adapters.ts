@@ -79,6 +79,25 @@ export class FileDispatch {
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'dispatch') }
   collect(c: ProjectPipelineAssistantContext) { return collectOutput(this.store, c) }
 }
+@Injectable() @Adapter('assistant_operation', refs.implementationOperation)
+export class FileImplementationOperation {
+  readonly kind = 'assistant_operation'; readonly ref = refs.implementationOperation
+  constructor(private readonly stages: FileDeliveryStages, private readonly implementation: FileImplementation) {}
+  prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'implementation') }
+  async collect(c: ProjectPipelineAssistantContext) {
+    const receipt = await this.implementation.collect(c, 'collect')
+    if (receipt.status === 'succeeded') return receipt.outputs
+    // Only a matching settled failure permits a fresh attempt. Throwing an
+    // ordinary error leaves the host observing this same operation and invocation.
+    if (receipt.status === 'failed') throw new RejectedOutput(receipt.code)
+    throw new FileDeliveryError(receipt.status === 'cancelled' ? 'file_implementation_cancelled'
+      : receipt.code ?? 'file_implementation_unconfirmed')
+  }
+  async reconcile(c: ProjectPipelineAssistantContext) {
+    const receipt = await this.implementation.collect(c, 'reconcile')
+    return receipt.status === 'succeeded' ? receipt.outputs : null
+  }
+}
 @Injectable() @Adapter('assistant_operation', refs.verify)
 export class FileVerify {
   readonly kind = 'assistant_operation'; readonly ref = refs.verify
@@ -105,9 +124,9 @@ export class FileExport {
     return this.store.reconcile(c, 'deliver', (await this.stages.candidate(c)).candidateDigest)
   }
 }
-@Injectable() @Adapter('subscription', refs.implementation)
+@Injectable() @Adapter('subscription', refs.implementationSubscription)
 export class FileImplementationSubscription {
-  readonly kind = 'subscription'; readonly ref = refs.implementation
+  readonly kind = 'subscription'; readonly ref = refs.implementationSubscription
   constructor(private readonly implementation: FileImplementation) {}
   execute(c: ProjectPipelineOperationContext) { return this.inspect(c) }
   async inspect(c: ProjectPipelineOperationContext, receiptKey?: string): Promise<ProjectPipelineOperationReceipt> {
@@ -132,7 +151,7 @@ export class FileReviewInput {
     const candidate = await this.stages.candidate(c)
     if (candidate.decision !== 'completed' || !candidate.bundle) throw new FileDeliveryError('file_candidate_not_ready')
     const outputs = await this.store.seal(c, { snapshot: { schemaRef: refs.reviewBundle,
-      value: await this.store.files.json(c, candidate.bundle) } })
+      value: await this.store.files.reviewBundle(c, candidate.bundle) } })
     return { status: 'succeeded', receiptKey: c.work.operationId, outputs }
   }
   inspect(c: ProjectPipelineOperationContext) { return this.execute(c) }
@@ -155,5 +174,5 @@ export class FileReadiness {
   evaluate(c: ProjectPipelineOperationContext) { return this.stages.readiness(c) }
 }
 export const fileAdapters = [FileSubject, FileSubjectSchema, FileDispatchSchema, FileCandidateSchema,
-  FileVerificationSchema, FileExportSchema, FileEvidence, FileDispatch, FileVerify, FileExport,
+  FileVerificationSchema, FileExportSchema, FileEvidence, FileDispatch, FileImplementationOperation, FileVerify, FileExport,
   FileImplementationSubscription, FileReviewInput, FileImplementationOutcome, FileReadiness]

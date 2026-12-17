@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, type AgentInvocation } from '@xpert-ai/plugin-sdk'
+import { AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, isProjectPipelineOutputRejection,
+  type AgentInvocation, type ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
 import { fileFixture, postgresFixture } from './delivery.fixture'
 import { FileImplementation } from './implementation'
 import { operationRoot } from './store'
-import { refs, candidateSchema } from './contracts'
-import { FileImplementationSubscription } from './adapters'
+import { bytesHash } from './files'
+import { refs, candidateSchema, MAX_REVIEW_BYTES } from './contracts'
+import { FileImplementationOperation, FileImplementationSubscription, FileReviewInput } from './adapters'
 import { codingIntegrations } from './runtime-handoff'
 
 const database = process.env.XPERT_PIPELINE_TEST_DATABASE_URL
@@ -15,22 +17,27 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
   afterAll(async () => { await pg?.close() })
   beforeEach(async () => { f = await fileFixture(pg?.db) })
   afterEach(async () => { if (!pg) await f.db.destroy() })
-  async function setup(extension = false) {
-    const dispatch = f.context(); await f.store.begin(dispatch, 'dispatch')
+  async function setup(extension = false, head = 'module.exports = 1\n', operation?: ProjectPipelineAssistantContext) {
+    const dispatch = operation ?? f.context()
+    if (!operation) await f.store.begin(dispatch, 'dispatch')
     const invocationId = randomUUID(), directory = extension ? `external-evidence/${invocationId}` : `.agent-invocations/${invocationId}`
     const root = `${operationRoot(f.row.id, dispatch.work.operationId)}/work`
     const scope = { ...f.actor, projectId: f.projectId, xpertId: dispatch.executor.xpertId, workspaceId: dispatch.executor.workspaceId,
       executionId: dispatch.executor.executionId, conversationId: dispatch.executor.conversationId, agentKey: 'developer' }
-    await f.store.operations.update(dispatch.work.operationId, { runtimeScope: scope })
-    const receipt = await f.store.seal(dispatch, { dispatch: { schemaRef: refs.dispatchSchema, value: { schemaVersion: 1,
-      operationId: dispatch.work.operationId, taskId: randomUUID(), executionId: randomUUID(), invocationId, summary: 'delegated' } } })
-    const c = f.context({ dispatch: { kind: 'evidence', value: receipt.dispatch } })
-    const source = await f.files.put(c, `${root}/index.js`, Buffer.from('module.exports = 1\n'))
+    const input = { operationId: dispatch.work.operationId, taskId: randomUUID(), executionId: randomUUID() }
+    let c = dispatch
+    if (!operation) {
+      await f.store.operations.update(dispatch.work.operationId, { runtimeScope: scope })
+      const receipt = await f.store.seal(dispatch, { dispatch: { schemaRef: refs.dispatchSchema, value: {
+        schemaVersion: 1, ...input, invocationId, summary: 'delegated' } } })
+      c = f.context({ dispatch: { kind: 'evidence', value: receipt.dispatch } })
+    }
+    const source = await f.files.put(c, `${root}/index.js`, Buffer.from(head))
     const pack = await f.files.put(c, `${root}/package.tgz`, Buffer.from('original-package'))
     const bundle = await f.files.putJson(c, `${root}/review-bundle.json`, { requestId: randomUUID(), repository: 'fixture', title: 'Candidate',
       baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), instructions: '',
-      files: [{ filename: 'index.js', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+module.exports = 1' }],
-      sources: [{ path: 'index.js', base: null, head: 'module.exports = 1\n' }] })
+      files: [{ filename: 'index.js', status: 'added', additions: 1, deletions: 0, patch: '@@ -0,0 +1 @@\n+' + head }],
+      sources: [{ path: 'index.js', base: null, head }] })
     const manifest = { schemaVersion: 1, operationId: dispatch.work.operationId, summary: 'Implementation done',
       files: [{ ...source, path: 'index.js', kind: 'source' }, { ...pack, path: 'package.tgz', kind: 'package' }],
       reviewBundle: { ...bundle, path: 'review-bundle.json' } }
@@ -51,20 +58,263 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
       const { configuration, ...target } = invocation.request.target
       const contribution = { id: extension ? 'unseen-source' : 'loopfactory-codex-files', contractVersion: 1 as const,
         source: { kind: 'plugin' as const, scopeKey: 'system:global', pluginName: extension ? 'synthetic-adapter' : '@xpert-ai/plugin-loopfactory', pluginVersion: '1.0.0' } }
-      await f.store.operations.update(dispatch.work.operationId, { runtimeBinding: { version: 1, target, contribution } })
-      f.capabilities.register(codingIntegrations, { sources: async () => [], pin: () => { throw Error('must_not_repin') },
+      if (!operation) await f.store.operations.update(dispatch.work.operationId, { runtimeBinding: { version: 1, target, contribution } })
+      f.capabilities.register(codingIntegrations, { sources: async () => [], pin: () => {
+        if (!operation) throw Error('must_not_repin')
+        return contribution
+      },
         readHandoff: (actor, pin, observed) => {
           expect(actor).toEqual(f.actor); expect(pin).toEqual(contribution); expect(observed.id).toBe(invocationId)
           return { invocationId, directory, decision: 'completed', summary: 'External receipt',
             artifacts: [{ ...report, path: 'report.md' }, { ...candidate, path: 'candidate.json' }] }
         } })
     }
-    const inspect = jest.fn(async () => invocation), cancel = jest.fn(async () => invocation)
+    const inspect = jest.fn(async (_id: string) => invocation), cancel = jest.fn(async () => invocation)
     const start = jest.fn(async () => { throw Error('must_not_start') })
     f.capabilities.register(AgentRuntimeFactoryCapability, { createScopedApi: () => ({
       inspect, start, cancel, respond: async () => { throw Error('unused') } }) })
-    return { c, dispatch, scope, invocation, inspect, cancel, start, manifest, source, pack, bundle, candidate, directory, adapter: new FileImplementationSubscription(f.implementation) }
+    return { c, dispatch, scope, input, invocation, inspect, cancel, start, manifest, source, pack, bundle, candidate, directory, adapter: new FileImplementationSubscription(f.implementation) }
   }
+  async function attempt(previous?: ProjectPipelineAssistantContext, head?: string) {
+    const c = f.context({ requirement: { kind: 'subjects', value: f.base.subjects } })
+    if (previous) {
+      c.work.nodeInstanceId = previous.work.nodeInstanceId
+      c.executor.xpertId = previous.executor.xpertId
+    }
+    c.executor.executionId = c.work.operationId
+    const adapter = new FileImplementationOperation(f.stages, f.implementation)
+    const prepared = await adapter.prepare(c)
+    expect(prepared.context).toMatchObject({ fileDelivery: { operationId: c.work.operationId, phase: 'implementation' } })
+    const task = await setup(false, head, c)
+    const { taskId, executionId } = task.input
+    const executions = [{ id: executionId, taskId, invocationId: task.invocation.id }]
+    f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => ({ executions }) })
+    const register = (input = task.input) => f.implementation.register(c, task.scope, input)
+    return { ...task, adapter, register, executions }
+  }
+
+  it.each([
+    ['missing-operation', 'file_candidate_operation_invalid'],
+    ['wrong-operation', 'file_candidate_invalid'],
+    ['malformed', 'file_candidate_json_invalid'],
+    ['invalid-files', 'file_candidate_invalid']
+  ])('rejects a settled, receipt-bound %s manifest without starting new work', async (kind, code) => {
+    const s = await attempt()
+    await s.register()
+    const body = Buffer.from(kind === 'malformed' ? '{' : JSON.stringify({ ...s.manifest,
+      ...(kind === 'invalid-files' ? { files: [] } : { operationId: kind === 'missing-operation' ? undefined : randomUUID() }) }))
+    f.memory.set(s.candidate.path, body)
+    s.candidate.sha256 = bytesHash(body)
+    s.candidate.bytes = body.length
+    await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ kind: 'pipeline_output_rejected', code })
+    f.failedNodes.add(s.c.work.nodeInstanceId)
+    await expect(s.adapter.reconcile(s.c)).resolves.toBeNull()
+    expect(s.start).not.toHaveBeenCalled()
+    expect(s.cancel).not.toHaveBeenCalled()
+    expect(await f.store.collect(s.c)).toBeNull()
+  })
+
+  it('keeps a manifest with an unconfirmed digest observable even when its JSON is invalid', async () => {
+    const s = await attempt()
+    await s.register()
+    f.memory.set(s.candidate.path, Buffer.from('{'))
+    await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ name: 'FileDeliveryError', code: 'sealed_file_changed' })
+    expect(s.start).not.toHaveBeenCalled()
+    expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  function pinBundle(s: Awaited<ReturnType<typeof attempt>>, data: Buffer) {
+    f.memory.set(s.bundle.path, data)
+    const reviewBundle = { ...s.manifest.reviewBundle, bytes: data.length, sha256: bytesHash(data) }
+    const manifest = Buffer.from(JSON.stringify({ ...s.manifest, reviewBundle }))
+    f.memory.set(s.candidate.path, manifest)
+    s.candidate.sha256 = bytesHash(manifest)
+    s.candidate.bytes = manifest.length
+  }
+
+  it.each([
+    ['oversized field', 'file_review_bundle_invalid'],
+    ['malformed JSON', 'file_review_bundle_invalid'],
+    ['invalid schema', 'file_review_bundle_invalid'],
+    ['oversized declaration', 'file_review_bundle_too_large'],
+    ['duplicate sources', 'file_review_sources_invalid'],
+    ['missing source', 'file_review_sources_invalid'],
+    ['orphan source', 'file_review_sources_invalid'],
+    ['duplicate files', 'file_review_bundle_invalid']
+  ])('rejects a confirmed review bundle with %s in the 1.1 operation without replay', async (kind, code) => {
+    const s = await attempt(undefined, kind === 'oversized field' ? 'x'.repeat(500_001) : undefined)
+    await s.register()
+    if (kind === 'malformed JSON') pinBundle(s, Buffer.from('{'))
+    if (kind === 'invalid schema') pinBundle(s, Buffer.from('{}'))
+    if (kind === 'oversized declaration') pinBundle(s, Buffer.alloc(MAX_REVIEW_BYTES + 1))
+    if (kind === 'missing source' || kind === 'orphan source') {
+      const original = await f.files.reviewBundle(s.c, s.bundle)
+      const sources = kind === 'missing source' ? [] : original.sources.map(item => ({ ...item, path: 'other.js' }))
+      pinBundle(s, Buffer.from(JSON.stringify({ ...original, sources })))
+    }
+    if (kind === 'duplicate sources' || kind === 'duplicate files') {
+      const original = await f.files.reviewBundle(s.c, s.bundle)
+      const port = kind === 'duplicate sources' ? 'sources' : 'files'
+      pinBundle(s, Buffer.from(JSON.stringify({ ...original, [port]: [...original[port], ...original[port]] })))
+    }
+    const failure = await s.adapter.collect(s.c).catch((error: unknown) => error)
+    expect(isProjectPipelineOutputRejection(failure)).toBe(true)
+    expect(failure).toMatchObject({ code })
+    f.failedNodes.add(s.c.work.nodeInstanceId)
+    await expect(s.adapter.reconcile(s.c)).resolves.toBeNull()
+    expect(await f.store.collect(s.c)).toBeNull()
+    expect(s.start).not.toHaveBeenCalled()
+    expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  it.each(['digest', 'missing', 'read error'])('keeps an unconfirmed review bundle observable on %s', async reason => {
+    const s = await attempt()
+    await s.register()
+    const original = f.memory.get(s.bundle.path)!
+    const transport = new SyntaxError('storage response was truncated')
+    if (reason === 'digest') f.memory.set(s.bundle.path, Buffer.alloc(original.length))
+    if (reason === 'missing') f.memory.delete(s.bundle.path)
+    if (reason === 'read error') {
+      const read = f.files.read.bind(f.files)
+      jest.spyOn(f.files, 'read').mockImplementation(async (c, path, limit) => {
+        if (path === s.bundle.path) throw transport
+        return read(c, path, limit)
+      })
+    }
+    const error = await s.adapter.collect(s.c).catch((cause: unknown) => cause)
+    expect(isProjectPipelineOutputRejection(error)).toBe(false)
+    if (reason === 'read error') expect(error).toBe(transport)
+    else expect(error).toMatchObject({ code: reason === 'missing' ? 'sealed_file_missing' : 'sealed_file_changed' })
+    expect(await f.store.collect(s.c)).toBeNull()
+    f.memory.set(s.bundle.path, original)
+    jest.restoreAllMocks()
+    expect(await s.adapter.collect(s.c)).toHaveProperty('candidate')
+    expect(s.start).not.toHaveBeenCalled()
+    expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  it('retries a confirmed CLI failure in the same run, round and node with a new task and candidate', async () => {
+    const first = await attempt()
+    await first.register()
+    const proof = first.invocation.controlEvidence
+    if (proof?.source !== 'provider' || proof.state !== 'settled') throw Error('Missing provider proof')
+    first.invocation.status = proof.outcome = 'failed'
+    delete first.invocation.result
+    await expect(first.adapter.collect(first.c)).rejects.toMatchObject({
+      kind: 'pipeline_output_rejected', code: 'file_implementation_failed'
+    })
+    expect(await first.adapter.reconcile(first.c)).toBeNull()
+    const next = await attempt(first.c)
+    expect(next.c.work).toEqual({ ...first.c.work, operationId: next.c.work.operationId })
+    expect(next.input.operationId).not.toBe(first.input.operationId)
+    expect(next.c.executor.conversationId).not.toBe(first.c.executor.conversationId)
+    expect(await f.implementation.registered(f.scope, next.scope)).toBe(false)
+    await expect(f.implementation.register(next.c, first.scope, next.input)).rejects.toMatchObject({ code: 'file_producer_mismatch' })
+    await next.register()
+    const outputs = await next.adapter.collect(next.c)
+    expect(Object.keys(outputs)).toEqual(['candidate'])
+    const candidate = candidateSchema.parse(await f.store.read(next.c, outputs.candidate))
+    expect(candidate).toMatchObject({ operationId: next.input.operationId, invocationId: next.invocation.id })
+    const review = f.context({ candidate: { kind: 'evidence', value: outputs.candidate } })
+    expect(await new FileReviewInput(f.stages, f.store).execute(review)).toMatchObject({ status: 'succeeded' })
+    const original = await f.store.operation(first.c, first.input.operationId)
+    expect(original.runtimeBinding).toMatchObject({ dispatch: { ...first.input, invocationId: first.invocation.id } })
+    expect(original.outputs).toBeNull()
+    expect(first.start).not.toHaveBeenCalled()
+    expect(next.start).not.toHaveBeenCalled()
+  })
+
+  it('keeps one immutable registration even under concurrent attempts to replace it', async () => {
+    const s = await attempt()
+    const other = { ...s.input, taskId: randomUUID(), executionId: randomUUID() }
+    const otherInvocation = { ...s.invocation, id: randomUUID() }
+    s.executions.push({ id: other.executionId, taskId: other.taskId, invocationId: otherInvocation.id })
+    s.inspect.mockImplementation(async (id: string) => id === otherInvocation.id ? otherInvocation : s.invocation)
+    const results = await Promise.allSettled([s.register(), s.register(other)])
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find(r => r.status === 'rejected')).toMatchObject({ reason: { code: 'file_dispatch_already_registered' } })
+    const winner = results[0].status === 'fulfilled' ? s.input : other
+    expect(await s.register(winner)).toMatchObject({ registered: true, ...winner })
+    expect(await f.implementation.registered(f.scope, s.scope)).toBe(true)
+    expect((await f.store.operation(s.c, s.input.operationId)).outputs).toBeNull()
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('keeps a missing registration uncertain, and reuses the pin when the registration reply is lost', async () => {
+    const s = await attempt()
+    await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ code: 'file_dispatch_unconfirmed' })
+    expect(s.inspect).not.toHaveBeenCalled()
+    const registered = await s.register()
+    const restarted = new FileImplementation(f.store)
+    expect(await restarted.registered(f.scope, s.scope)).toBe(true)
+    expect(await restarted.register(f.scope, s.scope, s.input)).toEqual(registered)
+    expect(s.inspect).toHaveBeenCalledTimes(1)
+    expect(await new FileImplementationOperation(f.stages, restarted).collect(s.c)).toHaveProperty('candidate')
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it.each(['running', 'unknown', 'unsettled', 'wrong-run', 'wrong-outcome', 'cancelled', 'missing-result'])(
+    'does not make %s eligible for replay', async state => {
+      const s = await attempt()
+      await s.register()
+      const saved = structuredClone(s.invocation)
+      const proof = s.invocation.controlEvidence
+      if (proof?.source !== 'provider' || proof.state !== 'settled') throw Error('Missing provider proof')
+      if (state === 'running' || state === 'unknown') s.invocation.status = state
+      if (state === 'unsettled') { s.invocation.status = 'failed'; delete s.invocation.controlEvidence }
+      if (state === 'wrong-run') { s.invocation.status = proof.outcome = 'failed'; proof.runId = randomUUID() }
+      if (state === 'wrong-outcome') s.invocation.status = 'failed'
+      if (state === 'cancelled') s.invocation.status = proof.outcome = 'cancelled'
+      if (state === 'missing-result') delete s.invocation.result
+      await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ name: 'FileDeliveryError' })
+      expect(await f.store.collect(s.c)).toBeNull()
+      s.inspect.mockResolvedValueOnce(saved)
+      expect(await s.adapter.collect(s.c)).toHaveProperty('candidate')
+      expect(s.inspect.mock.calls).toEqual([[saved.id], [saved.id], [saved.id]])
+      expect(s.start).not.toHaveBeenCalled()
+    })
+
+  it('recovers an interrupted seal on the same invocation without another dispatch or overwrite', async () => {
+    const s = await attempt()
+    await s.register()
+    const write = jest.spyOn(f.store, 'seal').mockRejectedValueOnce(Error('storage_temporarily_unavailable'))
+    await expect(s.adapter.collect(s.c)).rejects.toThrow('storage_temporarily_unavailable')
+    expect(await f.store.collect(s.c)).toBeNull()
+    const partial = new Map(f.memory)
+    const restarted = new FileImplementationOperation(f.stages, new FileImplementation(f.store))
+    const result = await restarted.collect(s.c)
+    expect(await restarted.collect(s.c)).toEqual(result)
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(f.memory.size).toBe(partial.size + 1)
+    for (const [path, bytes] of partial) expect(f.memory.get(path)).toEqual(bytes)
+    expect(s.inspect.mock.calls).toEqual(Array(4).fill([s.invocation.id]))
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('only permits passive recovery of an unsealed success on a failed current node via reconcile', async () => {
+    const s = await attempt()
+    await s.register()
+    f.failedNodes.add(s.c.work.nodeInstanceId)
+    await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ code: 'file_operation_not_active' })
+    const result = await s.adapter.reconcile(s.c)
+    expect(result).toHaveProperty('candidate')
+    expect(await s.adapter.reconcile(s.c)).toEqual(result)
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('refuses changed ownership and superseded recovery before sealing', async () => {
+    const s = await attempt()
+    await s.register()
+    const different = { ...s.c, executor: { ...s.c.executor, conversationId: randomUUID() } }
+    await expect(s.adapter.collect(different)).rejects.toMatchObject({ code: 'file_operation_identity_conflict' })
+    expect(s.inspect).toHaveBeenCalledTimes(1)
+    f.failedNodes.add(s.c.work.nodeInstanceId)
+    f.supersede()
+    await expect(s.adapter.reconcile(s.c)).rejects.toMatchObject({ code: 'file_operation_not_active' })
+    expect(await f.store.collect(s.c)).toBeNull()
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
   it('never follows a replacement dispatch on cancellation, even within the same round', async () => {
     const original = await setup(), other = await setup()
     await f.store.begin(original.c, 'implementation')
@@ -225,6 +475,29 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     expect(s.inspect).not.toHaveBeenCalled()
   })
 
+  it('preserves large source and diff fields through sealing, review input and passive recovery', async () => {
+    const head = '/*' + 'x'.repeat(150_000) + '*/\n'
+    const s = await setup(false, head)
+    const receipt = await s.adapter.execute(s.c)
+    if (receipt.status !== 'succeeded') throw Error('Expected a sealed candidate')
+    const c = f.context({ candidate: { kind: 'evidence', value: receipt.outputs.candidate } })
+    const candidate = await f.stages.candidate(c)
+    if (!candidate.bundle) throw Error('Missing bundle')
+    await expect(f.files.json(c, candidate.bundle)).rejects.toThrow()
+    const stage = new FileReviewInput(f.stages, f.store)
+    const snapshot = await stage.execute(c)
+    if (snapshot.status !== 'succeeded') throw Error('Expected review evidence')
+    const bundle = await f.store.read(c, snapshot.outputs.snapshot)
+    expect(bundle).toMatchObject({ sources: [{ head }], files: [{ patch: '@@ -0,0 +1 @@\n+' + head }] })
+    expect(await f.store.collect(c)).toEqual(snapshot.outputs)
+    expect(await stage.inspect(c)).toEqual(snapshot)
+    expect(await s.adapter.inspect(s.c)).toEqual(receipt)
+    expect(s.start).not.toHaveBeenCalled()
+  })
+  it('rejects an oversized review text field without leaving a pending subscription', async () => {
+    const s = await setup(false, 'x'.repeat(500_001))
+    expect(await s.adapter.execute(s.c)).toMatchObject({ status: 'failed', code: 'file_review_bundle_invalid' })
+  })
   it('seals only the manifest named and hashed by the successful CLI receipt', async () => {
     const s = await setup(), result = await s.adapter.execute(s.c)
     expect(result.status).toBe('succeeded')

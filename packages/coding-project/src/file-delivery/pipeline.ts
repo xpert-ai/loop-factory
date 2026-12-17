@@ -9,7 +9,7 @@ const output = (nodeKey: string, port: string) => ({ from: 'node_output' as cons
 const one = (schemaRef: string) => ({ schemaRef, cardinality: 'one' as const })
 export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.parse({
   schemaVersion: 1,
-  template: { key: 'loopfactory.package-local', version: '1.0.0', title: 'LoopFactory · 本地软件包交付',
+  template: { key: 'loopfactory.package-local', version: '1.1.0', title: 'LoopFactory · 本地软件包交付',
     executionAuthority: 'platform', projectTypes: [TYPE], subjectResolverRef: refs.subject, topology: { source: 'definition' },
     hostRequirements: { protocol: 1, features: { 'pipeline.core': 1, 'pipeline.managed': 1, 'pipeline.native_model_budget': 1 } },
     roles: [...['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery'].map(key => ({ key, allowedKinds: ['assistant'] })),
@@ -21,11 +21,9 @@ export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.p
     stages: [['implementation', '实现与封存'], ['verification', '独立验证'], ['review', '代码审查'], ['delivery', '交付或返工']]
       .map(([key, title], order) => ({ key, label: title, order })),
     nodes: [
-      { key: 'dispatch', label: '派发实现任务', kind: 'work', laneKey: 'developer', stageKey: 'implementation', executorSlot: 'developer',
-        operationRef: refs.dispatch, completionRef: 'platform.output-validated@1', inputBindings: { requirement: { from: 'subject' } },
-        outputPorts: { dispatch: refs.dispatchSchema } },
-      { key: 'implementation', label: '等待实现并封存候选', kind: 'external_wait', laneKey: 'system', stageKey: 'implementation',
-        subscriptionRef: refs.implementation, inputBindings: { dispatch: output('dispatch', 'dispatch') },
+      { key: 'implementation', label: '派发实现任务并封存候选', kind: 'work', laneKey: 'developer', stageKey: 'implementation',
+        executorSlot: 'developer', operationRef: refs.implementationOperation, completionRef: 'platform.output-validated@1',
+        inputBindings: { requirement: { from: 'subject' } },
         outputPorts: { candidate: refs.candidateSchema } },
       { key: 'implementation-outcome', kind: 'router', stageKey: 'implementation', policyRef: refs.implementationOutcome,
         outcomes: ['ready', 'rework'], unmatched: 'block', inputBindings: { candidate: output('implementation', 'candidate') } },
@@ -55,7 +53,7 @@ export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.p
       { key: 'rework', kind: 'terminal', stageKey: 'delivery', outcome: 'rework', disposition: 'await_new_subject' }
     ],
     edges: [
-      { from: 'dispatch', to: 'implementation' }, { from: 'implementation', to: 'implementation-outcome' },
+      { from: 'implementation', to: 'implementation-outcome' },
       { from: 'implementation-outcome', to: 'review-input', outcome: 'ready' }, { from: 'implementation-outcome', to: 'rework', outcome: 'rework' },
       { from: 'review-input', to: 'verify' },
       { from: 'verify', to: 'fork' }, ...['correctness', 'security'].map(to => ({ from: 'fork', to })),
@@ -63,7 +61,7 @@ export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.p
       { from: 'review-verify', to: 'readiness' }, { from: 'readiness', to: 'deliver', outcome: 'deliver' },
       { from: 'readiness', to: 'rework', outcome: 'rework' }, { from: 'deliver', to: 'delivered' }
     ],
-    roundPolicy: { entryNodeKey: 'dispatch', onRework: 'await_new_subject_then_next_round', onLimit: 'attention',
+    roundPolicy: { entryNodeKey: 'implementation', onRework: 'await_new_subject_then_next_round', onLimit: 'attention',
       newVersionWhileActive: 'supersede_round', terminalOutcomes: ['delivered', 'rework'] },
     failurePolicy: { requiredNodeFailure: 'block_and_attention', unknownExecution: 'inspect_without_replay' },
     presentation: { views: ['tasks', 'pipeline', 'agent_timeline'], evidenceTypes: [refs.candidateSchema, refs.verificationSchema, refs.findings, refs.deliverySchema] }
@@ -78,7 +76,10 @@ export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.p
 export const fileDescriptors: ProjectPipelineExtensionDescriptor[] = [
   ...[refs.subjectSchema, refs.dispatchSchema, refs.candidateSchema, refs.verificationSchema, refs.deliverySchema].map(ref => ({ kind: 'schema' as const, ref })),
   { kind: 'subject', ref: refs.subject, outputSchemaRef: refs.subjectSchema },
-  { kind: 'subscription', ref: refs.implementation, outputs: { candidate: refs.candidateSchema } },
+  { kind: 'operation', ref: refs.implementationOperation, effects: 'isolated_write', idempotency: 'keyed_receipt', retry: 'after_confirmed_failure',
+    requiredCapabilities: [], inputs: { requirement: one(refs.subjectSchema) }, outputs: { candidate: refs.candidateSchema } },
+  // Keep the two original handlers available to runs pinned to the 1.0 definition.
+  { kind: 'subscription', ref: refs.implementationSubscription, outputs: { candidate: refs.candidateSchema } },
   { kind: 'operation', ref: refs.snapshot, effects: 'isolated_write', idempotency: 'keyed_receipt', requiredCapabilities: [],
     inputs: { candidate: one(refs.candidateSchema) }, outputs: { snapshot: refs.reviewBundle } },
   { kind: 'operation', ref: refs.dispatch, effects: 'isolated_write', idempotency: 'keyed_receipt', retry: 'after_confirmed_failure', requiredCapabilities: [],

@@ -17,12 +17,17 @@ alias or automatic migration is registered.
 
 ## File-based local package pipeline
 
-`loopfactory.package-local@1.0.0` is an additional native Project Pipeline for the
+`loopfactory.package-local@1.1.0` is an additional native Project Pipeline for the
 open-source platform. Its independent roles coordinate the selected coding runtime, verify the fixed
 candidate in NsJail, reuse Code Review correctness/security/verification, and
 export the original local package bytes. Configure six distinct role Assistants;
 the package suite profile provisions entry/developer/verifier/delivery, and the
 Code Review suite supplies the three review roles.
+
+Version 1.1 combines delegation, observation and candidate sealing in one developer operation.
+A confirmed runtime failure permits a new attempt on the same node within the platform limits.
+Unknown execution or interrupted file collection keeps the original invocation.
+Existing 1.0 runs retain their pinned definition. Create a 1.1 binding for new cases.
 
 Invocation receipts bind the candidate manifest. Project files carry hashed
 sources, reports and delivery receipts. A rework outcome waits for an explicitly

@@ -23,7 +23,10 @@ describe('file delivery isolation and evidence', () => {
     await f.store.begin(producer, 'implementation')
     const operationId = producer.work.operationId, root = `${operationRoot(f.row.id, operationId)}/candidate`
     const file = await f.files.put(f.scope, `${root}/files/package.tgz`, Buffer.from('exact-package-bytes'))
-    const bundle = await f.files.putJson(f.scope, `${root}/review-bundle.json`, { baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), files: [], sources: [] })
+    const bundle = await f.files.putJson(f.scope, `${root}/review-bundle.json`, {
+      requestId: randomUUID(), repository: 'fixture', title: 'Candidate', baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40),
+      files: [{ filename: 'index.js', status: 'added', additions: 1, deletions: 0 }],
+      sources: [{ path: 'index.js', base: null, head: 'export const answer = 42' }] })
     const source = await f.files.put(f.scope, `${root}/files/index.js`, Buffer.from('export const answer = 42'))
     const test = await f.files.put(f.scope, `${root}/files/index.test.js`, Buffer.from('test evidence'))
     const files = [{ ...file, kind: 'package' as const }, { ...source, kind: 'source' as const }, { ...test, kind: 'test' as const }]
@@ -465,7 +468,7 @@ describe('file delivery isolation and evidence', () => {
   })
 })
 
-it('declares a valid native DAG with separate dispatch/wait and reusable review ports', () => {
+it('declares one retryable implementation operation with reusable review ports', () => {
   const reviewDescriptors: ProjectPipelineExtensionDescriptor[] = [
     { kind: 'schema', ref: refs.reviewBundle }, { kind: 'schema', ref: refs.findings },
     ...[refs.correctness, refs.security, refs.reviewVerify].map(ref => ({ kind: 'operation' as const, ref,
@@ -478,7 +481,17 @@ it('declares a valid native DAG with separate dispatch/wait and reusable review 
   expect(projectPipelineContributionSchema.parse(new FileDeliveryContribution()).configurations).toHaveLength(1)
   if (fileConfiguration.template.executionAuthority !== 'platform') throw Error('Expected platform template')
   expect(fileConfiguration.template.roundPolicy.maxRounds).toBeUndefined()
-  expect(fileConfiguration.template.nodes.find(node => node.key === 'implementation')?.kind).toBe('external_wait')
+  expect(fileConfiguration.binding.templateRef).toBe('loopfactory.package-local@1.1.0')
+  expect(fileConfiguration.template.roundPolicy.entryNodeKey).toBe('implementation')
+  expect(fileConfiguration.template.nodes.some(node => node.key === 'dispatch')).toBe(false)
+  expect(fileConfiguration.template.nodes.find(node => node.key === 'implementation')).toMatchObject({
+    kind: 'work', executorSlot: 'developer', operationRef: refs.implementationOperation,
+    inputBindings: { requirement: { from: 'subject' } }, outputPorts: { candidate: refs.candidateSchema }
+  })
+  expect(fileDescriptors.find(descriptor => descriptor.ref === refs.implementationOperation)).toMatchObject({
+    kind: 'operation', retry: 'after_confirmed_failure', idempotency: 'keyed_receipt', effects: 'isolated_write'
+  })
+  expect(fileConfiguration.binding.limits?.maxTechnicalAttemptsPerNode).toBe(2)
   expect(candidateManifestSchema.safeParse({ operationId: randomUUID(), files: [] }).success).toBe(false)
   expect(bytesHash(Buffer.from('candidate'))).toHaveLength(64)
 })
