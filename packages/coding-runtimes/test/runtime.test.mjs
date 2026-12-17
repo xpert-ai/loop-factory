@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
+import { ForbiddenException } from '@nestjs/common'
+import { SandboxTerminalErrorCode } from '@xpert-ai/contracts'
 import { DefaultRuntimeCapabilityRegistry, AgentSandboxProcessCapability } from '@xpert-ai/plugin-sdk'
 import { LoopFactoryClaude } from '../dist/claude.js'
 import { LoopFactoryCodex } from '../dist/codex.js'
@@ -139,6 +141,44 @@ test('missing sandbox capability returns a settled rejection without launching o
   assert.equal((await f.provider.start({ ...f.request, previous: rejected.handle }, f.context)).status, 'failed')
   await assert.rejects(f.provider.inspect(rejected.handle, { ...f.context, invocationId: randomUUID() }), /does not belong/)
   assert.deepEqual(f.calls, [])
+})
+
+test('an explicitly disabled conversation sandbox settles before account attachment and never replays', async () => {
+  const f = fixture()
+  const sandbox = f.context.capabilities.get(AgentSandboxProcessCapability)
+  sandbox.prepare = async () => {
+    f.calls.push('prepare')
+    throw new ForbiddenException({ code: SandboxTerminalErrorCode.SandboxDisabled, message: 'Sandbox is not enabled for this conversation' })
+  }
+  f.provider.accounts.attach = async () => { f.calls.push('attach') }
+  const result = await f.provider.start(f.request, f.context)
+  assert.equal(result.status, 'failed')
+  assert.match(result.error, /Sandbox is not enabled for this conversation/)
+  assert.equal(result.controlEvidence.state, 'settled')
+  assert.equal(result.controlEvidence.outcome, 'failed')
+  assert.equal(result.controlEvidence.subject.id, f.context.invocationId)
+  assert.equal(result.controlEvidence.receiptKey, `admission:${f.context.invocationId}:sandbox_disabled`)
+  assert.equal(result.handle.metadata.sandbox, undefined)
+  const recovered = await f.provider.start({ ...f.request, previous: result.handle }, f.context)
+  assert.equal(recovered.error, result.error)
+  assert.equal((await f.provider.cancel(result.handle, f.context)).status, 'cancelled')
+  assert.deepEqual(f.calls, ['prepare'])
+})
+
+test('ambiguous preparation errors and post-prepare failures are never turned into admission receipts', async () => {
+  for (const error of [new Error('connection lost'), new ForbiddenException('sandbox_disabled'),
+    new ForbiddenException({ code: SandboxTerminalErrorCode.ProviderUnavailable })]) {
+    const f = fixture()
+    f.context.capabilities.get(AgentSandboxProcessCapability).prepare = async () => { throw error }
+    await assert.rejects(f.provider.start(f.request, f.context), e => e === error)
+  }
+  const f = fixture()
+  f.context.capabilities.get(AgentSandboxProcessCapability).start = async () => {
+    throw new ForbiddenException({ code: SandboxTerminalErrorCode.SandboxDisabled })
+  }
+  const launch = await f.provider.start(f.request, f.context)
+  assert.equal(launch.status, 'unknown')
+  assert.equal(launch.controlEvidence, undefined)
 })
 
 test('only an explicit credential-free proxy is forwarded to the sandbox deployment', async () => {

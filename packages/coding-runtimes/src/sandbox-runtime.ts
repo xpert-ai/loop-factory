@@ -9,7 +9,7 @@ import { CodingAccountSessions } from './accounts/sessions.js'
 import type { CodingActor } from './contracts.js'
 import { handleFor, receiptFor, taskFile, resultSchema } from './handoff.js'
 import { ZodError } from 'zod/v3'
-import { rejectedLaunch, rejectionObservation } from './admission.js'
+import { rejectedLaunch, rejectedPreparation, rejectionObservation } from './admission.js'
 
 class HandoffError extends Error {}
 
@@ -36,7 +36,10 @@ export abstract class SandboxCodingRuntime implements IAgentRuntimeStrategy {
     if (request.previous) return this.inspect(request.previous, context)
     const sandbox = context.capabilities.get(AgentSandboxProcessCapability)
     if (!sandbox) return rejectedLaunch(context.invocationId)
-    const handle = handleFor(await sandbox.prepare(context.invocationId))
+    let prepared
+    try { prepared = await sandbox.prepare(context.invocationId) }
+    catch (error) { return rejectedPreparation(context.invocationId, error) }
+    const handle = handleFor(prepared)
     const receipt = receiptFor(handle, context.invocationId)
     handle.metadata = { ...handle.metadata, account: { version: 1, agent: this.agent },
       ...(request.input.delivery ? { delivery: agentOutputDeliverySchema.parse(request.input.delivery) } : {}) }
