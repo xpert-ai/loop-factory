@@ -10,7 +10,7 @@ import { Reviews } from '../src/backend.js'
 import type { Repositories } from '../src/repositories.js'
 import { ReviewPipelineBinding, ReviewPipelineEvidence } from '../src/pipeline/entity.js'
 import { ReviewPipelineService } from '../src/pipeline/service.js'
-import { LocalReviewStages } from '../src/pipeline/local-stages.js'
+import { LocalCorrectnessStage, LocalReviewStages, LocalSecurityStage, LocalVerificationStage } from '../src/pipeline/local-stages.js'
 import { localStageRefs } from '../src/pipeline/local-stage-contract.js'
 import { digest, evidenceId } from '../src/pipeline/contract.js'
 
@@ -55,7 +55,10 @@ test('embedded Code Review shares immutable sources across role principals but f
     if (ref.objectKey === snapshot.objectKey) return bundle
     return service.read(context, ref)
   } })
+  const correctness = new LocalCorrectnessStage(stages), security = new LocalSecurityStage(stages)
+  const verification = new LocalVerificationStage(stages)
   await stages.prepare(c, 'correctness')
+  assert.equal(await correctness.reconcile(c), null)
   assert.equal(await stages.collect(c, 'correctness'), null)
   const second = { ...c, work: { ...c.work, operationId: randomUUID(), nodeInstanceId: randomUUID() },
     executor: { ...c.executor, userId: randomUUID(), xpertId: randomUUID(), executionId: randomUUID(), conversationId: randomUUID() } }
@@ -66,7 +69,10 @@ test('embedded Code Review shares immutable sources across role principals but f
   assert.equal(await db.getRepository(ReviewPipelineBinding).count(), 1)
   await records.update(c.work.operationId, { status: 'reviewed', summary: 'Correctness checked', findings: [] })
   await records.update(second.work.operationId, { status: 'reviewed', summary: 'Security checked', findings: [] })
-  const first = await stages.collect(c, 'correctness'), next = await stages.collect(second, 'security')
+  const first = await correctness.reconcile(c), next = await security.reconcile(second)
+  assert.deepEqual(await correctness.reconcile(c), first)
+  await assert.rejects(security.reconcile(c), /stale_revision/)
+  await assert.rejects(security.reconcile({ ...second, projectId: randomUUID() }), /project_denied/)
   assert.ok(first && next)
   assert.deepEqual(await stages.collect(second, 'security'), next)
   const binding = await db.getRepository(ReviewPipelineBinding).findOneByOrFail({ projectId })
@@ -76,6 +82,14 @@ test('embedded Code Review shares immutable sources across role principals but f
   const verify = { ...c, work: { ...c.work, operationId: randomUUID(), nodeInstanceId: randomUUID() },
     inputs: { ...c.inputs, candidates: { kind: 'evidence_collection' as const, value: [first.findings, next.findings] } } }
   await stages.prepare(verify, 'verify')
+  assert.equal(await verification.reconcile(verify), null)
+  await records.update(verify.work.operationId, { status: 'reviewed', summary: 'Independent report', findings: [] })
+  const confirmed = await verification.reconcile(verify)
+  assert.ok(confirmed)
+  assert.deepEqual(await verification.reconcile(verify), confirmed)
+  await assert.rejects(verification.reconcile({ ...verify, inputs: { ...verify.inputs,
+    candidates: { kind: 'evidence_collection', value: [next.findings, first.findings] } } }), /stale_revision/)
+  assert.equal(await db.getRepository(ReviewPipelineEvidence).count(), 3)
   await assert.rejects(stages.prepare({ ...verify, work: { ...verify.work, inputDigest: 'f'.repeat(64) } }, 'verify'), /stale_revision/)
   await assert.rejects(reviews.source({ ...scope, tenantId: randomUUID() }, selection, 'app.ts', 'head', 0, 10), /review_not_found/)
   const root = await reviews.get(scope, binding.id)

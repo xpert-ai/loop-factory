@@ -103,10 +103,15 @@ export class LocalReviewStages {
   }
 
   async collect(c: ProjectPipelineAssistantContext, pass: Pass): Promise<Record<string, ProjectPipelineEvidenceRef> | null> {
-    const { id, bundleDigest } = await this.input(c), row = await this.record(c)
+    const { id, bundle, bundleDigest } = await this.input(c), row = await this.record(c)
     if (row.pipelineRootReviewId !== id || row.ref.provider !== 'local_git' || row.ref.bundleDigest !== bundleDigest ||
-      row.pipelineContext?.pass !== pass) throw new ReviewError('stale_revision')
+      row.pipelineOperationId !== c.work.operationId || row.snapshot.headSha !== bundle.headSha ||
+      row.snapshot.baseSha !== bundle.baseSha || row.pipelineContext?.pass !== pass) throw new ReviewError('stale_revision')
     if (row.status !== 'reviewed') return null
+    const candidates = await this.candidates(c, pass, bundle.headSha)
+    if (digest(row.pipelineContext) !== digest({ pass, candidates })) throw new ReviewError('stale_revision')
+    // A completed review may predate its pipeline evidence. write is keyed by operation and port,
+    // and rejects conflicting content. Never run a review or publish comments during recovery.
     const subject = { resolverRef: refs.localSubject, objectKey: id, ...sourceVersion(row) }
     const findings = pipelineFindingsSchema.parse({ reviewId: row.id, headSha: row.snapshot.headSha, pass,
       inputDigest: c.work.inputDigest, summary: row.summary, findings: row.findings })
@@ -120,6 +125,7 @@ export class LocalCorrectnessStage {
   constructor(private readonly stages: LocalReviewStages) {}
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'correctness') }
   collect(c: ProjectPipelineAssistantContext) { return this.stages.collect(c, 'correctness') }
+  reconcile(c: ProjectPipelineAssistantContext) { return this.collect(c) }
 }
 @Injectable() @Adapter('assistant_operation', localStageRefs.security)
 export class LocalSecurityStage {
@@ -127,6 +133,7 @@ export class LocalSecurityStage {
   constructor(private readonly stages: LocalReviewStages) {}
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'security') }
   collect(c: ProjectPipelineAssistantContext) { return this.stages.collect(c, 'security') }
+  reconcile(c: ProjectPipelineAssistantContext) { return this.collect(c) }
 }
 @Injectable() @Adapter('assistant_operation', localStageRefs.verify)
 export class LocalVerificationStage {
@@ -134,5 +141,6 @@ export class LocalVerificationStage {
   constructor(private readonly stages: LocalReviewStages) {}
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'verify') }
   collect(c: ProjectPipelineAssistantContext) { return this.stages.collect(c, 'verify') }
+  reconcile(c: ProjectPipelineAssistantContext) { return this.collect(c) }
 }
 export const localReviewStageProviders = [LocalReviewBundleSchema, LocalReviewStages, LocalCorrectnessStage, LocalSecurityStage, LocalVerificationStage]
