@@ -156,10 +156,24 @@ describe('file delivery isolation and evidence', () => {
     await expect(f.stages.submitVerification(c, c.executor, c.work.operationId)).rejects.toMatchObject({
       code: 'file_verification_evidence_scope', message: expect.stringContaining('262144 bytes')
     })
-    f.memory.set(path, Buffer.from(JSON.stringify({ ...report, candidateDigest: 'f'.repeat(64), evidence: [log] })))
-    await expect(f.stages.submitVerification(c, c.executor, c.work.operationId)).rejects.toMatchObject({ code: 'file_verification_candidate_mismatch' })
+    for (const [wrongIdentity, guidance] of [
+      [{ operationId: value.operationId }, 'top-level operationId'],
+      [{ candidateDigest: value.files[0].sha256 }, 'candidate.candidateDigest']
+    ] as const) {
+      f.memory.set(path, Buffer.from(JSON.stringify({ ...report, ...wrongIdentity, evidence: [log] })))
+      await expect(f.stages.submitVerification(c, c.executor, c.work.operationId)).rejects.toMatchObject({
+        code: 'file_verification_candidate_mismatch', message: expect.stringContaining(guidance)
+      })
+      expect(await f.store.collect(c)).toBeNull()
+    }
     f.memory.set(path, Buffer.from(JSON.stringify({ ...report, evidence: [log] })))
+    const adapter = new FileVerify(f.stages, f.store)
+    expect(await adapter.reconcile(c)).toBeNull()
     const first = await f.stages.submitVerification(c, c.executor, c.work.operationId)
+    expect(await adapter.reconcile(c)).toEqual(first.outputs)
+    expect(await adapter.reconcile(c)).toEqual(first.outputs)
+    await expect(adapter.reconcile({ ...c, executor: { ...c.executor, executionId: randomUUID() } }))
+      .rejects.toMatchObject({ code: 'file_operation_identity_conflict' })
     expect(await f.stages.submitVerification(c, c.executor, c.work.operationId)).toEqual(first)
   })
   it('routes only from the current candidate, Agent verification and declared Code Review severity', async () => {
@@ -173,6 +187,11 @@ describe('file delivery isolation and evidence', () => {
   it('exports the original package bytes once with reports and never grants formal acceptance', async () => {
     const { c, value } = await reviewed(); await f.stages.prepare(c, 'deliver')
     const first = await f.stages.export(c, c.executor, c.work.operationId, 'Delivered original bytes')
+    const before = [...f.memory.keys()]
+    const adapter = new FileExport(f.stages, f.store)
+    expect(await adapter.reconcile(c)).toEqual(first.outputs)
+    expect(await adapter.reconcile(c)).toEqual(first.outputs)
+    expect([...f.memory.keys()]).toEqual(before)
     expect(first.receipt?.acceptance).toBe('agent-report-only')
     const output = first.receipt!.files[0]
     expect(output.sha256).toBe(value.files[0].sha256)
@@ -190,6 +209,7 @@ describe('file delivery isolation and evidence', () => {
     const retry = () => f.stages.export(c, c.executor, id, 'Retry')
     await expect(retry()).rejects.toMatchObject({ code: 'sealed_file_changed' })
     const adapter = new FileExport(f.stages, f.store)
+    await expect(adapter.reconcile(c)).rejects.toMatchObject({ code: 'sealed_file_changed' })
     await expect(adapter.collect(c)).rejects.toMatchObject({ kind: 'pipeline_output_rejected', code: 'sealed_file_changed' })
     f.memory.delete(file.path)
     await expect(retry()).rejects.toMatchObject({ code: 'sealed_file_missing' })

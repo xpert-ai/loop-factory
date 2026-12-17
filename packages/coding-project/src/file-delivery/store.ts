@@ -6,7 +6,7 @@ import {
   ProjectAccessRuntimeCapability, ProjectPipelinesRuntimeCapability, ProjectPipelineCatalogRuntimeCapability,
   ProjectPipelineCommandsRuntimeCapability, ProjectPipelineEvidenceRuntimeCapability,
   XPERT_RUNTIME_CAPABILITIES_TOKEN, type RuntimeCapabilityRegistry,
-  type ProjectPipelineContext, type ProjectPipelineOperationContext
+  type ProjectPipelineAssistantContext, type ProjectPipelineContext, type ProjectPipelineOperationContext
 } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineGraph, ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
 import { FileDeliveryCase, FileDeliveryOperation } from './entities'
@@ -332,14 +332,32 @@ export class FileDeliveryStore {
     if (receipt.operationId !== operationId) throw new FileDeliveryError('file_delivery_unavailable')
     return { receipt, directory: `${root}/delivery/`, reference: this.references(operationId, { delivery: output }).delivery }
   }
-  async collect(c: ProjectPipelineOperationContext) {
+  // Reconciliation reads only the original sealed output. A draft in work/ is never a receipt.
+  async reconcile(c: ProjectPipelineAssistantContext, phase: 'verify' | 'deliver', candidateDigest: string) {
     const row = await this.operation(c, c.work.operationId)
+    const actor = { ...row.context.actor, userId: row.context.executor?.userId ?? row.context.actor.userId }
+    if (row.phase !== phase || row.caseId !== c.subjects[0]?.objectKey || !row.context.executor ||
+      canonical({ ...row.context, actor }) !== canonical(contextSchema.parse(c)))
+      throw new FileDeliveryError('file_operation_identity_conflict')
+    const port = phase === 'verify' ? 'verification' : 'delivery'
+    const schema = phase === 'verify' ? refs.verificationSchema : refs.deliverySchema
+    if (row.outputs && (Object.keys(row.outputs).length !== 1 || row.outputs[port]?.schemaRef !== schema))
+      throw new FileDeliveryError('file_evidence_invalid')
+    return this.verifiedOutputs(c, row, candidateDigest)
+  }
+  async collect(c: ProjectPipelineOperationContext) {
+    return this.verifiedOutputs(c, await this.operation(c, c.work.operationId))
+  }
+  private async verifiedOutputs(c: ProjectPipelineOperationContext,
+    row: Awaited<ReturnType<FileDeliveryStore['operation']>>, candidateDigest?: string) {
     await this.current(c, c.subjects[0])
     this.checkOperation(c, row.context)
     if (!row.outputs) return null
     for (const output of Object.values(row.outputs)) {
       const root = operationRoot(row.caseId, row.id)
       const value = await this.files.json(c, output.file)
+      if (candidateDigest !== undefined && (!value || typeof value !== 'object' || Array.isArray(value) ||
+        value.candidateDigest !== candidateDigest)) throw new FileDeliveryError('file_verification_candidate_mismatch')
       await this.files.verifyOutput(c, row.id, root, output.schemaRef,
         output.schemaRef === refs.deliverySchema ? storedDelivery(value, root) : value)
     }

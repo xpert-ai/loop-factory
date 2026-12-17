@@ -85,6 +85,9 @@ export class FileVerify {
   constructor(private readonly stages: FileDeliveryStages, private readonly store: FileDeliveryStore) {}
   prepare(c: ProjectPipelineAssistantContext) { return this.stages.prepare(c, 'verify') }
   collect(c: ProjectPipelineAssistantContext) { return collectOutput(this.store, c) }
+  async reconcile(c: ProjectPipelineAssistantContext) {
+    return this.store.reconcile(c, 'verify', (await this.stages.candidate(c)).candidateDigest)
+  }
 }
 @Injectable() @Adapter('assistant_operation', refs.deliver)
 export class FileExport {
@@ -98,6 +101,9 @@ export class FileExport {
     return deliveryCards(this.store, c, c.work.operationId)
   }
   collect(c: ProjectPipelineAssistantContext) { return collectOutput(this.store, c) }
+  async reconcile(c: ProjectPipelineAssistantContext) {
+    return this.store.reconcile(c, 'deliver', (await this.stages.candidate(c)).candidateDigest)
+  }
 }
 @Injectable() @Adapter('subscription', refs.implementation)
 export class FileImplementationSubscription {
