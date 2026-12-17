@@ -1,0 +1,23 @@
+#!/bin/sh
+# LoopFactory 0.174.0: use the official Responses HTTP stream only for
+# default OpenAI sign-in jobs. The CLI selects its own authenticated origin.
+set -eu
+cli=/opt/loopfactory-cli/0.174.0/vendor/aarch64-unknown-linux-musl/bin/codex
+if [ "${1-}" != exec ] || [ -n "${OPENAI_BASE_URL-}" ] || [ -n "${CODEX_API_KEY-}" ] || [ -n "${OPENAI_API_KEY-}" ]; then
+  exec "$cli" "$@"
+fi
+shift
+if [ "${0##*/}" = codex-https-xhigh ]; then
+  set -- -c 'model_reasoning_effort="xhigh"' "$@"
+fi
+exec "$cli" exec \
+  -c 'model_provider="loopfactory_https"' \
+  -c 'model_providers.loopfactory_https.name="OpenAI"' \
+  -c 'model_providers.loopfactory_https.wire_api="responses"' \
+  -c 'model_providers.loopfactory_https.requires_openai_auth=true' \
+  -c 'model_providers.loopfactory_https.supports_websockets=false' \
+  -c 'model_providers.loopfactory_https.http_headers={version="0.174.0"}' \
+  -c 'model_providers.loopfactory_https.stream_idle_timeout_ms=90000' \
+  -c 'model_providers.loopfactory_https.request_max_retries=1' \
+  -c 'model_providers.loopfactory_https.stream_max_retries=4' \
+  "$@"

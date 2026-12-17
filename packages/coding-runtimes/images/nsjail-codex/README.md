@@ -41,5 +41,34 @@ bake account tokens or the Runner control token into an image. Existing containe
 active work and durable control records need a reviewed rollout/rollback path;
 building this layer does not authorize replacing a running shared Runner.
 
+### Optional HTTPS streaming for device login
+
+When WebSocket upgrades repeatedly stall, set the Runtime plugin's `executable`
+to `/opt/loopfactory-cli/0.174.0/codex-https` on a Runner containing this layer.
+The standard executable remains available at the path above. The launcher
+uses the CLI's authenticated Responses endpoint and disables WebSocket
+upgrades for device-login executions. It allows one HTTP request retry,
+four stream retries and a 90-second stream idle interval. These limits apply
+to recoverable errors within each model call. Connection setup, service queues and the
+overall sandbox time limit are separate. Login, API key jobs and custom
+`OPENAI_BASE_URL` jobs go directly to the original CLI.
+
+For a signed-in model that supports the extra-high reasoning effort, choose
+`/opt/loopfactory-cli/0.174.0/codex-https-xhigh` as the executable. It adds
+`model_reasoning_effort="xhigh"` to HTTPS jobs. Keep the model name in the
+separate `model` setting. Select `codex-https` for the model's default effort.
+
+Check the execution log for the reason following a reconnect. On a capacity
+error, use the existing `model` setting to select a model available to the
+signed-in account. The bundled offline list alone cannot confirm access.
+Check TLS from inside the jail with an unauthenticated request. A quick 401
+confirms connectivity only. Keep the jail's public network policy intact.
+Never redirect authentication to a test endpoint.
+
+Wait for active invocations to settle before changing the image. Verify a
+fresh execution through handoff and candidate sealing. To roll back, select
+the original executable and restore the previous model setting before
+reverting the image. Preserve earlier execution receipts.
+
 Sources: [official npm artifact](https://registry.npmjs.org/@openai/codex/-/codex-0.174.0-linux-arm64.tgz),
 [Codex 0.174.0 source](https://github.com/openai/codex/tree/rust-v0.174.0).

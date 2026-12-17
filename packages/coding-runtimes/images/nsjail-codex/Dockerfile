@@ -10,3 +10,5 @@ RUN test "${TARGETARCH}" = arm64 \
     && tar -xzf /tmp/loopfactory-codex.tgz --strip-components=1 -C /opt/xpert-rootfs/opt/loopfactory-cli/0.174.0 \
     && test "$(CODEX_HOME=/tmp/loopfactory-build-home /opt/xpert-rootfs/opt/loopfactory-cli/0.174.0/vendor/aarch64-unknown-linux-musl/bin/codex --version)" = "codex-cli 0.174.0" \
     && rm -rf /tmp/loopfactory-build-home /tmp/loopfactory-codex.tgz
+COPY --chmod=0555 codex-https /opt/xpert-rootfs/opt/loopfactory-cli/0.174.0/codex-https
+COPY --chmod=0555 codex-https /opt/xpert-rootfs/opt/loopfactory-cli/0.174.0/codex-https-xhigh
