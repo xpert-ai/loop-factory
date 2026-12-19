@@ -289,6 +289,7 @@ for (const [agent, Provider] of [['codex', LoopFactoryCodex], ['claude', LoopFac
       assert.equal(lost.status, 'unknown')
       assert.equal(lost.controlEvidence, undefined)
       assert.deepEqual(lost.handle, context.saved)
+      assert.equal(lost.handle.metadata.codingToolId, agent)
       assert(!JSON.stringify(lost).includes('synthetic'))
       assert.deepEqual(f.events, ['private'])
       await assert.rejects(f.accounts.reserve(f.actor, agent, randomUUID()), /busy/)

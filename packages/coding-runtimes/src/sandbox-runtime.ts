@@ -41,7 +41,9 @@ export abstract class SandboxCodingRuntime implements IAgentRuntimeStrategy {
     catch (error) { return rejectedPreparation(context.invocationId, error) }
     const handle = handleFor(prepared)
     const receipt = receiptFor(handle, context.invocationId)
-    handle.metadata = { ...handle.metadata, account: { version: 1, agent: this.agent },
+    // The provider registration name is intentionally opaque. Persist the stable
+    // coding tool identity in the existing handle metadata for host projections.
+    handle.metadata = { ...handle.metadata, codingToolId: this.agent, account: { version: 1, agent: this.agent },
       ...(request.input.delivery ? { delivery: agentOutputDeliverySchema.parse(request.input.delivery) } : {}) }
     const task = Buffer.from(taskFile(request.input.prompt, receipt, request.input.delivery))
     try { await sandbox.writeFile(receipt, 'task.md', task, null) }

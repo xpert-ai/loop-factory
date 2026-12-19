@@ -75,6 +75,7 @@ test('writes the input file and checkpoints before launching; recovery only obse
   const f = fixture(), started = await f.provider.start(f.request, f.context)
   assert.deepEqual(f.calls, ['prepare', 'write', 'checkpoint', 'checkpoint', 'start', 'inspect'])
   assert.equal(started.status, 'running')
+  assert.equal(started.handle.metadata.codingToolId, 'codex')
   assert.equal(Buffer.from(f.files.get('task.md')).toString(), taskFile(f.request.input.prompt, f.receipt))
   f.calls.length = 0
   await f.provider.start({ ...f.request, previous: started.handle }, f.context)
