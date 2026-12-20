@@ -96,8 +96,10 @@ test('personal host scope stays personal without inventing an organization', asy
   await view.getViewData({ ...actor, organizationId: null, hostType: 'agent' }, DASHBOARD_VIEW, {}, { capabilities: harness().registry })
   assert.deepEqual(observed, { ...actor, organizationId: null })
 })
-test('cross-scenario links open the public Project page with exact instance focus, without Assistant binding', () => {
-  assert.deepEqual(pipelineTarget(projectId), { target: 'project.pipelines', projectId })
+test('dashboard navigation requires a run and delegates Assistant selection to the host', () => {
+  for (const missing of [undefined, '', ' ']) {
+    assert.throws(() => pipelineTarget(projectId, missing), /pipeline_instance_required/)
+  }
   const first = randomUUID(), second = randomUUID()
   assert.deepEqual(pipelineTarget(projectId, first), { target: 'project.pipelines', projectId, pipelineInstanceId: first })
   assert.deepEqual(pipelineTarget(otherProjectId, second), { target: 'project.pipelines', projectId: otherProjectId, pipelineInstanceId: second })

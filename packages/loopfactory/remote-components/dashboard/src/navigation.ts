@@ -14,7 +14,7 @@ export function fromHost(host: Host): Selection {
     ...(typeof p.preflightSop === 'string' ? { preflightSop: p.preflightSop } : {}),
     ...(typeof p.bindingId === 'string' ? { bindingId: p.bindingId } : {}) }
 }
-export const openPipeline = (projectId: string, instanceId?: string) => command(WORKBENCH_NAVIGATION_OPEN_COMMAND, { ...pipelineTarget(projectId, instanceId) })
+export const openPipeline = (projectId: string, instanceId: string) => command(WORKBENCH_NAVIGATION_OPEN_COMMAND, { ...pipelineTarget(projectId, instanceId) })
 export const rememberSelection = (viewKey: string, selection: Selection) => command(WORKBENCH_NAVIGATION_OPEN_COMMAND, {
   target: WORKBENCH_EXTENSION_VIEW_TARGET, viewKey, parameters: selection
 })

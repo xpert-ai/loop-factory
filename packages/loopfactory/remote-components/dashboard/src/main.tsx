@@ -43,7 +43,7 @@ function Dashboard() {
     try { await rememberSelection(host.manifest.key, next) }
     catch { setNavError(true) }
   }
-  const navigate = async (instanceId?: string) => {
+  const navigate = async (instanceId: string) => {
     if (!result?.selectedProjectId || navigating) return
     setNavigating(true); setNavError(false)
     try { await openPipeline(result.selectedProjectId, instanceId) }
@@ -66,7 +66,6 @@ function Dashboard() {
         <SelectContent>{[7, 30, 90].map(days => <SelectItem key={days} value={String(days)}>{i18n.t('days', { count: days })}</SelectItem>)}</SelectContent>
       </Select>
       <Button variant="outline" onClick={() => setRefresh(value => value + 1)} disabled={loading}><RefreshCw aria-hidden size={16} />{i18n.t('refresh')}</Button>
-      <Button onClick={() => void navigate()} disabled={!result?.selectedProjectId || navigating}><ArrowUpRight aria-hidden size={16} />{i18n.t('openPipeline')}</Button>
     </header>
     {navError && <p role="alert" className="text-sm text-destructive">{i18n.t('navigationFailed')}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{i18n.t(error)}</p>}
