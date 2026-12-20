@@ -1,8 +1,9 @@
-import { Inject, Injectable, Logger, ForbiddenException, BadRequestException } from '@nestjs/common'
+import { Injectable, Logger, ForbiddenException, BadRequestException } from '@nestjs/common'
 import { z } from 'zod/v3'
 import type { ProjectPipelineAnalytics } from '@xpert-ai/contracts'
-import { ProjectPipelineAnalyticsRuntimeCapability, XPERT_RUNTIME_CAPABILITIES_TOKEN,
-  type ProjectAccessActor, type RuntimeCapabilityRegistry } from '@xpert-ai/plugin-sdk'
+import { ProjectPipelineAnalyticsRuntimeCapability,
+  type ProjectAccessActor, type RuntimeCapabilityReader } from '@xpert-ai/plugin-sdk'
+import { belongsToApplication } from './application.js'
 import { LoopFactoryCatalog } from './catalog.js'
 
 export const dashboardQuerySchema = z.object({
@@ -29,15 +30,13 @@ export type DashboardData = {
 @Injectable()
 export class LoopFactoryDashboard {
   private readonly logger = new Logger('LoopFactoryDashboard')
-  constructor(private readonly catalog: LoopFactoryCatalog,
-    @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry) {}
-
-  async read(actor: ProjectAccessActor, input: DashboardQuery, now = new Date()): Promise<DashboardData> {
+  async read(actor: ProjectAccessActor, input: DashboardQuery, capabilities: RuntimeCapabilityReader, now = new Date()): Promise<DashboardData> {
+    const client = new LoopFactoryCatalog(capabilities)
     const parsed = dashboardQuerySchema.safeParse(input)
     if (!parsed.success) throw new BadRequestException('invalid_dashboard_query')
     const query = parsed.data
     // Only expose names/selection handles, never role bindings, actors or Assistant identities.
-    const projects = (await this.catalog.projects(actor)).map(project => ({
+    const projects = (await client.projects(actor)).filter(belongsToApplication).map(project => ({
       projectId: project.projectId, name: project.name || project.projectId, archived: project.archived
     }))
     if (query.projectId && !projects.some(project => project.projectId === query.projectId)) {
@@ -55,9 +54,9 @@ export class LoopFactoryDashboard {
       }
     }
     const [analytics, catalog, preflight] = await Promise.all([
-      readSection('analytics', async () => this.capabilities.require(ProjectPipelineAnalyticsRuntimeCapability).read(context, window)),
-      readSection('catalog', async () => this.catalog.catalog(context)),
-      query.preflightSop ? readSection('preflight', () => this.catalog.preflight(context, {
+      readSection('analytics', async () => capabilities.require(ProjectPipelineAnalyticsRuntimeCapability).read(context, window)),
+      readSection('catalog', async () => client.catalog(context)),
+      query.preflightSop ? readSection('preflight', () => client.preflight(context, {
         sopKey: query.preflightSop!, bindingId: query.bindingId
       })) : null
     ])

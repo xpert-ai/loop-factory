@@ -22,7 +22,7 @@ function harness() {
   const analyticsCalls = []
   registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
     assert.deepEqual(input.actor, actor)
-    return readable ? [{ projectId, name: 'Review', archived: false, assistantIds: ['do-not-expose'], role: 'owner' }] : []
+    return readable ? [{ projectId, name: 'Review', applicationKey: '@xpert-ai/plugin-loopfactory:loopfactory', projectTypeKey: 'review', archived: false, assistantIds: ['do-not-expose'], role: 'owner' }] : []
   } })
   registry.register(ProjectPipelineCatalogRuntimeCapability, { async list() { return { items: [], canManage: false } } })
   registry.register(ProjectPipelineAnalyticsRuntimeCapability, { async read(context, window) {
@@ -31,22 +31,22 @@ function harness() {
       current, executions, byInstance, byExecutor: [], coverage: { instances: 23, instancesWithoutCurrentRound: 1, recordedAttempts: 10, attemptsWithoutStartTime: 2, attemptsOutsideWindow: 8, sharedAcrossInstances: 0 } }
   } })
   const catalog = new LoopFactoryCatalog(registry)
-  return { registry, catalog, service: new LoopFactoryDashboard(catalog, registry), analyticsCalls, revoke: () => { readable = false } }
+  return { registry, catalog, service: new LoopFactoryDashboard(), analyticsCalls, revoke: () => { readable = false } }
 }
 test('read-only dashboard reauthorizes each project selection, including revocation', async () => {
   const h = harness()
-  assert.equal((await h.service.read(actor, {})).selectedProjectId, null)
+  assert.equal((await h.service.read(actor, {}, h.registry)).selectedProjectId, null)
   assert.equal(h.analyticsCalls.length, 0)
-  await assert.rejects(h.service.read(actor, { projectId: otherProjectId }), /project_not_readable/)
+  await assert.rejects(h.service.read(actor, { projectId: otherProjectId }, h.registry), /project_not_readable/)
   assert.equal(h.analyticsCalls.length, 0)
-  await h.service.read(actor, { projectId })
+  await h.service.read(actor, { projectId }, h.registry)
   h.revoke()
-  await assert.rejects(h.service.read(actor, { projectId }), /project_not_readable/)
+  await assert.rejects(h.service.read(actor, { projectId }, h.registry), /project_not_readable/)
   assert.equal(h.analyticsCalls.length, 1)
 })
 test('server pagination and filters preserve full-snapshot metrics and null denominators', async () => {
   const h = harness(), now = new Date('2026-12-07T08:00:00.000Z')
-  const result = await h.service.read(actor, { projectId, page: 2, days: 7 }, now)
+  const result = await h.service.read(actor, { projectId, page: 2, days: 7 }, h.registry, now)
   assert.deepEqual(h.analyticsCalls[0], { context: { actor, projectId }, window: { from: '2026-11-30T08:00:00.000Z', to: now.toISOString() } })
   assert.equal(result.runs.items.length, 3)
   assert.equal(result.runs.total, 23)
@@ -55,7 +55,7 @@ test('server pagination and filters preserve full-snapshot metrics and null deno
   assert.equal(result.analytics.value.byInstance, undefined)
   assert.equal(result.analytics.value.byExecutor, undefined)
   assert.deepEqual(result.projects, [{ projectId, name: 'Review', archived: false }])
-  const filtered = await h.service.read(actor, { projectId, days: 7, filter: 'needsYou', page: 9999 }, now)
+  const filtered = await h.service.read(actor, { projectId, days: 7, filter: 'needsYou', page: 9999 }, h.registry, now)
   assert.deepEqual(filtered.runs.items.map(item => item.id), [byInstance[22].id])
   assert.equal(filtered.runs.page, 1)
   assert.deepEqual(filtered.analytics, result.analytics)
@@ -63,22 +63,22 @@ test('server pagination and filters preserve full-snapshot metrics and null deno
 test('capability failure is unavailable, not a fabricated zero; independent section survives', async () => {
   const h = harness()
   h.registry.register(ProjectPipelineAnalyticsRuntimeCapability, { async read() { throw new Error('private host details') } })
-  const result = await h.service.read(actor, { projectId })
+  const result = await h.service.read(actor, { projectId }, h.registry)
   assert.deepEqual(result.analytics, { status: 'unavailable', code: 'analytics_unavailable' })
   assert.equal(result.runs, null)
   assert.equal(result.catalog.status, 'ready')
   assert(!JSON.stringify(result).includes('private host details'))
   h.registry.register(ProjectAccessRuntimeCapability, { async listReadable() { throw new Error('scope unavailable') } })
-  await assert.rejects(h.service.read(actor, { projectId }), /scope unavailable/)
+  await assert.rejects(h.service.read(actor, { projectId }, h.registry), /scope unavailable/)
 })
 test('view uses host actor and explicit/current project; rejects identity injection and invalid windows', async () => {
   const h = harness(), view = new LoopFactoryView(h.service)
   const context = { ...actor, hostType: 'agent', hostId: randomUUID(), runtimeScope: { projectId } }
-  assert.equal((await view.getViewData(context, DASHBOARD_VIEW, {})).meta.selectedProjectId, projectId)
+  assert.equal((await view.getViewData(context, DASHBOARD_VIEW, {}, { capabilities: h.registry })).meta.selectedProjectId, projectId)
   await assert.rejects(view.getViewData(context, DASHBOARD_VIEW, { parameters: { userId: randomUUID() } }))
   await assert.rejects(view.getViewData(context, DASHBOARD_VIEW, { parameters: { days: 365 } }))
-  await assert.rejects(view.getViewData({ ...context, userId: undefined }, DASHBOARD_VIEW, {}))
-  await assert.rejects(view.getViewData({ ...context, hostType: 'project' }, DASHBOARD_VIEW, {}), /view_not_found/)
+  await assert.rejects(view.getViewData({ ...context, userId: undefined }, DASHBOARD_VIEW, {}, { capabilities: h.registry }))
+  await assert.rejects(view.getViewData({ ...context, hostType: 'project' }, DASHBOARD_VIEW, {}, { capabilities: h.registry }), /view_not_found/)
 })
 test('dashboard activation follows catalog capability and only exposes navigation', () => {
   const h = harness(), view = new LoopFactoryView(h.service), middleware = new LoopFactoryMiddleware(h.catalog)
@@ -93,7 +93,7 @@ test('dashboard activation follows catalog capability and only exposes navigatio
 test('personal host scope stays personal without inventing an organization', async () => {
   let observed
   const view = new LoopFactoryView({ async read(scope) { observed = scope; return { projects: [], selectedProjectId: null } } })
-  await view.getViewData({ ...actor, organizationId: null, hostType: 'agent' }, DASHBOARD_VIEW, {})
+  await view.getViewData({ ...actor, organizationId: null, hostType: 'agent' }, DASHBOARD_VIEW, {}, { capabilities: harness().registry })
   assert.deepEqual(observed, { ...actor, organizationId: null })
 })
 test('cross-scenario links open the public Project page with exact instance focus, without Assistant binding', () => {
@@ -101,4 +101,45 @@ test('cross-scenario links open the public Project page with exact instance focu
   const first = randomUUID(), second = randomUUID()
   assert.deepEqual(pipelineTarget(projectId, first), { target: 'project.pipelines', projectId, pipelineInstanceId: first })
   assert.deepEqual(pipelineTarget(otherProjectId, second), { target: 'project.pipelines', projectId: otherProjectId, pipelineInstanceId: second })
+})
+
+test('only registered application/type pairs reach the View selector and direct lookups', async () => {
+  const h = harness()
+  const applicationKey = '@xpert-ai/plugin-loopfactory:loopfactory'
+  const allowed = ['coding', 'delivery', 'review'].map(projectTypeKey => ({
+    projectId: randomUUID(), applicationKey, projectTypeKey, name: projectTypeKey, archived: false
+  }))
+  const denied = [
+    { applicationKey: 'other:loopfactory', projectTypeKey: 'coding' },
+    { applicationKey: '@xpert-ai/plugin-loopfactory:other', projectTypeKey: 'coding' },
+    { applicationKey, projectTypeKey: 'other' },
+    { applicationKey }, { projectTypeKey: 'review' }, {}
+  ].map(row => ({ ...row, projectId: randomUUID(), name: 'private', archived: false }))
+  const rows = [...allowed, ...denied]
+  h.registry.register(ProjectAccessRuntimeCapability, { async listReadable({ projectIds }) {
+    return rows.filter(row => !projectIds || projectIds.includes(row.projectId))
+  } })
+  const expected = allowed.map(row => row.projectId)
+  assert.deepEqual((await h.service.read(actor, {}, h.registry)).projects.map(row => row.projectId), expected)
+  const view = new LoopFactoryView(h.service)
+  const host = { ...actor, hostType: 'agent', hostId: randomUUID() }
+  const { meta } = await view.getViewData(host, DASHBOARD_VIEW, {}, { capabilities: h.registry })
+  assert.deepEqual(meta.projects.map(row => row.projectId), expected)
+  for (const { projectId } of denied) {
+    await assert.rejects(h.service.read(actor, { projectId }, h.registry), /project_not_readable/)
+    await assert.rejects(view.getViewData({ ...host, runtimeScope: { projectId } }, DASHBOARD_VIEW, {}, { capabilities: h.registry }), /project_not_readable/)
+    await assert.rejects(view.getViewData(host, DASHBOARD_VIEW, { parameters: { projectId } }, { capabilities: h.registry }), /project_not_readable/)
+  }
+  assert.equal(h.analyticsCalls.length, 0)
+})
+
+test('View refuses a missing host runtime and never reuses a previous caller', async () => {
+  const first = harness(), second = harness()
+  const view = new LoopFactoryView(new LoopFactoryDashboard())
+  const host = { ...actor, hostType: 'agent', runtimeScope: { projectId } }
+  await view.getViewData(host, DASHBOARD_VIEW, {}, { capabilities: first.registry })
+  await assert.rejects(view.getViewData(host, DASHBOARD_VIEW, {}), /scoped_runtime_required/)
+  second.revoke()
+  await assert.rejects(view.getViewData(host, DASHBOARD_VIEW, {}, { capabilities: second.registry }), /project_not_readable/)
+  await view.getViewData(host, DASHBOARD_VIEW, {}, { capabilities: first.registry })
 })

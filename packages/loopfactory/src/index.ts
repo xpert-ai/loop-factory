@@ -1,5 +1,5 @@
 import 'reflect-metadata'
-import { createRequire } from 'node:module'
+import { applicationName, manifest, projectTypes, resources, capabilities } from './application.js'
 import { XpertServerPlugin, type XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { LoopFactoryCatalog } from './catalog.js'
 import { LoopFactoryMiddleware } from './middleware.js'
@@ -8,8 +8,7 @@ import { LoopFactoryView } from './view.js'
 import { template } from './template.js'
 import { assistantSuite } from './suite.js'
 import { brandIcons } from './brand.js'
-import { modules, entities, configSchema, configForm, templates, registerModules, stopModules, projectTypes, resources, capabilities, type InputConfig } from './modules.js'
-const manifest = createRequire(import.meta.url)('../package.json')
+import { modules, entities, configSchema, configForm, templates, registerModules, stopModules, type InputConfig } from './modules.js'
 @XpertServerPlugin({ entities, providers: [LoopFactoryCatalog, LoopFactoryMiddleware, LoopFactoryDashboard, LoopFactoryView] })
 export class LoopFactoryModule {}
 const plugin: XpertPlugin<InputConfig> = {
@@ -17,7 +16,7 @@ const plugin: XpertPlugin<InputConfig> = {
     artifactNamespace: manifest.xpert.plugin.artifactNamespace, category: 'middleware', author: 'XpertAI',
     displayName: 'LoopFactory', icon: brandIcons.factory, description: manifest.description, targetApps: ['xpert'],
     targetAppMeta: { xpert: { types: ['business-app', 'assistant-tool', 'workbench-view', 'assistant-template'], capabilities, marketplace: { category: 'developer-tools', contents: [{
-      type: 'app', name: 'loopfactory', displayName: template.title, description: template.description,
+      type: 'app', name: applicationName, displayName: template.title, description: template.description,
       icon: brandIcons.factory, projectTypes,
       appConfig: { scope: ['organization', 'personal'], assistantTemplateKey: template.key, assistantSuite,
         workspace: { mode: 'dedicated', name: { en_US: 'LoopFactory', zh_Hans: 'LoopFactory 编程工作台' }, sharing: 'organization' },

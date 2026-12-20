@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod/v3'
-import { ViewExtensionProvider, renderRemoteReactIframeHtml, type IXpertViewExtensionProvider } from '@xpert-ai/plugin-sdk'
+import { ViewExtensionProvider, renderRemoteReactIframeHtml, type IXpertViewExtensionProvider, type XpertViewProviderRuntime } from '@xpert-ai/plugin-sdk'
 import { WORKBENCH_NAVIGATION_OPEN_COMMAND, type XpertResolvedViewHostContext,
   type XpertExtensionViewManifest, type XpertRemoteComponentViewSchema, type XpertViewQuery } from '@xpert-ai/contracts'
 import { LoopFactoryDashboard, dashboardQuerySchema } from './dashboard.js'
@@ -39,13 +39,14 @@ export class LoopFactoryView implements IXpertViewExtensionProvider {
     const [appScript, appCss] = await Promise.all(['app.js', 'app.css'].map(file => readFile(new URL(`./remote-components/dashboard/${file}`, import.meta.url), 'utf8')))
     return { html: renderRemoteReactIframeHtml({ title: 'LoopFactory', reactUmd: '', reactDomUmd: '', appScript, appCss }), contentType: 'text/html; charset=utf-8' as const }
   }
-  async getViewData(context: XpertResolvedViewHostContext, key: string, query: XpertViewQuery) {
+  async getViewData(context: XpertResolvedViewHostContext, key: string, query: XpertViewQuery, runtime?: XpertViewProviderRuntime) {
     if (!this.supports(context) || key !== DASHBOARD_VIEW) throw new Error('view_not_found')
     const actor = actorSchema.parse(context)
     const parsed = dashboardQuerySchema.safeParse(query.parameters ?? {})
     if (!parsed.success) throw new BadRequestException('invalid_dashboard_query')
+    if (!runtime) throw new Error('loopfactory_scoped_runtime_required')
     const parameters = parsed.data
-    const meta = await this.dashboard.read(actor, { ...parameters, projectId: parameters.projectId ?? context.runtimeScope?.projectId ?? undefined })
+    const meta = await this.dashboard.read(actor, { ...parameters, projectId: parameters.projectId ?? context.runtimeScope?.projectId ?? undefined }, runtime.capabilities)
     return { items: [], meta }
   }
 }

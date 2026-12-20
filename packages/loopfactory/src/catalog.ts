@@ -3,7 +3,7 @@ import { inspectSetup } from './preflight.js'
 import type { ProjectPipelineCatalog } from '@xpert-ai/contracts'
 import {
   ProjectAccessRuntimeCapability, ProjectPipelineCatalogRuntimeCapability, ProjectPipelinesRuntimeCapability,
-  XPERT_RUNTIME_CAPABILITIES_TOKEN, type RuntimeCapabilityRegistry, type ProjectPipelineContext, type ProjectPipelinesApi, type ProjectAccessActor
+  XPERT_RUNTIME_CAPABILITIES_TOKEN, type RuntimeCapabilityReader, type ProjectPipelineContext, type ProjectPipelinesApi, type ProjectAccessActor
 } from '@xpert-ai/plugin-sdk'
 
 // Product names map to exact scenario-owned definitions; they never replace persisted template identities.
@@ -53,7 +53,7 @@ export function projectSops(catalog: ProjectPipelineCatalog) {
 
 @Injectable()
 export class LoopFactoryCatalog {
-  constructor(@Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry) {}
+  constructor(@Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityReader) {}
   async projects(actor: ProjectAccessActor) {
     return this.capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor })
   }

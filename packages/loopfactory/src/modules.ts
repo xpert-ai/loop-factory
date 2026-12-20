@@ -12,11 +12,6 @@ import { createAssistantTitleCatalog } from './assistant-title-catalog.js'
 import { template } from './template.js'
 
 export const modules = { runtimes, codingProject, codeReview, softwareDelivery }
-const scenarioMeta = [codingProject, codeReview, softwareDelivery].map(part => part.meta.targetAppMeta?.xpert)
-const contents = scenarioMeta.flatMap(meta => meta?.marketplace?.contents ?? [])
-export const projectTypes = contents.flatMap(item => item.type === 'app' ? item.projectTypes ?? [] : [])
-export const resources = contents.filter(item => item.type !== 'app')
-export const capabilities = [...new Set(scenarioMeta.flatMap(meta => meta?.capabilities ?? []))]
 export const entities: Type[] = [...runtimeEntities, ...codingEntities, ...reviewEntities, ...deliveryEntities]
 export const configSchema = z.object({
   runtimes: runtimeSchema.default({}),

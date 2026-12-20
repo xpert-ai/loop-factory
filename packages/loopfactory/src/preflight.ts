@@ -1,6 +1,6 @@
 import {
   ProjectPipelineCatalogRuntimeCapability, ProjectPipelineConfigurationRuntimeCapability,
-  type ProjectPipelineContext, type RuntimeCapabilityRegistry
+  type ProjectPipelineContext, type RuntimeCapabilityReader
 } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineCatalog, ProjectPipelineSavedConfiguration } from '@xpert-ai/contracts'
 import { CodingIntegrationsCapability } from '@loopfactory/runtimes/contracts'
@@ -19,7 +19,7 @@ export type SetupReport = {
 }
 
 /** Read-only, current-project checks. A configuration receipt is never an execution grant. */
-export async function inspectSetup(registry: RuntimeCapabilityRegistry, context: ProjectPipelineContext,
+export async function inspectSetup(registry: RuntimeCapabilityReader, context: ProjectPipelineContext,
   catalog: ProjectPipelineCatalog, sop: { key: string; refs: readonly string[] }, bindingId?: string): Promise<SetupReport> {
   const checks: SetupCheck[] = []
   const add = (key: string, state: SetupCheck['state'], code: string) => checks.push({ key, state, code })
