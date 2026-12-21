@@ -5,7 +5,7 @@ import { z } from 'zod/v3'
 import { AgentMiddlewareStrategy, type IAgentMiddlewareStrategy, type IAgentMiddlewareContext, type AgentMiddleware } from '@xpert-ai/plugin-sdk'
 import { type TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { Reviews } from './backend.js'
-import { FEATURE, MIDDLEWARE, resultSchema } from './domain.js'
+import { FEATURE, MIDDLEWARE, PACKAGE_REVIEW, resultSchema } from './domain.js'
 import { middlewareScope } from './runtime-scope.js'
 import { WorkflowDiagnostics } from './workflow-diagnostics.js'
 import { workflowCompletionSchema } from './workflow-contract.js'
@@ -68,5 +68,19 @@ export class ReviewMiddleware implements IAgentMiddlewareStrategy<Record<string,
         schema: resultSchema, metadata: { toolName: { en_US: 'Save review draft', zh_Hans: '保存审查草稿' } }
       })
     ] }
+  }
+}
+
+/** PR submission and workflow diagnostics remain exclusive to the original provider. */
+@Injectable()
+@AgentMiddlewareStrategy(PACKAGE_REVIEW)
+export class PackageReviewMiddleware implements IAgentMiddlewareStrategy<Record<string, never>> {
+  constructor(private readonly original: ReviewMiddleware) {}
+  get meta() { return { ...this.original.meta, name: PACKAGE_REVIEW } }
+  getToolNames() { return ['code_review_context', 'code_review_file', 'code_review_source', 'code_review_complete', 'code_review_candidates'] }
+  createMiddleware(options: Record<string, never>, context: IAgentMiddlewareContext): AgentMiddleware {
+    const delegate = this.original.createMiddleware(options, context)
+    const allowed = this.getToolNames()
+    return { ...delegate, name: PACKAGE_REVIEW, tools: delegate.tools?.filter(tool => allowed.includes(tool.name)) }
   }
 }

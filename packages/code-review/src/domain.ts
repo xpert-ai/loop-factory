@@ -10,6 +10,7 @@ export const NAMESPACE = 'code_review'
 export const FEATURE = 'code_review.core'
 export const PROVIDER = 'code_review.provider'
 export const VIEW = 'code_review.workspace'
+export const PACKAGE_REVIEW = 'loopfactory-package-review'
 export const MIDDLEWARE = 'code_review.tools'
 export const scopeSchema = z.object({
   tenantId: z.string().min(1), organizationId: z.string().min(1), userId: z.string().min(1),

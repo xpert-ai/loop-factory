@@ -17,7 +17,7 @@ import { Reviews, CONTEXT } from './backend.js'
 import { ReviewWorkbench } from './workbench.js'
 import { ReviewView } from './view.js'
 import { icon } from './icon.js'
-import { ReviewMiddleware } from './middleware.js'
+import { ReviewMiddleware, PackageReviewMiddleware } from './middleware.js'
 import { templates, appContribution } from './templates.js'
 import { parse } from 'yaml'
 import { createAssistantTitleCatalog } from './assistant-title-catalog.js'
@@ -71,7 +71,7 @@ export const entities = [
     Reviews,
     ReviewView,
     ReviewWorkbench,
-    ReviewMiddleware,
+    ReviewMiddleware, PackageReviewMiddleware,
     GitHubApp,
     Repositories,
     Automation,

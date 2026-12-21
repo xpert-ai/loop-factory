@@ -1,6 +1,6 @@
 import { WorkflowNodeTypeEnum, XpertTypeEnum, type TXpertTeamDraft, type IWFNMiddleware } from '@xpert-ai/contracts'
 import type { XpertTemplateContribution } from '@xpert-ai/plugin-sdk'
-import { FEATURE, MIDDLEWARE, PLUGIN, REVIEW_PROJECT_TYPE } from './domain.js'
+import { FEATURE, MIDDLEWARE, PACKAGE_REVIEW, PLUGIN, REVIEW_PROJECT_TYPE } from './domain.js'
 import { REVIEW_TOOL_NAMES } from './tool-names.js'
 import { brandAvatars, brandIcons } from './brand.js'
 
@@ -23,14 +23,14 @@ export const reviewRoleTemplates: XpertTemplateContribution[] = roles.map(role =
     { id: 'review-context', key: 'review-context', type: WorkflowNodeTypeEnum.MIDDLEWARE, provider: 'ContextCompressionMiddleware', required: true,
       options: { threshold: 0.7, preserveFraction: 0.3, enableTwoPhaseCompression: true, protectedUserTurns: 2 } },
     { id: 'review-todos', key: 'review-todos', type: WorkflowNodeTypeEnum.MIDDLEWARE, provider: 'todoListMiddleware', required: true, options: {} },
-    { id: 'review-tools', key: 'review-tools', type: WorkflowNodeTypeEnum.MIDDLEWARE, provider: MIDDLEWARE, required: true, options: {},
+    { id: 'review-tools', key: 'review-tools', type: WorkflowNodeTypeEnum.MIDDLEWARE, provider: role.role === 'entry' ? MIDDLEWARE : PACKAGE_REVIEW, required: true, options: {},
       tools: Object.fromEntries(REVIEW_TOOL_NAMES.map(name => [name, { enabled: allowed.includes(name) }])) }
   ]
   const graph: TXpertTeamDraft = {
     team: { name: identity.key, title: identity.title.zh_Hans, description: identity.description, type: XpertTypeEnum.Agent, version: role.role === 'entry' ? '1' : '2',
       avatar: identity.avatar,
       agent: { key: identity.key }, agentConfig: { recursionLimit: role.role === 'entry' ? 100 : 200 },
-      options: { workspaceScope: { mode: role.role === 'entry' ? 'project-preferred' : 'project-required', projectType: REVIEW_PROJECT_TYPE } },
+      options: { ...(role.role === 'entry' ? {} : { suggestedAppRoles: [{ pluginName: '@xpert-ai/plugin-loopfactory', appName: 'loopfactory', roleKey: role.role === 'verifier' ? 'review-verifier' : role.role }] }), workspaceScope: { mode: role.role === 'entry' ? 'project-preferred' : 'project-required', projectType: REVIEW_PROJECT_TYPE } },
       features: { opener: { enabled: role.role === 'entry', message: identity.description, questions: identity.startPrompts },
         suggestion: { enabled: false, prompt: '' }, textToSpeech: { enabled: false }, speechToText: { enabled: false } } },
     nodes: [{ key: identity.key, type: 'agent', position: { x: 200, y: 60 }, entity: {

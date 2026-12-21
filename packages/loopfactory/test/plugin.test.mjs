@@ -182,3 +182,18 @@ test('module configuration remains live, scoped, strict and independent of host 
   ctx.readConfig = async () => { throw Error('revoked') }
   await assert.rejects(runtime.readConfig(), /revoked/)
 })
+
+test('package scenarios resolve an exact native target and suggest seven restricted roles without managing PR tools', () => {
+  const app = plugin.meta.targetAppMeta.xpert.marketplace.contents.find(item => item.type === 'app')
+  const { scenarios, entrypoints } = app.projectPipelines
+  assert.deepEqual(scenarios[0].targets, [{ contributionKey: 'loopfactory-files', templateRef: 'loopfactory.package-local@1.1.0' }])
+  assert.deepEqual(entrypoints.map(item => item.assistant), [{ primary: true }, { memberKey: 'package-entry' }])
+  assert.equal(app.appRoles.length, 7)
+  for (const role of app.appRoles) {
+    const grants = role.access.tools
+    assert.ok(grants.length && grants.every(tool => ['loopfactory-package-review', 'loopfactory-package-files'].includes(tool.provider)))
+    assert.ok(!grants.some(tool => tool.toolName.includes('workflow') || tool.toolName === 'code_review_request'))
+    assert.equal(grants.some(tool => tool.toolName === 'code_review_candidates'), role.key === 'review-verifier')
+    assert.deepEqual(role.access.views, [])
+  }
+})

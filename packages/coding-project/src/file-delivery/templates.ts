@@ -1,7 +1,7 @@
 import { WorkflowNodeTypeEnum, XpertTypeEnum, type TXpertTeamDraft, type IWFNMiddleware } from '@xpert-ai/contracts'
 import type { XpertTemplateContribution } from '@xpert-ai/plugin-sdk'
 import { PLUGIN_NAME, TYPE } from '../constants'
-import { FILE_DELIVERY, FILE_FEATURE } from './contracts'
+import { PACKAGE_FILES, FILE_FEATURE } from './contracts'
 import { brandAvatars, brandIcons } from '../brand'
 
 const definitions = [
@@ -23,7 +23,7 @@ export const fileDeliveryTemplates: XpertTemplateContribution[] = definitions.ma
   const providers = [
     { provider: 'ContextCompressionMiddleware', options: { threshold: 0.7, preserveFraction: 0.3, enableTwoPhaseCompression: true, protectedUserTurns: 2 } },
     { provider: 'todoListMiddleware', options: {} },
-    { provider: FILE_DELIVERY, options: { role: definition.role } },
+    { provider: PACKAGE_FILES, options: { role: definition.role } },
     ...(definition.role === 'entry' ? [{ provider: 'loopfactory-catalog', options: { fixedSopKey: 'loopfactory.package-local@1' } }] : []),
     // A lifecycle notification can wake the entry after a failed operation. It
     // may inspect the run, but only the developer owns implementation dispatch.
@@ -40,7 +40,7 @@ export const fileDeliveryTemplates: XpertTemplateContribution[] = definitions.ma
     team: { name: identity.key, title: identity.title.zh_Hans, description: identity.description, type: XpertTypeEnum.Agent,
       avatar: identity.avatar,
       version: definition.role === 'entry' ? '6' : '2', agent: { key: identity.key }, agentConfig: { recursionLimit: definition.role === 'verifier' ? 400 : 100 },
-      options: { workspaceScope: { mode: 'project-required', onMissing: 'create', projectType: TYPE } },
+      options: { suggestedAppRoles: [{ pluginName: PLUGIN_NAME, appName: 'loopfactory', roleKey: definition.role === 'entry' ? 'package-entry' : definition.role }], workspaceScope: { mode: 'project-required', onMissing: 'create', projectType: TYPE } },
       features: { opener: { enabled: definition.role === 'entry', message: identity.description, questions: identity.startPrompts },
         suggestion: { enabled: false, prompt: '' }, textToSpeech: { enabled: false }, speechToText: { enabled: false },
         ...(['developer', 'verifier'].includes(definition.role) ? { sandbox: { enabled: true, provider: 'nsjail' } } : {}) } },

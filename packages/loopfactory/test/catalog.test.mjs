@@ -1,17 +1,23 @@
 import 'reflect-metadata'
+import { installedTemplate } from './catalog-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, ProjectPipelineCatalogRuntimeCapability, ProjectPipelinesRuntimeCapability } from '@xpert-ai/plugin-sdk'
-import { LoopFactoryCatalog, projectSops } from '../dist/catalog.js'
+import { LoopFactoryCatalog, projectSops, sops } from '../dist/catalog.js'
 import { graph, template } from '../dist/template.js'
 
-const item = (ref, title = 'Code Review') => ({ contributionKey: 'code-review', configuration: {
-  binding: { templateRef: ref }, template: { title, version: '1.0.0' }
-}, form: { templateRef: ref, assistantSlots: [], parameters: [] } })
+const item = (ref, source = { contributionKey: 'code-review', parameters: {} }) => ({
+  contributionKey: source.contributionKey,
+  configuration: {
+    binding: { templateRef: ref, parameters: source.parameters },
+    template: { title: 'Code Review', version: '1.0.0' }
+  },
+  form: { templateRef: ref, assistantSlots: [], parameters: [] }
+})
 const catalog = (items, canManage = true) => ({ items, canManage, assistants: [] })
 
 test('maps exact persisted refs and does not infer availability from a title or legacy flow', () => {
-  const result = projectSops(catalog([item('code-review.pull-request@1.0.0'), item('unknown.review@1.0.0'), item('coding_project.local@1.0.0')]))
+  const result = projectSops(catalog([item('code-review.pull-request@1.0.0'), item('unknown.review@1.0.0'), item('coding_project.local@1.0.0', { contributionKey: 'coding_project' })]))
   const review = result.find(s => s.key === 'loopfactory.review-pr@1')
   assert.equal(review.templates.length, 1)
   assert.equal(review.availability, 'in-project-catalog')
@@ -21,15 +27,16 @@ test('maps exact persisted refs and does not infer availability from a title or 
   assert.equal(standard.canConfigure, false)
   assert.deepEqual(standard.templates, [])
 })
-test('keeps the published feature version and distinguishes standard components from custom copies', () => {
+test('matches only the current installed standard components', () => {
   const prefix = 'agent-plugin:loopfactory-standard-sops:'
-  const feature = [prefix + 'feature-pr@1.0.0', prefix + 'feature-pr@1.1.0']
+  const feature = [prefix + 'feature-pr@1.1.0']
   const bugfix = [prefix + 'bugfix@1.0.0']
   const design = [prefix + 'design@1.0.0']
   const frontend = [prefix + 'frontend@1.0.0']
   const release = [prefix + 'release@1.0.0']
   const results = projectSops(catalog([
-    ...[...feature, ...bugfix, ...design, ...frontend, ...release].map(ref => item(ref)),
+    ...[...feature, ...bugfix, ...design, ...frontend, ...release].map(ref => item(ref, installedTemplate(ref.split(':')[2].split('@')[0]))),
+    item(prefix + 'feature-pr@1.0.0', installedTemplate('feature-pr')),
     item('agent-plugin:my-feature-pr:feature-pr@1.0.0'), item('agent-plugin:team:bugfix@1.0.0'),
     item(prefix + 'bugfix@9.0.0'), item('agent-plugin:team:design@1.0.0'), item(prefix + 'design@2.0.0'),
     item('agent-plugin:team:frontend@1.0.0'), item(prefix + 'frontend@2.0.0'),
@@ -101,4 +108,17 @@ test('coordinating entry composes platform authoring and execution without a sec
   assert(agent.prompt.includes('formal task acceptance'))
   assert(agent.prompt.includes('original publication request'))
   assert(!agent.prompt.includes('this entry is read-only'))
+})
+
+test('template names alone do not select a native contributor or an installed component', () => {
+  const [release] = sops.find(sop => sop.key === 'loopfactory.release@1').refs
+  const results = projectSops(catalog([
+    item('software_delivery.delivery@1.1.0'),
+    item('code-review.local-git@1.0.0'),
+    item('code-review.local-git@1.0.0', { contributionKey: 'other' }),
+    item('code-review.pull-request@1.0.0', { contributionKey: 'other' }),
+    item(release), item(release, installedTemplate('frontend')),
+    item(release, { ...installedTemplate('release'), contributionKey: 'other' })
+  ]))
+  assert(results.every(sop => sop.templates.length === 0))
 })

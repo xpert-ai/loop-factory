@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import { projectPipelineJsonSchema } from '@xpert-ai/contracts'
 import { storedContextSchema, hashSchema } from '../schemas'
 
+export const PACKAGE_FILES = 'loopfactory-package-files'
 export const FILE_DELIVERY = 'loopfactory-file-delivery'
 export const FILE_FEATURE = 'coding_project.file_delivery'
 export const PREVIOUS_TEMPLATE = 'loopfactory.package-local@1.0.0'

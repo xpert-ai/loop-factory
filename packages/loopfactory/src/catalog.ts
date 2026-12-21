@@ -1,3 +1,4 @@
+import { scenarioTemplates, packageSop, packageTarget } from './project-sops.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { inspectSetup } from './preflight.js'
 import type { ProjectPipelineCatalog } from '@xpert-ai/contracts'
@@ -8,40 +9,39 @@ import {
 
 // Product names map to exact scenario-owned definitions; they never replace persisted template identities.
 export const sops = [
-  { key: 'loopfactory.review-pr@1', title: 'PR 代码审查', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.review-pr@1', contributionKey: 'code-review', title: 'PR 代码审查', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['code-review.pull-request@1.0.0', 'code-review.pull-request-light@1.0.0'],
     requirements: ['固定 base/head', '已发布审查角色', 'GitHub 访问', '评论前人工确认或明确仓库策略'], status: 'scenario-adapter' },
-  { key: 'loopfactory.review-local@1', title: '本地 Git 审查', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.review-local@1', contributionKey: 'code-review', title: '本地 Git 审查', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['code-review.local-git@1.0.0'], requirements: ['固定本地快照', '已发布审查角色', '归档确认'], status: 'scenario-adapter' },
-  { key: 'loopfactory.delivery@1', title: '软件交付', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.delivery@1', contributionKey: 'software_delivery', title: '软件交付', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['software_delivery.delivery@1.1.0'],
     requirements: ['交付角色与集成', 'CI、合并和发布策略'], status: 'scenario-adapter' },
-  { key: 'loopfactory.coding-project@1', title: '编码项目交付', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.coding-project@1', contributionKey: 'coding_project', title: '编码项目交付', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['coding_project.delivery@1.0.0', 'coding_project.delivery@1.1.0', 'coding_project.local@1.0.0'],
     requirements: ['获准的编程与独立执行评审 Runtime', '独立执行评审及正式接受', '发布模式保留人工批准'], status: 'scenario-adapter' },
-  { key: 'loopfactory.feature-pr@1', title: '文件交接：需求到 PR', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['agent-plugin:loopfactory-standard-sops:feature-pr@1.0.0', 'agent-plugin:loopfactory-standard-sops:feature-pr@1.1.0'],
+  { key: 'loopfactory.feature-pr@1', component: 'feature-pr', title: '文件交接：需求到 PR', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: ['agent-plugin:loopfactory-standard-sops:feature-pr@1.1.0'],
     requirements: ['已导入标准 SOP 文件包', '独立实现、验证与审查', '项目负责人明确批准本次 PR', 'GitHub/CI 能力与凭据；远端闭环尚未验收'], status: 'declarative-template' },
-  { key: 'loopfactory.bugfix@1', title: '文件交接：缺陷修复到 PR', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.bugfix@1', component: 'bugfix', title: '文件交接：缺陷修复到 PR', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:bugfix@1.0.0'],
     requirements: ['原始基线上的失败证据', '同一用例修复前后对照和独立回归验证', '独立审查与人工批准', 'GitHub/CI 能力与凭据；远端闭环尚未验收'], status: 'declarative-template' },
-  { key: 'loopfactory.design@1', title: '文件交接：方案评审与冻结', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.design@1', component: 'design', title: '文件交接：方案评审与冻结', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:design@1.0.0'],
     requirements: ['明确需求和验收标准', '独立评审可行性与风险', '项目负责人批准指定版本', '冻结回执仅覆盖方案文档'], status: 'declarative-template' },
-  { key: 'loopfactory.frontend@1', title: '文件交接：前端预览到 PR', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.frontend@1', component: 'frontend', title: '文件交接：前端预览到 PR', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:frontend@1.0.0'],
     requirements: ['指定版本的可访问预览', '独立浏览器交互、视觉、无障碍与回归检查', '人工预览确认并授权 PR', 'GitHub/CI 能力与凭据'], status: 'declarative-template' },
-  { key: 'loopfactory.release@1', title: '文件交接：发布与安装', plugin: '@xpert-ai/plugin-loopfactory',
+  { key: 'loopfactory.release@1', component: 'release', title: '文件交接：发布与安装', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:release@1.0.0'],
     requirements: ['固定候选包及上游验收结论', '明确外部目标、覆盖和重启权限', '人工批准及获准交付工具', '独立目标验收和真实交付回执'], status: 'declarative-template' },
-  { key: 'loopfactory.package-local@1', title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['loopfactory.package-local@1.1.0'], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
+  { key: packageSop, contributionKey: packageTarget.contributionKey, title: '文件交接：本地软件包', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: [packageTarget.templateRef], requirements: ['已验收 Coding Runtime', '六个独立角色助手', 'Agent 验证报告与软件包', '不等同平台正式接受'], status: 'scenario-adapter' }
 ] as const
 
 export function projectSops(catalog: ProjectPipelineCatalog) {
   return sops.map(sop => {
-    const refs: readonly string[] = sop.refs
-    const templates = catalog.items.filter(item => refs.includes(item.configuration.binding.templateRef)).map(item => ({
+    const templates = scenarioTemplates(catalog, sop).map(item => ({
       contributionKey: item.contributionKey, templateRef: item.configuration.binding.templateRef,
       title: item.configuration.template.title, version: item.configuration.template.version,
       form: item.form ?? null

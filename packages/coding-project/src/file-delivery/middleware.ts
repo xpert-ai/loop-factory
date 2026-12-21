@@ -9,7 +9,7 @@ import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { FileDeliveryStore } from './store'
 import { FileDeliveryStages } from './stages'
 import { FileImplementation } from './implementation'
-import { FILE_DELIVERY, FILE_FEATURE, FileDeliveryError, runtimeScopeSchema } from './contracts'
+import { PACKAGE_FILES, FILE_DELIVERY, FILE_FEATURE, FileDeliveryError, runtimeScopeSchema } from './contracts'
 import { identity, label } from '../constants'
 import { startFailure, revisionFailure, RevisionUnconfirmed } from './start-errors'
 import { emitFilePipelineCard } from './entry-card'
@@ -125,5 +125,16 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
       return handler(request)
     }
     return middleware
+  }
+}
+
+/** The App-managed provider uses the same operation checks as the original file workflow. */
+@Injectable() @AgentMiddlewareStrategy(PACKAGE_FILES)
+export class PackageFileMiddleware implements IAgentMiddlewareStrategy<Options> {
+  constructor(private readonly original: FileDeliveryMiddleware) {}
+  get meta() { return { ...this.original.meta, name: PACKAGE_FILES } }
+  getToolNames(options: Options) { return this.original.getToolNames(options) }
+  createMiddleware(options: Options, context: IAgentMiddlewareContext): AgentMiddleware {
+    return { ...this.original.createMiddleware(options, context), name: PACKAGE_FILES }
   }
 }

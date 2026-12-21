@@ -1,18 +1,19 @@
 import 'reflect-metadata'
+import { installedTemplate } from './catalog-fixture.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DefaultRuntimeCapabilityRegistry, ProjectAccessRuntimeCapability, ProjectPipelineCatalogRuntimeCapability,
   ProjectPipelineConfigurationRuntimeCapability } from '@xpert-ai/plugin-sdk'
-import { LoopFactoryCatalog } from '../dist/catalog.js'
+import { LoopFactoryCatalog, sops } from '../dist/catalog.js'
 import { CodingIntegrationsCapability } from '../modules/coding-runtimes/dist/contracts.js'
 
 const sopKey = 'loopfactory.package-local@1', templateRef = 'loopfactory.package-local@1.1.0'
-function fixture(ref = templateRef) {
+function fixture(ref = templateRef, source = { contributionKey: 'loopfactory-files', parameters: {} }) {
   const registry = new DefaultRuntimeCapabilityRegistry()
   const context = { actor: { tenantId: 'tenant', organizationId: 'org', userId: 'owner' }, projectId: 'project' }
   const state = { readable: true, source: 'ready', valid: true, sourceReads: 0,
     assistants: ['developer', 'verifier'].map(id => ({ id, name: id, appointmentId: 'term-' + id, roleKey: id, publishedVersion: '1' })) }
-  const binding = id => ({ id, revision: 1, configuration: { template: {}, binding: { templateRef: ref,
+  const binding = id => ({ id, revision: 1, configuration: { template: {}, binding: { templateRef: ref, parameters: structuredClone(source.parameters),
     executorBindings: Object.fromEntries(state.assistants.map(role => [role.id, { kind: 'assistant', roleKey: role.id, appointmentId: role.appointmentId, selectionKey: role.id }])) } } })
   state.bindings = [binding('one')]
   registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
@@ -23,7 +24,7 @@ function fixture(ref = templateRef) {
   registry.register(ProjectPipelineCatalogRuntimeCapability, {
     async list(scope, options) {
       assert.deepEqual(scope, context); assert.equal(options.protocol, 3)
-      return { items: [{ contributionKey: 'loopfactory-files', configuration: binding('catalog').configuration, assistants: state.assistants }], canManage: true }
+      return { items: [{ contributionKey: source.contributionKey, configuration: binding('catalog').configuration, assistants: state.assistants }], canManage: true }
     },
     async bindings(scope) { assert.deepEqual(scope, context); return { items: state.bindings, next: null } },
     async binding(scope, id) {
@@ -81,7 +82,7 @@ test('missing roles and a standard SOP that has not been imported produce concre
 })
 
 test('an imported frontend binding leaves preview and browser access unverified', async () => {
-  const f = fixture('agent-plugin:loopfactory-standard-sops:frontend@1.0.0')
+  const f = fixture('agent-plugin:loopfactory-standard-sops:frontend@1.0.0', installedTemplate('frontend'))
   const report = await f.service.preflight(f.context, { sopKey: 'loopfactory.frontend@1' })
   assert.equal(report.bindingId, 'one')
   assert.equal(report.state, 'needs_verification')
@@ -106,7 +107,7 @@ test('implemented package SOP is discoverable without inventing a formal-accept 
 })
 
 test('release requires a separate verifier and never infers approval from a valid binding', async () => {
-  const f = fixture('agent-plugin:loopfactory-standard-sops:release@1.0.0')
+  const f = fixture('agent-plugin:loopfactory-standard-sops:release@1.0.0', installedTemplate('release'))
   const input = { sopKey: 'loopfactory.release@1' }
   const roles = f.state.bindings[0].configuration.binding.executorBindings
   roles.operator = roles.verifier
@@ -121,4 +122,22 @@ test('release requires a separate verifier and never infers approval from a vali
     assert.equal(report.checks.find(c => c.key === key).state, 'unverified')
   }
   assert.equal(f.state.sourceReads, 0)
+})
+
+test('a foreign contribution with the same template reference cannot supply a package setup', async () => {
+  const { projectSops } = await import('../dist/catalog.js')
+  const result = projectSops({ items: [{ contributionKey: 'unrelated', configuration: { template: {}, binding: { templateRef } } }] })
+  assert.equal(result.find(sop => sop.key === sopKey).templates.length, 0)
+})
+
+test('does not reuse a saved binding from another installation or release of a standard template', async () => {
+  const [ref] = sops.find(sop => sop.key === 'loopfactory.frontend@1').refs
+  for (const change of [{ bindingId: installedTemplate('frontend').parameters.pipelineTemplate.bindingId },
+    { contentDigest: 'c'.repeat(64) }, { version: '2.0.0' }]) {
+    const f = fixture(ref, installedTemplate('frontend'))
+    Object.assign(f.state.bindings[0].configuration.binding.parameters.pipelineTemplate, change)
+    const input = { sopKey: 'loopfactory.frontend@1' }
+    assert.equal((await f.service.preflight(f.context, input)).bindingId, null)
+    await assert.rejects(f.service.preflight(f.context, { ...input, bindingId: 'one' }), /sop_binding_mismatch/)
+  }
 })

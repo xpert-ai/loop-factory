@@ -1,3 +1,4 @@
+import { boundTemplate, scenarioTemplates, packageSop, type Scenario } from './project-sops.js'
 import {
   ProjectPipelineCatalogRuntimeCapability, ProjectPipelineConfigurationRuntimeCapability,
   type ProjectPipelineContext, type RuntimeCapabilityReader
@@ -20,7 +21,7 @@ export type SetupReport = {
 
 /** Read-only, current-project checks. A configuration receipt is never an execution grant. */
 export async function inspectSetup(registry: RuntimeCapabilityReader, context: ProjectPipelineContext,
-  catalog: ProjectPipelineCatalog, sop: { key: string; refs: readonly string[] }, bindingId?: string): Promise<SetupReport> {
+  catalog: ProjectPipelineCatalog, sop: Scenario, bindingId?: string): Promise<SetupReport> {
   const checks: SetupCheck[] = []
   const add = (key: string, state: SetupCheck['state'], code: string) => checks.push({ key, state, code })
   const result: SetupReport = { sopKey: sop.key, state: 'blocked', bindingId: null,
@@ -29,7 +30,7 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
     add('definition', 'blocked', 'sop_not_implemented')
     return result
   }
-  const templates = catalog.items.filter(item => sop.refs.includes(item.configuration.binding.templateRef))
+  const templates = scenarioTemplates(catalog, sop)
   add('definition', templates.length ? 'passed' : 'blocked', templates.length ? 'template_available' : 'template_not_in_project')
   if (!templates.length) { result.nextActions.push('open_project_configuration'); return result }
 
@@ -38,7 +39,7 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
   if (bindingId) {
     // The host scopes this lookup. Never hide a denied/cross-project binding behind an empty successful report.
     binding = await api.binding(context, bindingId, { protocol: 3 })
-    if (!sop.refs.includes(binding.configuration.binding.templateRef)) throw new Error('sop_binding_mismatch')
+    if (!boundTemplate(templates, binding)) throw new Error('sop_binding_mismatch')
     result.bindings = [{ id: binding.id, revision: binding.revision, templateRef: binding.configuration.binding.templateRef }]
   } else {
     let after: string | undefined
@@ -46,7 +47,7 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
     const seen = new Set<string>()
     for (let page = 0; page < 10; page++) {
       const batch = await api.bindings(context, { after, limit: 100, protocol: 3 })
-      for (const item of batch.items) if (sop.refs.includes(item.configuration.binding.templateRef) && !seen.has(item.id)) {
+      for (const item of batch.items) if (boundTemplate(templates, item) && !seen.has(item.id)) {
         seen.add(item.id); matches.push(item)
       }
       after = batch.next ?? undefined
@@ -71,7 +72,7 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
     }
     const assignments = Object.values(binding.configuration.binding.executorBindings ?? {})
       .filter(item => item.kind === 'assistant')
-    const candidates = templates.find(item => item.configuration.binding.templateRef === binding.configuration.binding.templateRef)?.assistants ?? []
+    const candidates = boundTemplate(templates, binding)?.assistants ?? []
     const published = assignments.length > 0 && assignments.every(item => item.kind === 'assistant' &&
       candidates.some(assistant => assistant.id === item.selectionKey && assistant.appointmentId === item.appointmentId &&
         assistant.roleKey === item.roleKey && Boolean(assistant.publishedVersion)))
@@ -79,7 +80,7 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
     if (!published) result.nextActions.push('publish_and_bind_roles')
   }
 
-  if (sop.key === 'loopfactory.package-local@1') {
+  if (sop.key === packageSop) {
     const integrations = registry.get(CodingIntegrationsCapability)
     if (!integrations) add('accounts', 'blocked', 'coding_integrations_unavailable')
     else {

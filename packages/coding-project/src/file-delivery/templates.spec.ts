@@ -9,7 +9,7 @@ it('publishes independent role templates with a shared baseline and positive too
     expect(graph.team).toMatchObject({ name: template.key, title: (typeof template.title === 'object' ? template.title.zh_Hans : undefined), description: template.description })
     expect(graph.team.features?.opener.questions).toEqual(template.startPrompts)
     const middleware = graph.nodes.filter(node => node.type === 'workflow')
-    expect(middleware.map(node => 'provider' in node.entity ? node.entity.provider : null)).toEqual(expect.arrayContaining(['ContextCompressionMiddleware', 'todoListMiddleware', 'loopfactory-file-delivery']))
+    expect(middleware.map(node => 'provider' in node.entity ? node.entity.provider : null)).toEqual(expect.arrayContaining(['ContextCompressionMiddleware', 'todoListMiddleware', 'loopfactory-package-files']))
     for (const node of middleware) expect(graph.connections).toContainEqual(expect.objectContaining({ from: graph.team.agent!.key, to: node.key, required: true }))
     expect(graph.nodes.filter(node => node.type === 'agent')).toHaveLength(1)
     const shell = middleware.some(node => 'provider' in node.entity && node.entity.provider === 'SandboxShell')
