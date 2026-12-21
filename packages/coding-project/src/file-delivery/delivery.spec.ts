@@ -145,6 +145,25 @@ describe('file delivery isolation and evidence', () => {
     f.memory.set(saved.outputs!.dispatch.file.path, Buffer.from('{}'))
     await expect(recreated.collect(c)).rejects.toMatchObject({ code: 'sealed_file_changed' })
   })
+  it('guides the verifier to submit an inconclusive result even when installation is blocked', async () => {
+    const { value, input } = await candidate(), c = f.context({ candidate: input })
+    const adapter = new FileVerify(f.stages, f.store)
+    const { prompt } = await adapter.prepare(c)
+    const operationId = c.work.operationId
+    const path = `${operationRoot(f.row.id, operationId)}/work/verification.json`
+    expect(prompt).toContain(path)
+    expect(prompt).toContain('candidate.candidateDigest')
+    expect(prompt).toContain('file_delivery_submit_verification')
+    expect(prompt).toMatch(/pass .*evidence/i)
+    expect(prompt).toMatch(/rework .*candidate/i)
+    expect(prompt).toMatch(/needs_input .*blocked/i)
+
+    await f.files.putJson(c, path, { schemaVersion: 1, operationId, candidateDigest: value.candidateDigest,
+      decision: 'needs_input', summary: 'Installation blocked', markdown: 'Missing registry access. No tests ran.', evidence: [] })
+    const receipt = await f.stages.submitVerification(c, c.executor, operationId)
+    expect(receipt.submitted).toBe(true)
+    expect(await adapter.reconcile(c)).toEqual(receipt.outputs)
+  })
   it('requires an actual verification file, correct candidate identity and evidence for pass', async () => {
     const { value, input } = await candidate(), c = f.context({ candidate: input })
     await f.stages.prepare(c, 'verify')

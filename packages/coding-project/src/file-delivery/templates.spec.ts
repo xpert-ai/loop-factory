@@ -25,10 +25,24 @@ it('publishes independent role templates with a shared baseline and positive too
     else expect(tasks).toBeUndefined()
     if (entry) expect(middleware.find(node => 'provider' in node.entity && node.entity.provider === 'loopfactory-catalog')?.entity)
       .toMatchObject({ options: { fixedSopKey: 'loopfactory.package-local@1' } })
-    expect(graph.team.version).toBe(entry ? '6' : '2')
-    expect(template.manifest?.version).toBe(entry ? '6.0.0' : '2.0.0')
+    const version = entry ? '6' : template.key.endsWith('-verifier') ? '3' : '2'
+    expect(graph.team.version).toBe(version)
+    expect(template.manifest?.version).toBe(`${version}.0.0`)
   }
   expect(fileToolAllowlist.entry).not.toContain('file_delivery_export')
   expect(fileToolAllowlist.developer).not.toContain('file_delivery_submit_verification')
   expect(fileToolAllowlist.delivery).not.toContain('file_delivery_revise')
+})
+
+it('keeps package verification focused on execution with the existing tools and graph budget', () => {
+  const template = fileDeliveryTemplates.find(t => t.key === 'loopfactory-package-verifier')!
+  const graph: TXpertTeamDraft = JSON.parse(String(template.dslContent))
+  const verifier = graph.nodes.find(node => node.key === graph.team.agent!.key)
+  expect(graph.team.agentConfig?.recursionLimit).toBe(400)
+  expect(fileToolAllowlist.verifier).toEqual(['file_delivery_context', 'file_delivery_submit_verification'])
+  expect(verifier?.entity).toMatchObject({
+    prompt: expect.stringMatching(/local installation[\s\S]*build[\s\S]*acceptance criteria/i)
+  })
+  expect(verifier?.entity).toHaveProperty('prompt', expect.stringContaining('sandbox_shell'))
+  expect(verifier?.entity).toHaveProperty('prompt', expect.stringMatching(/correctness and security review/i))
 })
