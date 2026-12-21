@@ -14,7 +14,7 @@ team:
       mode: project-preferred
       projectType:
         applicationKey: '@xpert-ai/plugin-loopfactory:loopfactory'
-        projectTypeKey: review
+        projectTypeKey: coding
   agentConfig: { recursionLimit: 600 }
   workspaceDataScope: user
   version: "2"

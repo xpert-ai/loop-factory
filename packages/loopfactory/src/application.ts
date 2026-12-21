@@ -8,7 +8,26 @@ export const applicationName = 'loopfactory'
 export const manifest = createRequire(import.meta.url)('../package.json')
 const scenarioMeta = [codingProject, codeReview, softwareDelivery].map(part => part.meta.targetAppMeta?.xpert)
 const contents = scenarioMeta.flatMap(meta => meta?.marketplace?.contents ?? [])
-export const projectTypes = contents.flatMap(item => item.type === 'app' ? item.projectTypes ?? [] : [])
+// Each module contributes settings to the same coding project.
+const codingType = (meta: typeof scenarioMeta[number]) => meta?.marketplace?.contents
+  ?.flatMap(item => item.type === 'app' ? item.projectTypes ?? [] : [])
+  .find(type => type.key === 'coding')
+const coding = codingType(codingProject.meta.targetAppMeta?.xpert)
+const delivery = codingType(softwareDelivery.meta.targetAppMeta?.xpert)
+if (!coding?.configuration || !delivery?.configuration) throw new Error('loopfactory_project_configuration_missing')
+const { schema } = coding.configuration
+export const projectTypes = [
+  {
+    ...coding,
+    configuration: {
+      ...delivery.configuration,
+      schema: {
+        ...schema,
+        properties: { ...delivery.configuration.schema.properties, ...schema.properties }
+      }
+    }
+  }
+]
 export const resources = contents.filter(item => item.type !== 'app')
 export const capabilities = [...new Set(scenarioMeta.flatMap(meta => meta?.capabilities ?? []))]
 

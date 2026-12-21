@@ -7,12 +7,20 @@ import { appContribution, templates } from '../src/templates.js'
 import { REVIEW_PROJECT_TYPE, PLUGIN } from '../src/domain.js'
 import { ReviewPipelineContribution } from '../src/pipeline/configuration.js'
 
-test('Code Review registers a direct Project type and uses the same identity in every pipeline and Assistant', () => {
+test('Code Review only registers coding projects and current definitions', () => {
+  assert.equal(REVIEW_PROJECT_TYPE.projectTypeKey, 'coding')
   assert.equal(REVIEW_PROJECT_TYPE.applicationKey, `${PLUGIN}:loopfactory`)
   assert.deepEqual(appContribution.projectTypes?.map(type => ({ key: type.key, binding: type.binding })),
-    [{ key: REVIEW_PROJECT_TYPE.projectTypeKey, binding: { kind: 'project' } }])
-  for (const configuration of new ReviewPipelineContribution().configurations)
-    assert.deepEqual(configuration.template.projectTypes, [REVIEW_PROJECT_TYPE])
+    [{ key: 'coding', binding: { kind: 'project' } }])
+  const contribution = new ReviewPipelineContribution()
+  assert.equal(contribution.configurations.length, 3)
+  assert.equal(contribution.forms.length, 3)
+  for (const { template, binding } of contribution.configurations) {
+    assert.equal(binding.templateRef, template.key + '@' + template.version)
+    assert.ok(contribution.forms.some(form => form.templateRef === binding.templateRef))
+    assert.equal(template.version, '1.1.0')
+    assert.deepEqual(template.projectTypes, [REVIEW_PROJECT_TYPE])
+  }
   const dsl = z.object({ team: z.object({ options: z.object({ workspaceScope: z.object({
     mode: z.literal('project-preferred'), projectType: z.object({ applicationKey: z.string(), projectTypeKey: z.string() })
   }) }) }) }).parse(parse(templates[0].dslContent!))

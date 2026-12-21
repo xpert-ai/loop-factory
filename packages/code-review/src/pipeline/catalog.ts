@@ -67,11 +67,13 @@ export class ReviewPipelineCatalog {
       return { id: selected.selectionKey, appointmentId: selected.appointmentId }
     }
     let canonical
+    const version = saved.configuration.template.version
+    if (version !== '1.1.0') throw new ReviewError('pipeline_configuration_mismatch')
     const suffix = mode === 'confirm' ? '' : '-' + mode
-    if (source === 'github' && binding.templateRef === `code-review.pull-request-light${suffix}@1.0.0`) {
+    if (source === 'github' && binding.templateRef === `code-review.pull-request-light${suffix}@${version}`) {
       canonical = lightweightReviewPipelineConfiguration(pair('correctness'), parameters)
     } else {
-      if (binding.templateRef !== (source === 'github' ? `code-review.pull-request${suffix}@1.0.0` : 'code-review.local-git@1.0.0'))
+      if (binding.templateRef !== (source === 'github' ? `code-review.pull-request${suffix}@${version}` : `code-review.local-git@${version}`))
         throw new ReviewError('pipeline_configuration_mismatch')
       const assistants = { correctness: pair('correctness'), security: pair('security'), verifier: pair('verifier') }
       canonical = (source === 'github' ? reviewPipelineConfiguration : localReviewPipelineConfiguration)(assistants, parameters)

@@ -12,8 +12,10 @@ export const PLUGIN = '@xpert-ai/plugin-loopfactory'
 export const ns = pkg.xpert.module.artifactNamespace
 export const type = {
   applicationKey: PLUGIN + ':loopfactory',
-  projectTypeKey: 'delivery',
+  projectTypeKey: 'coding',
 }
+export const isDeliveryProject = (project: { applicationKey?: string | null; projectTypeKey?: string | null }) =>
+  project.applicationKey === type.applicationKey && project.projectTypeKey === type.projectTypeKey
 export const ref = (key: string) => ns + '.' + key + '@1'
 export const roles = {
   coordinator: text('roles.coordinator'),

@@ -98,7 +98,7 @@ export class ReviewPipelineService {
     const page = await this.capabilities.require(ProjectPipelineCatalogRuntimeCapability).bindings({ projectId,
       actor: { tenantId: scope.tenantId, organizationId: scope.organizationId, userId: scope.userId } }, { after })
     return { items: page.items.filter(item => reviewTemplateRefs.includes(item.configuration.binding.templateRef))
-      .map(item => ({ id: item.id, sourceKind: item.configuration.binding.templateRef === 'code-review.local-git@1.0.0' ? 'local_git' as const : 'github' as const, title: item.configuration.template.title, version: item.configuration.template.version, createdAt: item.createdAt })), next: page.next }
+      .map(item => ({ id: item.id, sourceKind: item.configuration.template.key === 'code-review.local-git' ? 'local_git' as const : 'github' as const, title: item.configuration.template.title, version: item.configuration.template.version, createdAt: item.createdAt })), next: page.next }
   }
 
   async root(context: ProjectPipelineContext, id: string) {

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { Tools } from '../dist/tools.js'
 import { Store } from '../dist/store.js'
-import { configuration, definitionVersion } from '../dist/pipeline.js'
+import { configuration, definitionVersion, Contribution } from '../dist/pipeline.js'
 import { digest, type } from '../dist/domain.js'
 import { startFailure } from '../dist/start-failure.js'
 import { ProjectPipelineCatalogRuntimeCapability, ProjectAccessRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, describeXpertToolProvider } from '@xpert-ai/plugin-sdk'
@@ -64,10 +64,23 @@ function fixture() {
 test('a released definition keeps its digest; changing labels requires a new version', async () => {
   const published = JSON.parse(await readFile(new URL('./fixtures/pipeline-definition-digests.json', import.meta.url)))
   const current = configuration()
-  assert.equal(definitionVersion, '1.1.0')
+  assert.equal(definitionVersion, '1.2.0')
+  const contribution = new Contribution()
+  assert.deepEqual(contribution.configurations, [current])
+  assert.deepEqual(contribution.forms.map(form => form.templateRef), [current.binding.templateRef])
+  assert.deepEqual(current.template.projectTypes, [type])
+  assert.equal(type.projectTypeKey, 'coding')
   assert.equal(current.binding.templateRef, current.template.key + '@' + definitionVersion)
   assert.equal(digest(current.template), published[definitionVersion], 'Publish a new definition version when its content changes')
   assert.equal(digest(configuration({ id: randomUUID(), appointmentId: randomUUID() }, { id: randomUUID(), appointmentId: randomUUID() }, randomUUID()).template), published[definitionVersion])
+})
+
+test('a retired delivery project cannot start a run or create a request', async () => {
+  const f = fixture()
+  f.access.projectTypeKey = 'delivery'
+  await assert.rejects(f.store.start(f.c, f.coordinator, f.key, 'Original full requirement'), /delivery_project_installation_required/)
+  assert.equal(f.records.size, 0)
+  assert.equal(f.state.startRequests.length, 0)
 })
 
 test('definition conflict returns its code and saved identity; recovery retains old definitions and starts exactly once', async () => {

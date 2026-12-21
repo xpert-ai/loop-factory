@@ -1,6 +1,6 @@
 # 固定本地版本审查
 
-产品 key 为 `loopfactory.review-local@1`，使用既有原生模板 `code-review.local-git@1.0.0`。用户导入本地 Git 固定版本的 diff 和源文件，在项目内运行独立审查角色，查看可追溯的复核报告。此场景不访问或评论 GitHub。
+产品 key 为 `loopfactory.review-local@1`，使用既有原生模板 `code-review.local-git@1.1.0`。用户导入本地 Git 固定版本的 diff 和源文件，在项目内运行独立审查角色，查看可追溯的复核报告。此场景不访问或评论 GitHub。
 
 ## 角色与前提
 

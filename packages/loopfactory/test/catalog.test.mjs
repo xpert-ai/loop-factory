@@ -17,7 +17,7 @@ const item = (ref, source = { contributionKey: 'code-review', parameters: {} }) 
 const catalog = (items, canManage = true) => ({ items, canManage, assistants: [] })
 
 test('maps exact persisted refs and does not infer availability from a title or legacy flow', () => {
-  const result = projectSops(catalog([item('code-review.pull-request@1.0.0'), item('unknown.review@1.0.0'), item('coding_project.local@1.0.0', { contributionKey: 'coding_project' })]))
+  const result = projectSops(catalog([item('code-review.pull-request@1.1.0'), item('unknown.review@1.0.0'), item('coding_project.local@1.0.0', { contributionKey: 'coding_project' })]))
   const review = result.find(s => s.key === 'loopfactory.review-pr@1')
   assert.equal(review.templates.length, 1)
   assert.equal(review.availability, 'in-project-catalog')
@@ -52,8 +52,8 @@ test('matches only the current installed standard components', () => {
 })
 test('missing configuration, management or command permission cannot imply readiness', () => {
   assert.equal(projectSops(catalog([]))[0].availability, 'not-in-project-catalog')
-  assert.equal(projectSops(catalog([item('code-review.pull-request@1.0.0')], false))[0].canConfigure, false)
-  assert.equal(projectSops({ ...catalog([item('code-review.pull-request@1.0.0')]), commandCapability: { allowed: false, reason: 'PIPELINE_SCOPED_DELEGATION_UNAVAILABLE' } })[0].canConfigure, false)
+  assert.equal(projectSops(catalog([item('code-review.pull-request@1.1.0')], false))[0].canConfigure, false)
+  assert.equal(projectSops({ ...catalog([item('code-review.pull-request@1.1.0')]), commandCapability: { allowed: false, reason: 'PIPELINE_SCOPED_DELEGATION_UNAVAILABLE' } })[0].canConfigure, false)
 })
 test('uses current authorized project and protocol without caching revocable access', async () => {
   const registry = new DefaultRuntimeCapabilityRegistry()
@@ -110,13 +110,21 @@ test('coordinating entry composes platform authoring and execution without a sec
   assert(!agent.prompt.includes('this entry is read-only'))
 })
 
+test('retired review and delivery references never match the coding catalog', () => {
+  const results = projectSops(catalog([
+    item('code-review.pull-request@1.0.0'), item('code-review.pull-request-light@1.0.0'),
+    item('code-review.local-git@1.0.0'), item('software_delivery.delivery@1.1.0', { contributionKey: 'software_delivery' })
+  ]))
+  assert(results.every(sop => sop.templates.length === 0))
+})
+
 test('template names alone do not select a native contributor or an installed component', () => {
   const [release] = sops.find(sop => sop.key === 'loopfactory.release@1').refs
   const results = projectSops(catalog([
-    item('software_delivery.delivery@1.1.0'),
-    item('code-review.local-git@1.0.0'),
-    item('code-review.local-git@1.0.0', { contributionKey: 'other' }),
-    item('code-review.pull-request@1.0.0', { contributionKey: 'other' }),
+    item('software_delivery.delivery@1.2.0'),
+    item('code-review.local-git@1.1.0'),
+    item('code-review.local-git@1.1.0', { contributionKey: 'other' }),
+    item('code-review.pull-request@1.1.0', { contributionKey: 'other' }),
     item(release), item(release, installedTemplate('frontend')),
     item(release, { ...installedTemplate('release'), contributionKey: 'other' })
   ]))

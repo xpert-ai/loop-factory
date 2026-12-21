@@ -29,7 +29,7 @@ import {
   digest,
   targetSchema,
   type Target,
-  type as deliveryType,
+  isDeliveryProject,
 } from './domain.js'
 import { Forge } from './forge.js'
 import { bindingValues, hasBindingValues, selectedGrant } from './binding-values.js'
@@ -133,8 +133,7 @@ export class Destinations {
       !access.canManage ||
       access.archived ||
       access.role === 'assistant' ||
-      access.applicationKey !== deliveryType.applicationKey ||
-      access.projectTypeKey !== deliveryType.projectTypeKey
+      !isDeliveryProject(access)
     )
       throw new ForbiddenException('delivery_project_manager_required')
   }
@@ -227,8 +226,7 @@ export class Destinations {
       projects: all
         .filter(
           (p) =>
-            p.applicationKey === deliveryType.applicationKey &&
-            p.projectTypeKey === deliveryType.projectTypeKey &&
+            isDeliveryProject(p) &&
             !p.archived,
         )
         .map((p) => ({ id: p.projectId, name: p.name })),

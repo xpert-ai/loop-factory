@@ -16,7 +16,7 @@ Local delivery ends at local acceptance. A release requires human approval of th
 
 ## Software Delivery
 
-The current catalog references `software_delivery.delivery@1.1.0`. The module implements requirement assessment and human gates, development tasks and fixed-PR self-test receipts, independent source review, CI/branch-protection checks, merge and exact-commit release evidence, deployed-version checks and result views. Gitea integration, repository configuration and original-receipt recovery code exist.
+The current catalog references `software_delivery.delivery@1.2.0`. The module implements requirement assessment and human gates, development tasks and fixed-PR self-test receipts, independent source review, CI/branch-protection checks, merge and exact-commit release evidence, deployed-version checks and result views. Gitea integration, repository configuration and original-receipt recovery code exist.
 
 Review conclusions, self-tests, CI, merge and deployed versions are separate evidence. A changed candidate SHA requires fresh review. Unknown remote outcomes are read back before further action; technical retries are not new business rounds. Actual writes remain subject to the relevant authorization and governance policies.
 

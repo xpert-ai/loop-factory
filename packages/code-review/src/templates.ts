@@ -16,7 +16,7 @@ export const templates: XpertTemplateContribution[] = [{
 }, ...reviewRoleTemplates]
 export const appContribution: PluginMarketplaceContribution = {
   type: 'app', name: 'code-review', displayName: label('Code Review', '代码审查'), icon,
-  projectTypes: [{ key: REVIEW_PROJECT_TYPE.projectTypeKey, title: label('Code Review Project', '代码审查项目'), icon,
+  projectTypes: [{ key: REVIEW_PROJECT_TYPE.projectTypeKey, title: label('Coding project', '编程项目'), icon,
     binding: { kind: 'project' } }],
   description: label('Review pull requests with commit-bound evidence.', '对照提交版本审查代码，在确认后提交到 GitHub。'),
   appConfig: { scope: ['organization', 'personal'], assistantTemplateKey: 'code-review-assistant', workspace: { mode: 'dedicated', name: label('Code Review', '代码审查工作空间'), sharing: 'organization' }, knowledgebases: [], modelRequirements: { primary: true }, entry: { type: 'assistant-chat' },

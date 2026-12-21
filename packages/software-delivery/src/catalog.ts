@@ -139,7 +139,7 @@ export const app: PluginMarketplaceContribution = {
   description: localizedText('app.description'),
   projectTypes: [
     {
-      key: 'delivery',
+      key: type.projectTypeKey,
       icon: brandIcons.delivery,
       title: localizedText('project.title'),
       binding: { kind: 'project' },

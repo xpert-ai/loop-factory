@@ -25,7 +25,7 @@ const stage = (s: Step) =>
     : s
 const subjects = { subject: { from: 'subject' } }
 // Persisted definitions are immutable, including their display labels.
-export const definitionVersion = '1.1.0'
+export const definitionVersion = '1.2.0'
 const input = (key: string) => ({
   from: 'node_output',
   nodeKey: key,
@@ -245,15 +245,15 @@ export function configuration(
 export class Contribution {
   readonly key = ns
   readonly configurations = [configuration()]
-  readonly forms = [{
-    templateRef: ns + '.delivery@' + definitionVersion,
+  readonly forms = this.configurations.map(({ binding }) => ({
+    templateRef: binding.templateRef,
     description: { en_US: 'Select the developer and reviewer for software delivery.', zh_Hans: '选择软件交付的开发与审查助手。' },
     assistantSlots: [
       { slot: 'developer', label: { en_US: 'Developer', zh_Hans: '开发' } },
       { slot: 'reviewer', label: { en_US: 'Reviewer', zh_Hans: '审查' } },
     ],
     parameters: [],
-  }]
+  }))
   readonly descriptors: ProjectPipelineExtensionDescriptor[] = [
     { kind: 'schema', ref: ref('subject') },
     { kind: 'schema', ref: ref('result') },

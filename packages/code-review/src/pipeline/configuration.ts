@@ -9,7 +9,7 @@ import { localReviewStageDescriptors } from './local-stage-contract.js'
 export function reviewPipelineConfiguration(assistants?: Record<'correctness' | 'security' | 'verifier', { id: string; appointmentId: string }>,
   parameters = { requireChecks: true, requiredChecks: [] as string[], blockingPriorities: ['P0', 'P1'] }) {
   return projectPipelineConfigurationSchema.parse({ schemaVersion: 1,
-    template: { key: 'code-review.pull-request', version: '1.0.0', title: 'Code Review', executionAuthority: 'platform',
+    template: { key: 'code-review.pull-request', version: '1.1.0', title: 'Code Review', executionAuthority: 'platform',
       projectTypes: [REVIEW_PROJECT_TYPE],
       subjectResolverRef: refs.subject, topology: { source: 'definition' },
       roles: [{ key: 'system', allowedKinds: ['service'] }, { key: 'reviewer', allowedKinds: ['assistant'] },
@@ -53,7 +53,7 @@ export function reviewPipelineConfiguration(assistants?: Record<'correctness' | 
       roundPolicy: { entryNodeKey: 'prepare', maxRounds: 3, onRework: 'await_new_subject_then_next_round', onLimit: 'attention',
         newVersionWhileActive: 'supersede_round', terminalOutcomes: ['completed'] },
       failurePolicy: { requiredNodeFailure: 'block_and_attention', unknownExecution: 'inspect_without_replay' } },
-    binding: { templateRef: 'code-review.pull-request@1.0.0', roleBindings: { owner: { kind: 'human', selectionKey: 'project-managers' } },
+    binding: { templateRef: 'code-review.pull-request@1.1.0', roleBindings: { owner: { kind: 'human', selectionKey: 'project-managers' } },
       executorBindings: { service: { kind: 'service', roleKey: 'system', selectionKey: 'code-review-services' },
         correctness: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants?.correctness?.id ?? null, appointmentId: assistants?.correctness?.appointmentId ?? null },
         security: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants?.security?.id ?? null, appointmentId: assistants?.security?.appointmentId ?? null },
@@ -67,7 +67,7 @@ export function localReviewPipelineConfiguration(assistants?: Parameters<typeof 
   config.template.key = 'code-review.local-git'
   config.template.title = 'Code Review · 本地 Git'
   config.template.subjectResolverRef = refs.localSubject
-  config.binding.templateRef = 'code-review.local-git@1.0.0'
+  config.binding.templateRef = 'code-review.local-git@1.1.0'
   config.template.nodes = config.template.nodes.filter(node => node.key !== 'confirmed').map(node => {
     if (node.kind === 'human_gate') return { ...node, outcomeLabels: { accepted: '确认保存审查结果', rework: '等待新版本重新审查' } }
     if (node.key === 'publish' && node.kind === 'work') return { ...node, operationRef: refs.archive, outputPorts: { receipt: refs.localDelivery } }
@@ -84,7 +84,7 @@ export function lightweightReviewPipelineConfiguration(reviewer?: { id: string; 
   if (config.template.executionAuthority !== 'platform') throw new Error('Managed review template required')
   config.template.key = 'code-review.pull-request-light'
   config.template.title = 'Code Review · 轻量审查'
-  config.binding.templateRef = 'code-review.pull-request-light@1.0.0'
+  config.binding.templateRef = 'code-review.pull-request-light@1.1.0'
   config.template.roles = config.template.roles.filter(role => role.key !== 'verifier')
   config.template.lanes = config.template.lanes.filter(lane => lane.key !== 'verify').map(lane =>
     lane.key === 'review' ? { ...lane, label: '代码审查' } : lane)
@@ -100,7 +100,7 @@ export function lightweightReviewPipelineConfiguration(reviewer?: { id: string; 
   delete config.binding.executorBindings?.verifier
   return projectPipelineConfigurationSchema.parse(config)
 }
-// Saved 1.0 definitions are immutable. Each delivery topology has its own template identity.
+// Each delivery topology has its own template identity.
 export function repositoryPipelineConfiguration(base: ReturnType<typeof reviewPipelineConfiguration>, mode: PublicationMode) {
   if (mode === 'confirm') return base
   const config = structuredClone(base)
@@ -129,7 +129,7 @@ export function repositoryPipelineConfiguration(base: ReturnType<typeof reviewPi
       return { ...node, stageKey: 'stage3', operationRef: refs.repositoryComment, inputBindings: { findings } }
     }
     if (node.key === 'confirmed') return { ...node, stageKey: 'stage3' }
-    if (node.key === 'join' && base.binding.templateRef === 'code-review.pull-request-light@1.0.0') return { ...node, stageKey: 'stage4' }
+    if (node.key === 'join' && base.template.key === 'code-review.pull-request-light') return { ...node, stageKey: 'stage4' }
     return node.key === 'rework' ? { ...node, stageKey: 'stage4' } : node
   })
   template.edges = template.edges.filter(edge => !omitted.has(edge.from) && !omitted.has(edge.to) && edge.from !== 'route')
@@ -137,7 +137,7 @@ export function repositoryPipelineConfiguration(base: ReturnType<typeof reviewPi
   if (mode === 'comment') {
     // Publish the final report before routing on CI or severity, including reports that require rework.
     // In the single-reviewer graph the CI branch can still be running when the report is ready.
-    const light = base.binding.templateRef === 'code-review.pull-request-light@1.0.0'
+    const light = base.template.key === 'code-review.pull-request-light'
     const producer = light ? 'correctness' : 'verify'
     const next = light ? 'join' : 'route'
     template.edges = template.edges.filter(edge => !(edge.from === producer && edge.to === next) && edge.from !== 'confirmed')
@@ -166,7 +166,7 @@ export const reviewPipelineDescriptors: ProjectPipelineExtensionDescriptor[] = [
   { kind: 'policy', ref: refs.readiness, outcomes: ['human', 'rework'] }, { kind: 'policy', ref: refs.approval, outcomes: ['accepted', 'rework'] }
 ]
 export const reviewPipelineConfigurationForm = projectPipelineConfigurationFormSchema.parse({
-  templateRef: 'code-review.pull-request@1.0.0',
+  templateRef: 'code-review.pull-request@1.1.0',
   description: { en_US: 'Parallel correctness and security reviews followed by independent verification.',
     zh_Hans: '并行审查正确性和安全性，再独立复核发现。' },
   assistantSlots: [
@@ -191,8 +191,8 @@ export class ReviewPipelineContribution {
   readonly configurations = [reviewPipelineConfiguration(), lightweightReviewPipelineConfiguration(), localReviewPipelineConfiguration()]
   readonly descriptors = [...reviewPipelineDescriptors, ...localReviewStageDescriptors]
   readonly forms = [reviewPipelineConfigurationForm, projectPipelineConfigurationFormSchema.parse({ ...reviewPipelineConfigurationForm,
-    templateRef: 'code-review.pull-request-light@1.0.0', assistantSlots: [reviewPipelineConfigurationForm.assistantSlots[0]],
+    templateRef: 'code-review.pull-request-light@1.1.0', assistantSlots: [reviewPipelineConfigurationForm.assistantSlots[0]],
     description: { en_US: 'One reviewer evaluates the change alongside CI.', zh_Hans: '单个智能体审查变更，同时收集 CI 检查结果。' } }), projectPipelineConfigurationFormSchema.parse({ ...reviewPipelineConfigurationForm,
-    templateRef: 'code-review.local-git@1.0.0', description: { en_US: 'Review an immutable local Git snapshot and retain approved findings in this Project.',
+    templateRef: 'code-review.local-git@1.1.0', description: { en_US: 'Review an immutable local Git snapshot and retain approved findings in this Project.',
       zh_Hans: '审查固定版本的本地 Git 快照，经人工确认后将结果保存在当前 Project。' } })]
 }

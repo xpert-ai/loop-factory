@@ -4,7 +4,7 @@ import type { ConnectorRuntimeScope } from '@xpert-ai/plugin-sdk'
 
 export const PLUGIN = '@xpert-ai/plugin-loopfactory'
 export const REVIEW_PROJECT_TYPE: XpertProjectTypeRef = {
-  applicationKey: `${PLUGIN}:loopfactory`, projectTypeKey: 'review'
+  applicationKey: `${PLUGIN}:loopfactory`, projectTypeKey: 'coding'
 }
 export const NAMESPACE = 'code_review'
 export const FEATURE = 'code_review.core'

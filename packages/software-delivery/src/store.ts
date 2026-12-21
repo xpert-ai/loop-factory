@@ -24,7 +24,7 @@ import type { ProjectPipelineEvidenceRef } from '@xpert-ai/contracts'
 import { Requirement, Work, AcceptanceReturn } from './entities.js'
 import {
   digest,
-  type as projectType,
+  isDeliveryProject,
   evidence,
   ref,
   review,
@@ -118,8 +118,7 @@ export class Store {
     const b = bindings(access)
     if (
       access.role === 'assistant' ||
-      access.applicationKey !== projectType.applicationKey ||
-      access.projectTypeKey !== projectType.projectTypeKey ||
+      !isDeliveryProject(access) ||
       b?.coordinatorId !== coordinator
     )
       throw new ForbiddenException('delivery_project_installation_required')

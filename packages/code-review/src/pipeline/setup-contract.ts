@@ -1,9 +1,9 @@
 import { z } from 'zod/v3'
 
 export const reviewTemplateSources = {
-  'code-review.pull-request@1.0.0': 'github',
-  'code-review.pull-request-light@1.0.0': 'github',
-  'code-review.local-git@1.0.0': 'local_git'
+  'code-review.pull-request@1.1.0': 'github',
+  'code-review.pull-request-light@1.1.0': 'github',
+  'code-review.local-git@1.1.0': 'local_git'
 } as const
 export const reviewSourceSchema = z.enum(['github', 'local_git'])
 export const pipelineParametersSchema = z.object({

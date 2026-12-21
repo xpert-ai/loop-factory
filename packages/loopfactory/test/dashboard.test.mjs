@@ -22,7 +22,7 @@ function harness() {
   const analyticsCalls = []
   registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
     assert.deepEqual(input.actor, actor)
-    return readable ? [{ projectId, name: 'Review', applicationKey: '@xpert-ai/plugin-loopfactory:loopfactory', projectTypeKey: 'review', archived: false, assistantIds: ['do-not-expose'], role: 'owner' }] : []
+    return readable ? [{ projectId, name: 'Review', applicationKey: '@xpert-ai/plugin-loopfactory:loopfactory', projectTypeKey: 'coding', archived: false, assistantIds: ['do-not-expose'], role: 'owner' }] : []
   } })
   registry.register(ProjectPipelineCatalogRuntimeCapability, { async list() { return { items: [], canManage: false } } })
   registry.register(ProjectPipelineAnalyticsRuntimeCapability, { async read(context, window) {
@@ -108,12 +108,14 @@ test('dashboard navigation requires a run and delegates Assistant selection to t
 test('only registered application/type pairs reach the View selector and direct lookups', async () => {
   const h = harness()
   const applicationKey = '@xpert-ai/plugin-loopfactory:loopfactory'
-  const allowed = ['coding', 'delivery', 'review'].map(projectTypeKey => ({
+  const allowed = ['coding'].map(projectTypeKey => ({
     projectId: randomUUID(), applicationKey, projectTypeKey, name: projectTypeKey, archived: false
   }))
   const denied = [
     { applicationKey: 'other:loopfactory', projectTypeKey: 'coding' },
     { applicationKey: '@xpert-ai/plugin-loopfactory:other', projectTypeKey: 'coding' },
+    { applicationKey, projectTypeKey: 'review' },
+    { applicationKey, projectTypeKey: 'delivery' },
     { applicationKey, projectTypeKey: 'other' },
     { applicationKey }, { projectTypeKey: 'review' }, {}
   ].map(row => ({ ...row, projectId: randomUUID(), name: 'private', archived: false }))
