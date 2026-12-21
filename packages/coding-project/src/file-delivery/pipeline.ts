@@ -5,6 +5,7 @@ import { ProjectPipelineContributor } from '@xpert-ai/plugin-sdk'
 import { TYPE, label } from '../constants'
 import { refs, TEMPLATE } from './contracts'
 
+const formText = (en_US: string, zh_Hans: string, zh_Hant: string) => ({ en_US, zh_Hans, zh_Hant })
 const output = (nodeKey: string, port: string) => ({ from: 'node_output' as const, nodeKey, port })
 const one = (schemaRef: string) => ({ schemaRef, cardinality: 'one' as const })
 export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.parse({
@@ -104,18 +105,23 @@ export class FileDeliveryContribution {
       ['security', '安全审查'], ['review-verifier', '审查复核'], ['delivery', '本地交付']]
       .map(([slot, title]) => ({ slot, label: label(slot, title) })),
     parameters: [{ key: 'blockingPriorities', type: 'multi_choice', minItems: 1,
-      label: label('Review priorities requiring rework', '需要返工的审查严重级别'),
-      options: ['P0', 'P1', 'P2', 'P3'].map(value => ({ value, label: label(value, value) })) },
-      { key: 'deliveryFormat', type: 'choice', label: label('Delivery format', '交付格式'), options: [
-        { value: 'zip_and_files', label: label('ZIP and individual files', 'ZIP 与独立文件') },
-        { value: 'zip', label: label('ZIP only', '仅 ZIP') },
-        { value: 'files', label: label('Individual files only', '仅独立文件') }
+      label: formText('Rework triggers', '返工条件', '返工條件'),
+      description: formText('Require rework for confirmed issues at the selected priorities.',
+        '复核确认存在所选级别的问题时，进入返工。', '複核確認存在所選級別的問題時，進入返工。'),
+      options: ['P0', 'P1', 'P2', 'P3'].map(value => ({ value, label: formText(value, value, value) })) },
+      { key: 'deliveryFormat', type: 'choice', label: formText('Delivery format', '交付格式', '交付格式'), options: [
+        { value: 'zip_and_files', label: formText('ZIP and individual files', 'ZIP 与独立文件', 'ZIP 與個別檔案') },
+        { value: 'zip', label: formText('ZIP only', '仅 ZIP', '僅 ZIP') },
+        { value: 'files', label: formText('Individual files only', '仅独立文件', '僅個別檔案') }
       ] },
       { key: 'archiveContents', type: 'multi_choice', minItems: 0,
-        label: label('Include in ZIP alongside the installable package', 'ZIP 除安装包外还包含'), options: [
-          { value: 'source', label: label('Source and documentation', '源码与文档') },
-          { value: 'test', label: label('Tests', '测试代码') },
-          { value: 'report', label: label('Verification and review reports', '验证与审查报告') }
+        label: formText('Extra ZIP contents', 'ZIP 附加内容', 'ZIP 附加內容'),
+        description: formText('Every ZIP includes the installable package. These options only apply to ZIP delivery.',
+          'ZIP 已包含安装包。仅交付独立文件时，以下选项不生效。', 'ZIP 已包含安裝套件。僅交付個別檔案時，以下選項不生效。'),
+        options: [
+          { value: 'source', label: formText('Source and documentation', '源码与文档', '原始碼與文件') },
+          { value: 'test', label: formText('Tests', '测试代码', '測試程式碼') },
+          { value: 'report', label: formText('Verification and review reports', '验证与审查报告', '驗證與審查報告') }
         ] }]
   })]
 }
