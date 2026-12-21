@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "template": {
     "key": "agent-plugin:loopfactory-standard-sops:design",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "title": {
       "en_US": "LoopFactory Standard SOP: Design Review and Freeze",
       "zh_Hans": "LoopFactory 标准 SOP：方案评审与冻结",
@@ -375,7 +375,7 @@
     }
   },
   "binding": {
-    "templateRef": "agent-plugin:loopfactory-standard-sops:design@1.0.0",
+    "templateRef": "agent-plugin:loopfactory-standard-sops:design@1.0.1",
     "roleBindings": {
       "approver": {
         "kind": "human",

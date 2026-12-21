@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "key": "bugfix",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title": {
     "en_US": "Bug fix to PR",
     "zh_Hans": "缺陷修复到 PR",

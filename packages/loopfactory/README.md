@@ -21,7 +21,7 @@
 
 本包的 [标准 SOP 文件包](./sops/plugin.json) 包含[方案评审与冻结](./sops/design/README.md)（design）、需求到 PR（feature-pr）、缺陷修复到 PR（bugfix）、[前端预览到 PR](./sops/frontend/README.md)（frontend）和[发布与安装](./sops/release/README.md)（release）。五个组件均通过通用 SOP Tools 生成初稿并经工程校对，使用同一平台的校验、版本与调度能力。
 
-`corepack pnpm pack:plugins` 同时产出可导入的 `loopfactory-standard-sops-1.4.0.zip`。在平台 **插件 → Agent 插件** 导入该 ZIP，或将完整目录放入获准项目后使用 SOP Tools 校验、发布；原生插件安装不会自动替资源管理员发布声明包。导入后在 **流水线模板** 中查看 `design`、`feature-pr`、`bugfix`、`frontend` 和 `release`，复制完整包到项目，使用新包名和一致的模板引用改编、校验并发布自己的 SOP。原版及既有运行保持不变。
+`corepack pnpm pack:plugins` 同时产出可导入的 `loopfactory-standard-sops-1.4.1.zip`。在平台 **插件 → Agent 插件** 导入该 ZIP，或将完整目录放入获准项目后使用 SOP Tools 校验、发布；原生插件安装不会自动替资源管理员发布声明包。导入后在 **流水线模板** 中查看 `design`、`feature-pr`、`bugfix`、`frontend` 和 `release`，复制完整包到项目，使用新包名和一致的模板引用改编、校验并发布自己的 SOP。原版及既有运行保持不变。
 
 流程保留需求、实现、独立验证、审查、人工 PR 授权和交付回执。发布模板不授权 Git push 或 PR；远端 GitHub/CI 完整业务闭环尚未验收，不自动合并、发布 npm 或部署。
 

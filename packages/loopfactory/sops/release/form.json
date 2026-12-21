@@ -1,5 +1,5 @@
 {
-  "templateRef": "agent-plugin:loopfactory-standard-sops:release@1.0.0",
+  "templateRef": "agent-plugin:loopfactory-standard-sops:release@1.0.1",
   "description": {
     "en_US": "Select separate release and verification Assistants. The owner or manager must approve the package, external target, replacement and restart permissions.",
     "zh_Hans": "请为交付和验收选择不同的助手。项目所有者或管理员须确认包版本与摘要、外部目标、覆盖和重启权限。",

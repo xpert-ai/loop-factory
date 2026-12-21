@@ -33,15 +33,15 @@ The native graph in `configuration.template` becomes a Project Pipeline definiti
 
 ## Standard SOP bundle
 
-The [portable bundle](../../../packages/loopfactory/sops/plugin.json) at version 1.4.0 contains five templates with English, Simplified Chinese and Traditional Chinese declarations, forms and stage instructions. The coordinating Assistant drafted them with generic SOP Tools. Engineers reviewed the files. Xpert parses the declarations and schedules the work.
+The [portable bundle](../../../packages/loopfactory/sops/plugin.json) at version 1.4.1 contains five templates with English, Simplified Chinese and Traditional Chinese declarations, forms and stage instructions. The coordinating Assistant drafted them with generic SOP Tools. Engineers reviewed the files. Xpert parses the declarations and schedules the work.
 
 | Template | Use case | Evidence |
 | --- | --- | --- |
-| [design@1.0.0](../../../packages/loopfactory/sops/design/README.md) | Agree on a design before implementation | Requirements, proposal, interface contracts, acceptance plan, independent review, approval and a freeze receipt |
-| `feature-pr@1.1.0` | Implement a defined requirement | Acceptance cases, a frozen candidate, independent verification and review |
-| [bugfix@1.0.0](../../../packages/loopfactory/sops/bugfix/README.md) | Fix a reproducible defect | Baseline failure, diagnosis, minimal fix, independent replay, related regressions and review |
-| [frontend@1.0.0](../../../packages/loopfactory/sops/frontend/README.md) | Verify a frontend change in a real browser | Controlled preview of a fixed build, interaction and network results, visual checks, accessibility, regressions and human preview approval |
-| [release@1.0.0](../../../packages/loopfactory/sops/release/README.md) | Deliver an accepted package to one external target | Original acceptance, impact assessment, explicit approval, operation receipt and independent live checks |
+| [design@1.0.1](../../../packages/loopfactory/sops/design/README.md) | Agree on a design before implementation | Requirements, proposal, interface contracts, acceptance plan, independent review, approval and a freeze receipt |
+| `feature-pr@1.1.1` | Implement a defined requirement | Acceptance cases, a frozen candidate, independent verification and review |
+| [bugfix@1.0.1](../../../packages/loopfactory/sops/bugfix/README.md) | Fix a reproducible defect | Baseline failure, diagnosis, minimal fix, independent replay, related regressions and review |
+| [frontend@1.0.1](../../../packages/loopfactory/sops/frontend/README.md) | Verify a frontend change in a real browser | Controlled preview of a fixed build, interaction and network results, visual checks, accessibility, regressions and human preview approval |
+| [release@1.0.1](../../../packages/loopfactory/sops/release/README.md) | Deliver an accepted package to one external target | Original acceptance, impact assessment, explicit approval, operation receipt and independent live checks |
 
 For bugfix, when reproduction is inconclusive, record `needs_information`, retain diagnostics, ask for details and withhold summary acceptance. Report fields do not route the graph. Independent verification must show that the same test fails for the reported reason on the original baseline and passes on the frozen candidate. Empty suites, skipped cases and inconsistent digests block progress.
 
@@ -55,7 +55,7 @@ Release requires an owner or manager to approve the exact package version and di
 
 ### Import and customization
 
-1. Run `corepack pnpm pack:plugins`. Import `loopfactory-standard-sops-1.4.0.zip` under **Plugins → Agent Plugins**, or publish the complete package from an authorized Project workspace. Native plugin installation does not publish the bundle.
+1. Run `corepack pnpm pack:plugins`. Import `loopfactory-standard-sops-1.4.1.zip` under **Plugins → Agent Plugins**, or publish the complete package from an authorized Project workspace. Native plugin installation does not publish the bundle.
 2. Under **Pipeline templates**, select a version and copy the complete package to a new Project directory. All paths are relative to plugin.json. If you rename the package, update `template.key`, `binding.templateRef` and `form.templateRef` for each retained component.
 3. Version any change to a published component. The feature-pr and bugfix templates share PR instructions. Frontend has its own preview recheck. All three PR workflows share delivery instructions. Check every affected component version when editing shared files. Validate the entire package and verify that all manifest entries appear in the preview without errors. Existing projects can retain the original feature-pr version.
 4. After authorized publication, bind the exact resource separately. Assign independent implementation, verification and review Assistants with real Runtimes. Execution and remote actions each require authorization.

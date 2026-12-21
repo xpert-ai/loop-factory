@@ -86,8 +86,10 @@ and attempt limits. Leave model budgets and timeouts unset unless requested.
     "limits": {"maxConcurrentExecutions": 1, "maxTechnicalAttemptsPerNode": 3}
 
 For an Assistant slot such as verifier
-use `"verifier":{"kind":"assistant","selectionKey":"configure-verifier","roleKey":"verifier"}`
-in executorBindings. Match the role key to the lane. For a gate restricted to
+use `"verifier":{"kind":"assistant","roleKey":"verifier","selectionKey":null,"appointmentId":null}`
+in executorBindings. Match the role key to the lane. Leave both IDs null in the
+template. Xpert binds the selected assistant and its appointment together when
+the project pipeline is configured. For a gate restricted to
 project owners and managers the roleBindings entry under the candidateRoleKey
 can be `{"kind":"human","selectionKey":"project-approver","approval":{"projectRoles":["owner","manager"]}}`.
 Use the requested policy. Never broaden an existing authorization.

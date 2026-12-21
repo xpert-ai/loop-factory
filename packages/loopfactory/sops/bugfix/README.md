@@ -1,6 +1,6 @@
 # 缺陷修复到 PR
 
-`agent-plugin:loopfactory-standard-sops:bugfix@1.0.0` 用于已授权的 Coding 项目。请从包根目录导入整个标准包，单独复制本目录会缺少共用的 PR 与交付说明。组件使用 [SOP 声明](sop.json)、[流程图](pipeline.json) 和 [配置表单](form.json)。
+`agent-plugin:loopfactory-standard-sops:bugfix@1.0.1` 用于已授权的 Coding 项目。请从包根目录导入整个标准包，单独复制本目录会缺少共用的 PR 与交付说明。组件使用 [SOP 声明](sop.json)、[流程图](pipeline.json) 和 [配置表单](form.json)。
 
 ## 启动条件
 

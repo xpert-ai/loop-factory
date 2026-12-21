@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "key": "design",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title": {
     "en_US": "Design review and freeze",
     "zh_Hans": "方案评审与冻结",

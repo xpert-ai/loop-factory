@@ -1,6 +1,6 @@
 # 前端预览到 PR
 
-[frontend@1.0.0](sop.json) 随 [loopfactory-standard-sops@1.3.0](../plugin.json) 分发，适用于 LoopFactory Coding 项目。参见[流程图](pipeline.json)和[配置表单](form.json)。同包的 feature-pr、bugfix、design 保持原版本。
+[frontend@1.0.1](sop.json) 随 [loopfactory-standard-sops@1.4.1](../plugin.json) 分发，适用于 LoopFactory Coding 项目。参见[流程图](pipeline.json)和[配置表单](form.json)。各组件的版本和助手槽位数见[标准包组件表](../README.md)。
 
 ## 启动前
 

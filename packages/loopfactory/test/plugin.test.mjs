@@ -61,6 +61,7 @@ test('SOP authoring distinguishes localized declarations from the manifest and f
   const manifest = await sopJson('plugin.json')
   const sop = await sopJson('sop.json')
   const form = await sopJson('form.json')
+  const { binding } = await sopJson('pipeline.json')
   assert.equal(typeof manifest.description, 'string')
   assert.match(guide, /`plugin\.json`\s+description a single string/)
   assert.match(guide, /`form\.json`, extend each existing locale map/)
@@ -70,6 +71,9 @@ test('SOP authoring distinguishes localized declarations from the manifest and f
   assert.match(guide, /Leave unreferenced Markdown untouched/)
   assert.match(guide, /templates\[\]\.declaration\.stages/)
   assert.match(guide, /human_gate/)
+  const slotExample = guide.match(/`("verifier":\{[^`]+\})`/)?.[1]
+  assert(slotExample)
+  assert.deepEqual(JSON.parse(`{${slotExample}}`).verifier, binding.executorBindings.verifier)
   const checklist = [...guide.matchAll(/^\| (\w+) \| (stages\/[^ ]+) \| ([^, ]+), ([^ ]+) \|$/gm)]
   assert.deepEqual(checklist.map(([, key]) => key).sort(), Object.keys(sop.stages).sort())
   for (const [, key, original, english, traditional] of checklist) {

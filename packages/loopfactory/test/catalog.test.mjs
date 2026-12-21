@@ -27,16 +27,16 @@ test('maps exact persisted refs and does not infer availability from a title or 
   assert.equal(standard.canConfigure, false)
   assert.deepEqual(standard.templates, [])
 })
-test('matches only the current installed standard components', () => {
+test('only exposes the current standard templates and excludes stale declarations and custom copies', () => {
   const prefix = 'agent-plugin:loopfactory-standard-sops:'
-  const feature = [prefix + 'feature-pr@1.1.0']
-  const bugfix = [prefix + 'bugfix@1.0.0']
-  const design = [prefix + 'design@1.0.0']
-  const frontend = [prefix + 'frontend@1.0.0']
-  const release = [prefix + 'release@1.0.0']
+  const feature = [prefix + 'feature-pr@1.1.1']
+  const bugfix = [prefix + 'bugfix@1.0.1']
+  const design = [prefix + 'design@1.0.1']
+  const frontend = [prefix + 'frontend@1.0.1']
+  const release = [prefix + 'release@1.0.1']
   const results = projectSops(catalog([
     ...[...feature, ...bugfix, ...design, ...frontend, ...release].map(ref => item(ref, installedTemplate(ref.split(':')[2].split('@')[0]))),
-    item(prefix + 'feature-pr@1.0.0', installedTemplate('feature-pr')),
+    ...['feature-pr@1.0.0', 'feature-pr@1.1.0', 'bugfix@1.0.0', 'design@1.0.0', 'frontend@1.0.0', 'release@1.0.0'].map(ref => item(prefix + ref)),
     item('agent-plugin:my-feature-pr:feature-pr@1.0.0'), item('agent-plugin:team:bugfix@1.0.0'),
     item(prefix + 'bugfix@9.0.0'), item('agent-plugin:team:design@1.0.0'), item(prefix + 'design@2.0.0'),
     item('agent-plugin:team:frontend@1.0.0'), item(prefix + 'frontend@2.0.0'),

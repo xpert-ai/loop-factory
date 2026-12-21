@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "key": "release",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title": {
     "en_US": "Release and installation",
     "zh_Hans": "发布与安装",

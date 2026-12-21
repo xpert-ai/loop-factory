@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "template": {
     "key": "agent-plugin:loopfactory-standard-sops:bugfix",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "title": {
       "en_US": "Bug fix to PR",
       "zh_Hans": "缺陷修复到 PR",
@@ -589,7 +589,7 @@
     }
   },
   "binding": {
-    "templateRef": "agent-plugin:loopfactory-standard-sops:bugfix@1.0.0",
+    "templateRef": "agent-plugin:loopfactory-standard-sops:bugfix@1.0.1",
     "roleBindings": {
       "approver": {
         "kind": "human",

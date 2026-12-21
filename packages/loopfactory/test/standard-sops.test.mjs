@@ -55,7 +55,7 @@ const workflows = {
 
 test('standard SOP package contains exactly its declared resources', async () => {
   assert.equal(manifest.name, 'loopfactory-standard-sops')
-  assert.equal(manifest.version, '1.4.0')
+  assert.equal(manifest.version, '1.4.1')
   assert.deepEqual(entries.map(entry => entry.key).sort(), Object.keys(workflows).sort())
   for (const entry of entries) {
     const declaration = agentPipelineTemplateSchema.parse(await json(entry.path))
@@ -69,7 +69,13 @@ test('standard SOP package contains exactly its declared resources', async () =>
     assert.equal(template.version, declaration.version)
     assert.equal(binding.templateRef, `${template.key}@${template.version}`)
     assert.equal(form.templateRef, binding.templateRef)
-    assert(sops.find(s => s.key === `loopfactory.${entry.key}@1`).refs.includes(binding.templateRef))
+    assert.deepEqual(sops.find(s => s.key === `loopfactory.${entry.key}@1`).refs, [binding.templateRef])
+    for (const { slot } of form.assistantSlots) {
+      const executor = binding.executorBindings[slot]
+      assert.equal(executor.kind, 'assistant')
+      assert.equal(executor.selectionKey, null)
+      assert.equal(executor.appointmentId, null)
+    }
     assert.deepEqual(template.projectTypes, declaration.projectTypes)
     assert.equal(template.executionAuthority, 'platform')
     assert.equal(template.subjectResolverRef, 'platform.document-subject@1')

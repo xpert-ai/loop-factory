@@ -1,27 +1,30 @@
 # LoopFactory 标准 SOP 文件包
 
-`loopfactory-standard-sops@1.1.0` 包含两个适用于 `@xpert-ai/plugin-loopfactory:loopfactory` / `coding` 的声明式组件。
+`loopfactory-standard-sops@1.4.1` 包含五个适用于 `@xpert-ai/plugin-loopfactory:loopfactory` / `coding` 的声明式组件。
 
-| 组件 | 场景 | 配置 |
-| --- | --- | --- |
-| `feature-pr@1.1.0` | 从明确的功能需求到可审查的 PR | 5 个助手槽位，[声明](sop.json) · [流程图](pipeline.json) · [表单](form.json) |
-| `bugfix@1.0.0` | 从可复现的缺陷到有修复前后证据的 PR | 6 个助手槽位，[复现与回归规则](bugfix/README.md) · [声明](bugfix/sop.json) · [流程图](bugfix/pipeline.json) · [表单](bugfix/form.json) |
+| 组件 | 场景 | 助手槽位数 | 配置 |
+| --- | --- | ---: | --- |
+| `feature-pr@1.1.1` | 从明确的功能需求到可审查的 PR | 5 | [声明](sop.json) · [流程图](pipeline.json) · [表单](form.json) |
+| `bugfix@1.0.1` | 从可复现的缺陷到有修复前后证据的 PR | 6 | [复现与回归规则](bugfix/README.md) · [声明](bugfix/sop.json) · [流程图](bugfix/pipeline.json) · [表单](bugfix/form.json) |
+| `design@1.0.1` | 方案评审与冻结 | 3 | [声明](design/sop.json) · [流程图](design/pipeline.json) · [表单](design/form.json) |
+| `frontend@1.0.1` | 前端预览到 PR | 6 | [声明](frontend/sop.json) · [流程图](frontend/pipeline.json) · [表单](frontend/form.json) |
+| `release@1.0.1` | 发布与安装 | 4 | [声明](release/sop.json) · [流程图](release/pipeline.json) · [表单](release/form.json) |
 
-两个组件都由本地总 Assistant 使用通用 SOP Tools 生成初稿，再经工程校对。声明、流程图和阶段文件交给 Xpert 解析与调度。模板身份为 `agent-plugin:<包名>:<组件名>@<组件版本>`。旧版 `feature-pr@1.0.0` 保持原有身份和内容。
+五个组件都由本地总 Assistant 使用通用 SOP Tools 生成初稿，再经工程校对。声明、流程图和阶段文件交给 Xpert 解析与调度。模板身份为 `agent-plugin:<包名>:<组件名>@<组件版本>`。助手槽位的 `selectionKey` 和 `appointmentId` 均留空（`null`），配置项目时由平台一起绑定。
 
 ## 多语言与版本
 
-两个模板的标题、描述、泳道、阶段、工作节点、人工决定及结果、配置表单和阶段 Markdown 均提供英文、简体与繁体中文。运行时按用户语言选择阶段文件，其他语言回退英文。机器标识、端口、结果代码和交付文件名不随语言变化。
+五个模板的标题、描述、泳道、阶段、工作节点、人工决定及结果、配置表单和阶段 Markdown 均提供英文、简体与繁体中文。运行时按用户语言选择阶段文件，其他语言回退英文。机器标识、端口、结果代码和交付文件名不随语言变化。
 
-所有路径以包含 plugin.json 的包根目录为基准。两个组件共用 PR 和交付阶段的三语说明。变更共用文件时，两者的内容摘要都会变化，若已有发布版本，须同步升级受影响的组件版本。单独修改缺陷诊断文件只影响 bugfix 的组件摘要。
+所有路径以包含 plugin.json 的包根目录为基准。部分组件共用 PR 和交付阶段的三语说明。变更共用文件时，所有引用组件的内容摘要都会变化，若已有发布版本，须同步升级受影响的组件版本。单独修改缺陷诊断文件只影响 bugfix 的组件摘要。
 
 **模板校验和可改编性不等于完整业务验收。** 真实 GitHub PR/CI 闭环尚未验收；本次没有 push、创建 PR、合并、npm 发布或部署。独立 Coding 验证不是 execution-review 协议认证。文件阶段的正式任务接受检查 Artifact 契约，不提供额外的宿主 PR/CI 自动认证。
 
 ## 安装和使用
 
-1. 仓库运行 `corepack pnpm pack:plugins`，得到原生插件归档以及 `loopfactory-standard-sops-1.1.0.zip`。
+1. 仓库运行 `corepack pnpm pack:plugins`，得到原生插件归档以及 `loopfactory-standard-sops-1.4.1.zip`。
 2. 在 **插件 → Agent 插件** 导入 SOP ZIP；也可把本目录完整复制到获准项目的独立 workarea 目录，通过 SOP Tools 校验、发布。原生插件安装不会自动替管理员发布声明资源。
-3. 在 **流水线模板** 中查看标准版本并配置 Coding 项目。按所选组件配置五个或六个已发布的阶段助手；这些必须是能委派 Coding Runtime、读取文件并正式接受 summary 的阶段助手，不能把只读总协调入口当成阶段执行者。
+3. 在 **流水线模板** 中选择组件，为 Coding 项目配置流水线。按所选模板的表单，为每个槽位选择一位已发布的阶段助手。确认助手具备该岗位所需的能力，包括委派 Coding Runtime、读取文件和正式接受 summary。只读的总协调入口不能担任阶段执行者。
 4. 实现、验证和审查应分配独立角色及不同的 Coding Invocation。槽位本身不自动证明模型、Runtime、账号或职责独立性，配置和启动前须检查。
 5. 默认审批规则是当前项目 `owner` / `manager`，由原生 human_gate 实施。当前表单只配置助手，没有审批人字段；更改审批规则需改编声明并发布新版本。
 6. 发布、配置、启动是独立操作。启动上下文必须携带完整业务需求和下列输入，发布模板不授权远端操作。

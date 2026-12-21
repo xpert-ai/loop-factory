@@ -1,5 +1,5 @@
 {
-  "templateRef": "agent-plugin:loopfactory-standard-sops:design@1.0.0",
+  "templateRef": "agent-plugin:loopfactory-standard-sops:design@1.0.1",
   "description": {
     "en_US": "Choose separate assistants for coordination, design and review. Only the project owner or a manager can approve the document freeze.",
     "zh_Hans": "请分别选择协调、设计和评审助手。只有项目所有者或管理员可以批准冻结文档。",

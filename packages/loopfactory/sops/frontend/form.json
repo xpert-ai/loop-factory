@@ -1,5 +1,5 @@
 {
-  "templateRef": "agent-plugin:loopfactory-standard-sops:frontend@1.0.0",
+  "templateRef": "agent-plugin:loopfactory-standard-sops:frontend@1.0.1",
   "description": {
     "en_US": "Assign separate implementer, verifier and reviewer assistants. The verifier and approver need access to the same preview. PR work requires approval after preview.",
     "zh_Hans": "请为实现、验证和审查分别选择独立助手。验证者和审批人须能访问同一预览。人工预览并授权后才能操作 PR。",

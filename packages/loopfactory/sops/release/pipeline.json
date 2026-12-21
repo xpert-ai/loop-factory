@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "template": {
     "key": "agent-plugin:loopfactory-standard-sops:release",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "title": {
       "en_US": "LoopFactory Standard SOP: Release and installation",
       "zh_Hans": "LoopFactory 标准 SOP：发布与安装",
@@ -412,7 +412,7 @@
     }
   },
   "binding": {
-    "templateRef": "agent-plugin:loopfactory-standard-sops:release@1.0.0",
+    "templateRef": "agent-plugin:loopfactory-standard-sops:release@1.0.1",
     "roleBindings": {
       "approver": {
         "kind": "human",

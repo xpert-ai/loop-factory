@@ -82,7 +82,7 @@ test('missing roles and a standard SOP that has not been imported produce concre
 })
 
 test('an imported frontend binding leaves preview and browser access unverified', async () => {
-  const f = fixture('agent-plugin:loopfactory-standard-sops:frontend@1.0.0', installedTemplate('frontend'))
+  const f = fixture('agent-plugin:loopfactory-standard-sops:frontend@1.0.1', installedTemplate('frontend'))
   const report = await f.service.preflight(f.context, { sopKey: 'loopfactory.frontend@1' })
   assert.equal(report.bindingId, 'one')
   assert.equal(report.state, 'needs_verification')
@@ -107,7 +107,7 @@ test('implemented package SOP is discoverable without inventing a formal-accept 
 })
 
 test('release requires a separate verifier and never infers approval from a valid binding', async () => {
-  const f = fixture('agent-plugin:loopfactory-standard-sops:release@1.0.0', installedTemplate('release'))
+  const f = fixture('agent-plugin:loopfactory-standard-sops:release@1.0.1', installedTemplate('release'))
   const input = { sopKey: 'loopfactory.release@1' }
   const roles = f.state.bindings[0].configuration.binding.executorBindings
   roles.operator = roles.verifier

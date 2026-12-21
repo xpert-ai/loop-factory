@@ -1,5 +1,5 @@
 {
-  "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.1.0",
+  "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.1.1",
   "description": {
     "en_US": "Standard feature-to-PR workflow with independent verification, code review, human approval and PR creation.",
     "zh_Hans": "标准需求到PR工作流，包含独立验证、代码审查、人工授权和PR创建。",

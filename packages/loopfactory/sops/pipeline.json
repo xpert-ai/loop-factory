@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "template": {
     "key": "agent-plugin:loopfactory-standard-sops:feature-pr",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "title": {
       "en_US": "LoopFactory Standard SOP: Requirement to PR",
       "zh_Hans": "LoopFactory 标准 SOP：需求到 PR",
@@ -491,7 +491,7 @@
     }
   },
   "binding": {
-    "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.1.0",
+    "templateRef": "agent-plugin:loopfactory-standard-sops:feature-pr@1.1.1",
     "roleBindings": {
       "approver": {
         "kind": "human",

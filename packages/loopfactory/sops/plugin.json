@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "loopfactory-standard-sops",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "LoopFactory standard SOPs for design review, feature implementation, bug fixes, frontend preview approval and release to an authorized external target.",
   "extensions": {
     "xpertai": {

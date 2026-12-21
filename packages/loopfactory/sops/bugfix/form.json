@@ -1,5 +1,5 @@
 {
-  "templateRef": "agent-plugin:loopfactory-standard-sops:bugfix@1.0.0",
+  "templateRef": "agent-plugin:loopfactory-standard-sops:bugfix@1.0.1",
   "description": {
     "en_US": "Assign independent roles to reproduce the bug, apply a minimal fix and verify the regression before PR approval.",
     "zh_Hans": "为缺陷复现、根因诊断、最小修复、独立验证、审查和获批后的 PR 操作选择助手。",

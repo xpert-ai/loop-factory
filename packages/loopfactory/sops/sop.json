@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "key": "feature-pr",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "title": {
     "en_US": "Feature to PR",
     "zh_Hans": "需求到 PR",

@@ -1,6 +1,6 @@
 # 方案评审与冻结
 
-`loopfactory-standard-sops@1.2.0` 新增 [design@1.0.0](sop.json)。完整组件列表见 [plugin.json](../plugin.json)。[1.1.0 版说明](../README.md) 随原有 PR 模板保留，两个既有组件的版本和内容不变。
+`design@1.0.1` 是[标准包](../plugin.json)中的方案评审与冻结模板。组件清单见[标准包说明](../README.md)。
 
 ## 何时使用
 
