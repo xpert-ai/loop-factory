@@ -5,7 +5,7 @@ const pageSchema = z.object({
   page: z.number().int().positive(), pageSize: z.number().int().positive(), total: z.number().int().positive(),
   meta: z.object({ operationId: z.string().uuid(), summary: z.string(), acceptance: z.literal('agent-report-only') }),
   items: z.array(z.object({
-    path: z.string().min(1), kind: z.enum(['source', 'test', 'package', 'report']),
+    path: z.string().min(1), kind: z.enum(['source', 'test', 'package', 'report', 'archive']),
     targetId: z.string(), bytes: z.number().int().nonnegative(), sha256: z.string().regex(/^[a-f0-9]{64}$/)
   })).min(1)
 })

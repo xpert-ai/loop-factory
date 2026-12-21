@@ -6,6 +6,7 @@ import { projectPipelineJsonSchema, type ProjectPipelineGraph, type ProjectPipel
 import { FileDeliveryStore, operationRoot } from './store'
 import { refs, candidateManifestSchema, candidateSchema, verificationSchema, deliverySchema,
   FileDeliveryError } from './contracts'
+import { deliveryArtifacts } from './delivery-archive'
 import { digest } from '../constants'
 
 const reviewSchema = z.object({ reviewId: z.string().uuid(), headSha: z.string(), pass: z.literal('verify'),
@@ -136,7 +137,9 @@ export class FileDeliveryStages {
         `${operationRoot(row.caseId, row.id)}/delivery/files/${file.path.slice(prefix.length)}`), kind: file.kind })
     }
     const receipt = deliverySchema.parse({ schemaVersion: 1, operationId: row.id, candidateDigest: candidate.candidateDigest,
-      acceptance: 'agent-report-only', summary, files: [...sourceFiles, ...files], verification: digest(verification), review: digest(review) })
+      acceptance: 'agent-report-only', summary, files: await deliveryArtifacts(this.store.files, c,
+        `${operationRoot(row.caseId, row.id)}/delivery/`, [...sourceFiles, ...files], row.context.parameters),
+      verification: digest(verification), review: digest(review) })
     await this.store.files.verifyCandidate(c, operationRoot(row.caseId, candidate.operationId), candidate)
     await this.store.files.verifyChecks(c, operationRoot(row.caseId, verification.operationId), verification)
     return { delivered: true, receipt, outputs: await this.store.seal(operation, { delivery: { schemaRef: refs.deliverySchema, value: receipt } }) }

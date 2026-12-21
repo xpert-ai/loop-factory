@@ -56,7 +56,7 @@ export const verificationSchema = z.object({ schemaVersion: z.literal(1), operat
 export type Verification = z.output<typeof verificationSchema>
 export const deliverySchema = z.object({ schemaVersion: z.literal(1), operationId: z.string().uuid(),
   candidateDigest: hashSchema, acceptance: z.literal('agent-report-only'), summary: z.string().min(1).max(12000),
-  files: z.array(fileRefSchema.extend({ kind: z.enum(['source', 'test', 'package', 'report']) })).min(1).max(232), verification: hashSchema, review: hashSchema }).strict()
+  files: z.array(fileRefSchema.extend({ kind: z.enum(['source', 'test', 'package', 'report', 'archive']) })).min(1).max(232), verification: hashSchema, review: hashSchema }).strict()
 // Early v1 receipts listed packages only. Keep their original evidence bytes and digest.
 const packageReceipt = deliverySchema.extend({ files: z.array(fileRefSchema).min(1).max(32) })
   .transform(receipt => ({ ...receipt, files: receipt.files.map(file => ({ ...file, kind: 'package' as const })) }))

@@ -68,7 +68,8 @@ export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.p
   },
   binding: { templateRef: TEMPLATE, roleBindings: {}, executorBindings: { service: { kind: 'service', roleKey: 'system', selectionKey: 'loopfactory-files' }, ...Object.fromEntries(
     ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery'].map(key => [key, { kind: 'assistant', roleKey: key, selectionKey: null, appointmentId: null }])
-  ) }, parameters: { blockingPriorities: ['P0', 'P1'] },
+  ) }, parameters: { blockingPriorities: ['P0', 'P1'],
+      deliveryFormat: 'zip_and_files', archiveContents: ['source', 'test', 'report'] },
     limits: { maxConcurrentExecutions: 2, maxTechnicalAttemptsPerNode: 2, runTimeoutMinutes: 1440,
       nativeModelBudget: { maxCalls: 300, maxTokens: 100000000, reservationTokens: 10000 } } },
   nativeModelBudgetPolicy: { maxTokensDefaultSource: 'host', maximum: { maxCalls: 300, maxTokens: 100000000, reservationTokens: 10000 } }
@@ -104,6 +105,17 @@ export class FileDeliveryContribution {
       .map(([slot, title]) => ({ slot, label: label(slot, title) })),
     parameters: [{ key: 'blockingPriorities', type: 'multi_choice', minItems: 1,
       label: label('Review priorities requiring rework', '需要返工的审查严重级别'),
-      options: ['P0', 'P1', 'P2', 'P3'].map(value => ({ value, label: label(value, value) })) }]
+      options: ['P0', 'P1', 'P2', 'P3'].map(value => ({ value, label: label(value, value) })) },
+      { key: 'deliveryFormat', type: 'choice', label: label('Delivery format', '交付格式'), options: [
+        { value: 'zip_and_files', label: label('ZIP and individual files', 'ZIP 与独立文件') },
+        { value: 'zip', label: label('ZIP only', '仅 ZIP') },
+        { value: 'files', label: label('Individual files only', '仅独立文件') }
+      ] },
+      { key: 'archiveContents', type: 'multi_choice', minItems: 0,
+        label: label('Include in ZIP alongside the installable package', 'ZIP 除安装包外还包含'), options: [
+          { value: 'source', label: label('Source and documentation', '源码与文档') },
+          { value: 'test', label: label('Tests', '测试代码') },
+          { value: 'report', label: label('Verification and review reports', '验证与审查报告') }
+        ] }]
   })]
 }

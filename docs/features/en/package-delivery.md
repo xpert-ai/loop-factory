@@ -12,7 +12,15 @@ Create a 1.1.0 binding for new cases. Existing 1.0.0 instances retain their pinn
 2. The service verifies the original invocation, paths, sizes, hashes and producer operation before sealing a separate candidate directory.
 3. An independent verifier tests and installs the original package; three review roles inspect the same fixed source candidate.
 4. Requests for information block progress. Rework ends the round and waits for complete revised requirements to open a new round. New candidates require fresh verification and review.
-5. The delivery assistant exports the verified original package, source/tests and reports with a manifest and receipt, without repackaging.
+5. The delivery assistant preserves the verified installable package byte for byte and creates the configured delivery archive. The step completes after it checks the files and seals the manifest.
+
+## Download the deliverables
+
+Choose **Delivery format** in the pipeline configuration. **ZIP and individual files** lists the archive first and offers separate downloads for the original files. This default also applies to existing configurations without a format. The other options are **ZIP only** and **Individual files only**.
+
+The ZIP always includes the original installable package. Under **Include in ZIP alongside the installable package**, select source and documentation, tests, or verification and review reports. All three are included by default. Reports go in `reports/`. If the ZIP exceeds 24 MiB, export fails. Reduce the selected contents or use individual files for the next run.
+
+Download from the **Delivery files** card in the original conversation or open the export node, select **View task**, and switch to **Outputs**. Both locations read the same sealed files and check access again at download time. Past deliveries retain their original manifests.
 
 ## Recovery and limits
 

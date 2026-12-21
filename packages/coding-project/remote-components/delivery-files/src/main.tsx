@@ -8,7 +8,7 @@ import { Archive, FileCode2, FileText, FlaskConical, Download, RefreshCw } from 
 import { DeliveryMismatch, download, loadPage, type DeliveryPage } from './download'
 import { i18n } from './i18n'
 
-const icons = { package: Archive, report: FileText, source: FileCode2, test: FlaskConical }
+const icons = { archive: Archive, package: Archive, report: FileText, source: FileCode2, test: FlaskConical }
 const { t } = i18n
 
 function FileRow({ file }: { file: DeliveryPage['items'][number] }) {

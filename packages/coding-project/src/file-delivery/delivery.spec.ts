@@ -1,3 +1,5 @@
+import { unzipSync } from 'fflate'
+import { deliveryArtifacts } from './delivery-archive'
 import { FileDeliveryView, deliveryCards, DELIVERY_VIEW, DELIVERY_VIEW_KEY } from './delivery-view'
 import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
 import { randomUUID } from 'node:crypto'
@@ -196,13 +198,53 @@ describe('file delivery isolation and evidence', () => {
     expect(await adapter.reconcile(c)).toEqual(first.outputs)
     expect([...f.memory.keys()]).toEqual(before)
     expect(first.receipt?.acceptance).toBe('agent-report-only')
-    const output = first.receipt!.files[0]
+    const [archive, output] = first.receipt!.files
+    expect(archive.kind).toBe('archive')
+    const entries = unzipSync(await f.files.verified(c, archive))
+    expect(Object.keys(entries)).toEqual(['package.tgz', 'index.js', 'index.test.js', 'reports/verification.json', 'reports/code-review.json'])
+    for (const file of first.receipt!.files.slice(1)) {
+      const path = file.path.split('/delivery/')[1].replace(/^files\//, '')
+      expect(Buffer.from(entries[path])).toEqual(await f.files.verified(c, file))
+    }
     expect(output.sha256).toBe(value.files[0].sha256)
     expect((await f.files.verified(c, output)).equals(await f.files.verified(c, value.files[0]))).toBe(true)
     expect((await f.stages.export(c, c.executor, c.work.operationId, 'Retry')).outputs).toEqual(first.outputs)
     expect(f.memory.has(`${operationRoot(f.row.id, c.work.operationId)}/delivery/reports/code-review.json`)).toBe(true)
   })
-  it.each(['package', 'report'] as const)('checks the delivered %s again on retry and collection', async kind => {
+  it('seals a reproducible ZIP with nested Unicode names and never includes unrelated workspace files', async () => {
+    const c = f.context(), root = operationRoot(f.row.id, c.work.operationId) + '/delivery/'
+    const input = [
+      { ...await f.files.put(c, root + 'files/demo.tgz', Buffer.from('verified')), kind: 'package' as const },
+      { ...await f.files.put(c, root + 'files/源码/拾事.js', Buffer.from('export {}')), kind: 'source' as const }
+    ]
+    await f.files.put(c, root + 'scratch.log', Buffer.from('not part of the delivery'))
+    const seal = () => deliveryArtifacts(f.files, c, root, input, { deliveryFormat: 'zip' })
+    const [archive] = await seal()
+    expect(archive.path).toBe(root + 'demo-delivery.zip')
+    expect(Object.keys(unzipSync(await f.files.verified(c, archive)))).toEqual(['demo.tgz', '源码/拾事.js'])
+    expect(await seal()).toEqual([archive])
+  })
+  it.each([['Readme', 'README'], ['folder', 'folder/name'], ['é', 'e\u0301']])(
+    'rejects ambiguous archive paths %s and %s before publishing', async (a, b) => {
+      const c = f.context(), root = operationRoot(f.row.id, c.work.operationId) + '/delivery/'
+      const input = await Promise.all([a, b].map(async name => ({
+        ...await f.files.put(c, root + 'files/' + name, Buffer.from(name)), kind: 'package' as const
+      })))
+      await expect(deliveryArtifacts(f.files, c, root, input, {})).rejects.toMatchObject({ code: 'file_archive_path_conflict' })
+      expect([...f.memory.keys()].some(path => path.endsWith('.zip'))).toBe(false)
+    })
+  it.each(['zip', 'files'] as const)('respects %s selection and keeps the original installable archive', async deliveryFormat => {
+    const { c } = await reviewed()
+    Object.assign(c.parameters, { deliveryFormat, archiveContents: ['report'] })
+    await f.stages.prepare(c, 'deliver')
+    const { receipt } = await f.stages.export(c, c.executor, c.work.operationId, 'Ready')
+    if (deliveryFormat === 'zip') {
+      expect(receipt!.files).toHaveLength(1)
+      expect(Object.keys(unzipSync(await f.files.verified(c, receipt!.files[0]))))
+        .toEqual(['package.tgz', 'reports/verification.json', 'reports/code-review.json'])
+    } else expect(receipt!.files.map(x => x.kind)).toEqual(['package', 'source', 'test', 'report', 'report'])
+  })
+  it.each(['archive', 'package', 'report'] as const)('checks the delivered %s again on retry and collection', async kind => {
     const { c } = await reviewed(), id = c.work.operationId
     await f.stages.prepare(c, 'deliver')
     const first = await f.stages.export(c, c.executor, id, 'Original receipt')
@@ -354,7 +396,7 @@ describe('file delivery isolation and evidence', () => {
   it('presents every sealed deliverable with authorized file handles', async () => {
     const { c, value } = await reviewed(); await f.stages.prepare(c, 'deliver')
     const exported = await f.stages.export(c, c.executor, c.work.operationId, 'Ready to download')
-    expect(exported.receipt!.files.map(file => file.kind)).toEqual(['package', 'source', 'test', 'report', 'report'])
+    expect(exported.receipt!.files.map(file => file.kind)).toEqual(['archive', 'package', 'source', 'test', 'report', 'report'])
     const cards = await deliveryCards(f.store, f.scope, c.work.operationId)
     expect(cards[0].open).toEqual({ target: 'workbench.view', viewKey: DELIVERY_VIEW_KEY, selectionId: c.work.operationId })
     const host = Object.assign({} as XpertResolvedViewHostContext, { ...f.actor, hostType: 'agent', hostId: c.executor.xpertId,
@@ -375,8 +417,9 @@ describe('file delivery isolation and evidence', () => {
     await expect(view.getViewData(host, DELIVERY_VIEW, { selectionId: randomUUID() })).rejects.toMatchObject(missing)
     const request = { fileKey: 'delivery-file', targetId: `${c.work.operationId}:0`, purpose: 'download' as const }
     const file = await view.resolveViewFile(host, DELIVERY_VIEW, request)
-    expect(file.size).toBe(value.files[0].bytes)
-    for (const index of ['', ' ', '01', '1.0', '1e0', '-1', '232', '5', '0:1']) {
+    expect(file.size).toBe(exported.receipt!.files[0].bytes)
+    expect(file.fileName).toBe('package-delivery.zip')
+    for (const index of ['', ' ', '01', '1.0', '1e0', '-1', '232', '6', '0:1']) {
       await expect(view.resolveViewFile(host, DELIVERY_VIEW, { ...request, targetId: selectionId + ':' + index })).rejects.toMatchObject(missing)
     }
     await expect(view.resolveViewFile({ ...host, runtimeScope: { ...host.runtimeScope!, projectId: randomUUID() } }, DELIVERY_VIEW, request)).rejects.toThrow()
