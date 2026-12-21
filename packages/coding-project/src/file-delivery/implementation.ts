@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { In, IsNull, Raw } from 'typeorm'
 import {
-  AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, isAgentInvocationTerminal,
+  AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, isAgentInvocationTerminal, agentOutputDeliverySchema,
   type AgentInvocationApi, type ProjectPipelineAssistantContext, type ProjectPipelineContext, type ProjectPipelineOperationContext, type RuntimeIdentityScope
 } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
@@ -11,6 +11,19 @@ import { refs, contextSchema, runtimeScopeSchema, dispatchSchema, candidateManif
 import { digest, canonical } from '../constants'
 import { bytesHash, MAX_TOTAL } from './files'
 import { codingIntegrations, runtimeBindingSchema, evidenceSchema, matchesInvocation, matchesControl } from './runtime-handoff'
+
+// Only expose failures produced by the fixed runtime protocol, never arbitrary CLI output.
+function handoffFailure(error: string | undefined, reportPath?: string) {
+  if (error === 'Coding CLI exited with code 0 but handoff file report.md is missing (ENOENT).' ||
+    (reportPath && error === `Coding CLI exited with code 0 but handoff file ${reportPath} is missing (ENOENT).`))
+    return 'file_handoff_report_missing'
+  if (error === 'Coding CLI exited with code 0 but handoff file result.json is missing (ENOENT).')
+    return 'file_handoff_result_missing'
+  if (error === 'Coding CLI exited with code 0 but the declared handoff report is absent from result.json evidence.')
+    return 'file_handoff_report_unlisted'
+  if (error === 'The handoff report must be nonempty UTF-8 within 256 KiB.') return 'file_handoff_report_invalid'
+  return 'file_implementation_failed'
+}
 
 type Operation = Awaited<ReturnType<FileDeliveryStore['operation']>>
 type Dispatch = ReturnType<typeof dispatchSchema.parse>
@@ -149,8 +162,10 @@ export class FileImplementation {
     if (canonical(pinned.target) !== canonical({ bindingId, provider, reference, revision }))
       throw new FileDeliveryError('file_runtime_binding_changed')
     if (invocation.status === 'cancelled') return { ...receipt, status: 'cancelled' }
+    const delivery = agentOutputDeliverySchema.safeParse(invocation.request.input.delivery)
+    const declared = delivery.success ? delivery.data.reportPath : undefined
     if (invocation.status === 'failed' && !row.outputs)
-      return { ...receipt, status: 'failed', code: 'file_implementation_failed' }
+      return { ...receipt, status: 'failed', code: handoffFailure(invocation.error, declared) }
     if (invocation.status !== 'succeeded') return { ...receipt, status: 'unknown', code: 'file_control_mismatch' }
     if (cancel) return { ...receipt, status: 'cancelled' }
     const existing = await this.store.collect(c)
@@ -162,9 +177,13 @@ export class FileImplementation {
     const { directory } = handoff
     if (handoff.invocationId !== invocation.id)
       throw new FileDeliveryError('file_handoff_identity_mismatch')
-    const report = handoff.artifacts.find(file => file.path === 'report.md')
+    const collected = invocation.result.report
+    const report = handoff.artifacts.find(file => file.path === 'report.md') ??
+      handoff.artifacts.find(file => declared && !['result.json', 'task.md', 'candidate.json'].includes(declared) &&
+        file.path === declared && collected?.status === 'completed' && collected.path === declared &&
+        collected.sha256 === file.sha256 && file.bytes > 0 && file.bytes <= 256 * 1024)
     if (!report) throw new FileDeliveryError('file_implementation_report_missing')
-    const sealedReport = await this.store.files.copy(c, { ...report, path: `${directory}/report.md` },
+    const sealedReport = await this.store.files.copy(c, { ...report, path: `${directory}/${report.path}` },
       `${operationRoot(row.caseId, row.id)}/candidate/report.md`)
     let files: Candidate['files'] = [], bundle: FileRef | null = null
     if (handoff.decision === 'completed') {

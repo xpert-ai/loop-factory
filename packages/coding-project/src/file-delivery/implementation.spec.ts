@@ -43,6 +43,7 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
       reviewBundle: { ...bundle, path: 'review-bundle.json' } }
     const candidate = await f.files.putJson(c, `${directory}/candidate.json`, manifest)
     const report = await f.files.put(c, `${directory}/report.md`, Buffer.from('Implemented and tested'))
+    const witnessed = { ...report, path: 'report.md' }
     const invocation: AgentInvocation = { id: invocationId, status: 'succeeded', revision: 1,
       scope: { ...f.actor, projectId: scope.projectId, workspaceId: scope.workspaceId, conversationId: scope.conversationId,
         callerXpertId: scope.xpertId, parentExecutionId: scope.executionId, callerAgentKey: scope.agentKey },
@@ -52,7 +53,7 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
       controlEvidence: { version: 1, source: 'provider', subject: { kind: 'invocation', id: invocationId }, scope: 'operation', state: 'settled',
         outcome: 'succeeded', sessionId: invocationId, runId: invocationId, receiptKey: invocationId, observedAt: new Date().toISOString() },
       result: { text: 'done', data: { invocationId, executionDirectory: `/workspace/${directory}`, decision: 'completed', summary: 'Done',
-        artifacts: [{ ...report, path: 'report.md' }, { ...candidate, path: 'candidate.json' }] } } }
+        artifacts: [witnessed, { ...candidate, path: 'candidate.json' }] } } }
     {
       if (extension) invocation.request.target = { bindingId: randomUUID(), provider: 'unseen-runtime', revision: 'r2', reference: 'new-profile', configuration: {} }
       const { configuration, ...target } = invocation.request.target
@@ -66,14 +67,14 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
         readHandoff: (actor, pin, observed) => {
           expect(actor).toEqual(f.actor); expect(pin).toEqual(contribution); expect(observed.id).toBe(invocationId)
           return { invocationId, directory, decision: 'completed', summary: 'External receipt',
-            artifacts: [{ ...report, path: 'report.md' }, { ...candidate, path: 'candidate.json' }] }
+            artifacts: [witnessed, { ...candidate, path: 'candidate.json' }] }
         } })
     }
     const inspect = jest.fn(async (_id: string) => invocation), cancel = jest.fn(async () => invocation)
     const start = jest.fn(async () => { throw Error('must_not_start') })
     f.capabilities.register(AgentRuntimeFactoryCapability, { createScopedApi: () => ({
       inspect, start, cancel, respond: async () => { throw Error('unused') } }) })
-    return { c, dispatch, scope, input, invocation, inspect, cancel, start, manifest, source, pack, bundle, candidate, directory, adapter: new FileImplementationSubscription(f.implementation) }
+    return { c, dispatch, scope, input, invocation, witnessed, inspect, cancel, start, manifest, source, pack, bundle, candidate, directory, adapter: new FileImplementationSubscription(f.implementation) }
   }
   async function attempt(previous?: ProjectPipelineAssistantContext, head?: string) {
     const c = f.context({ requirement: { kind: 'subjects', value: f.base.subjects } })
@@ -210,6 +211,34 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     expect(await s.adapter.collect(s.c)).toHaveProperty('candidate')
     expect(s.start).not.toHaveBeenCalled()
     expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  it.each(['verified', 'unbound', 'changed'])('checks the declared report before sealing (%s)', async mode => {
+    const a = await attempt()
+    const path = 'evidence/implementation.md'
+    a.witnessed.path = path
+    await f.files.put(a.c, `${a.directory}/${path}`, Buffer.from('Implemented and tested'))
+    if (!a.invocation.result) throw Error('Missing result')
+    if (mode !== 'unbound') a.invocation.request.input.delivery = { mode: 'files', paths: ['candidate.json'], reportPath: path }
+    a.invocation.result.report = { status: 'completed', path, sha256: mode === 'changed' ? '0'.repeat(64) : a.witnessed.sha256 }
+    await a.register()
+    if (mode === 'verified') expect(await a.adapter.collect(a.c)).toBeTruthy()
+    else await expect(a.adapter.collect(a.c)).rejects.toMatchObject({ code: 'file_implementation_report_missing' })
+    expect(a.start).not.toHaveBeenCalled()
+  })
+
+  it('preserves a confirmed missing report as a specific retryable rejection', async () => {
+    const a = await attempt()
+    await a.register()
+    const proof = a.invocation.controlEvidence
+    if (proof?.source !== 'provider' || proof.state !== 'settled') throw Error('Missing provider proof')
+    a.invocation.status = proof.outcome = 'failed'
+    a.invocation.error = 'Coding CLI exited with code 0 but handoff file report.md is missing (ENOENT).'
+    delete a.invocation.result
+    await expect(a.adapter.collect(a.c)).rejects.toMatchObject({
+      kind: 'pipeline_output_rejected', code: 'file_handoff_report_missing'
+    })
+    expect(await a.adapter.reconcile(a.c)).toBeNull()
   })
 
   it('retries a confirmed CLI failure in the same run, round and node with a new task and candidate', async () => {

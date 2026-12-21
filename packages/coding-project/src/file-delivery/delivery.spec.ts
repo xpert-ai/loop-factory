@@ -123,6 +123,10 @@ describe('file delivery isolation and evidence', () => {
   })
   it('collects no output from an Assistant turn alone and rejects another producer', async () => {
     const c = f.context(); await f.stages.prepare(c, 'dispatch')
+    const { contract } = await f.stages.context(c, c.executor, c.work.operationId)
+    expect(contract).toMatchObject({ handoff: { pathBase: 'invocation-handoff',
+      delivery: { mode: 'files', paths: ['candidate.json'], reportPath: 'report.md' },
+      resultPath: 'result.json', requiredEvidence: ['candidate.json'] } })
     expect(await f.store.collect(c)).toBeNull()
     await expect(f.stages.context(c, { ...c.executor, conversationId: randomUUID() }, c.work.operationId))
       .rejects.toMatchObject({ code: 'file_producer_mismatch' })
