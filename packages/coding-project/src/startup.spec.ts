@@ -25,19 +25,10 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
     const saved: ProjectPipelineSavedConfiguration[] = []
     const instanceId = randomUUID(),
       bindingId = randomUUID()
-    const configure = jest.fn<
-      ReturnType<ProjectPipelineCommandsApi['configure']>,
-      Parameters<ProjectPipelineCommandsApi['configure']>
-    >(async (_context, request) => {
-      // Use the actual host contract: dropping a required executor must fail before start.
-      saved.push({
-        id: bindingId,
-        revision: 1,
-        createdAt: new Date().toISOString(),
-        configuration: projectPipelineConfigurationSchema.parse(request.configuration)
-      })
-      return { bindingId, revision: 1, definitionDigest: 'a'.repeat(64) }
+    const configure = jest.fn(async () => {
+      throw new Error('Delivery cannot appoint the current Assistant')
     })
+    const appointmentId = randomUUID()
     const start = jest.fn<
       ReturnType<ProjectPipelineCommandsApi['start']>,
       Parameters<ProjectPipelineCommandsApi['start']>
@@ -51,25 +42,7 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
       throw new Error('Unexpected catalog operation')
     }
     const bindings = jest.fn(async () => ({ items: saved, next: null }))
-    const list = jest.fn(async () => ({
-      canManage: true,
-      assistants: [],
-      items: [
-        {
-          contributionKey: 'coding_project',
-          configuration: {
-            ...template,
-            binding: {
-              ...template.binding,
-              limits: {
-                ...template.binding.limits!,
-                nativeModelBudget: { maxCalls: 300, maxTokens: 25000000, reservationTokens: 10000 }
-              }
-            }
-          }
-        }
-      ]
-    }))
+    const list = jest.fn(unexpectedCatalogOperation)
     f.capabilities.register(ProjectPipelineCatalogRuntimeCapability, {
       bindings,
       list,
@@ -79,6 +52,30 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
     const service = new CodingDeliveryService(f.store, f.evidence),
       conversationId = randomUUID()
     const input = { mode: 'release' as const, title: 'Start delivery', requirement: 'Deliver the requested plugin' }
+    await expect(service.start(f.context, conversationId, f.context.executor.xpertId, input)).rejects.toThrow()
+    expect(configure).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
+    saved.push({
+      id: bindingId,
+      revision: 1,
+      createdAt: new Date().toISOString(),
+      configuration: projectPipelineConfigurationSchema.parse({
+        ...template,
+        binding: {
+          ...template.binding,
+          executorBindings: {
+            ...template.binding.executorBindings,
+            coordinator: {
+              kind: 'assistant', roleKey: 'coordinator', selectionKey: f.context.executor.xpertId, appointmentId
+            }
+          },
+          limits: {
+            ...template.binding.limits,
+            nativeModelBudget: { maxCalls: 300, maxTokens: 25000000, reservationTokens: 10000 }
+          }
+        }
+      })
+    })
     const result = await service.start(f.context, conversationId, f.context.executor.xpertId, input)
 
     expect(result).toMatchObject({ instanceId, reused: false })
@@ -88,7 +85,8 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
     expect(executors?.coordinator).toEqual({
       kind: 'assistant',
       roleKey: 'coordinator',
-      selectionKey: f.context.executor.xpertId
+      selectionKey: f.context.executor.xpertId,
+      appointmentId
     })
     if (deployment === 'current-instance') {
       expect(executors?.installer).toEqual({
@@ -114,16 +112,15 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
       reused: true,
       nextAction: 'finish_coordination_turn'
     })
-    expect(configure).toHaveBeenCalledTimes(1)
+    expect(configure).not.toHaveBeenCalled()
     expect(start).toHaveBeenCalledTimes(1)
-    expect(bindings).toHaveBeenCalledTimes(1)
-    expect(list).toHaveBeenCalledTimes(1)
-    expect(list).toHaveBeenCalledWith(f.context, { protocol: 3 })
+    expect(bindings).toHaveBeenCalledTimes(2)
+    expect(list).not.toHaveBeenCalled()
     // A new delivery in the same Project reuses its saved binding, including the chosen ceiling.
     await service.start(f.context, randomUUID(), f.context.executor.xpertId, { ...input, title: 'Next delivery' })
-    expect(configure).toHaveBeenCalledTimes(1)
-    expect(list).toHaveBeenCalledTimes(1)
-    expect(bindings).toHaveBeenCalledTimes(2)
+    expect(configure).not.toHaveBeenCalled()
+    expect(list).not.toHaveBeenCalled()
+    expect(bindings).toHaveBeenCalledTimes(3)
     expect(saved[0].configuration.binding.limits?.nativeModelBudget?.maxTokens).toBe(25000000)
     expect(JSON.stringify(template)).toBe(original)
   })

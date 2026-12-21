@@ -67,7 +67,7 @@ export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.p
     presentation: { views: ['tasks', 'pipeline', 'agent_timeline'], evidenceTypes: [refs.candidateSchema, refs.verificationSchema, refs.findings, refs.deliverySchema] }
   },
   binding: { templateRef: TEMPLATE, roleBindings: {}, executorBindings: { service: { kind: 'service', roleKey: 'system', selectionKey: 'loopfactory-files' }, ...Object.fromEntries(
-    ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery'].map(key => [key, { kind: 'assistant', roleKey: key, selectionKey: `configure-${key}` }])
+    ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery'].map(key => [key, { kind: 'assistant', roleKey: key, selectionKey: null, appointmentId: null }])
   ) }, parameters: { blockingPriorities: ['P0', 'P1'] },
     limits: { maxConcurrentExecutions: 2, maxTechnicalAttemptsPerNode: 2, runTimeoutMinutes: 1440,
       nativeModelBudget: { maxCalls: 300, maxTokens: 100000000, reservationTokens: 10000 } } },

@@ -11,6 +11,7 @@ import { z } from 'zod/v3'
 import {
   ProjectAccessRuntimeCapability,
   ProjectPipelineCommandsRuntimeCapability,
+  ProjectPipelineCatalogRuntimeCapability,
   ProjectPipelinesRuntimeCapability,
   XPERT_RUNTIME_CAPABILITIES_TOKEN,
   type ProjectPipelineContext as C,
@@ -201,13 +202,20 @@ export class Store {
     const api = commands
     let phase: 'configuration' | 'start' | 'link' = 'configuration'
     try {
-      const binding = await api.configure(c, {
-        configuration: configuration(developer, reviewer, c.actor.userId),
-        requestId: row.id,
-      })
+      const bindings = await this.caps.require(ProjectPipelineCatalogRuntimeCapability).bindings(c, { protocol: 3, limit: 100 })
+      const ref = configuration().binding.templateRef
+      const selected = bindings.items.find(item => item.configuration.binding.templateRef === ref &&
+        item.configuration.binding.executorBindings?.developer?.selectionKey === developer &&
+        item.configuration.binding.executorBindings?.reviewer?.selectionKey === reviewer)
+      const dev = selected?.configuration.binding.executorBindings?.developer
+      const review = selected?.configuration.binding.executorBindings?.reviewer
+      if (dev?.kind !== 'assistant' || !dev.appointmentId || review?.kind !== 'assistant' || !review.appointmentId)
+        throw conflict('delivery_project_binding_required')
+      const binding = selected
+      if (!binding) throw conflict('delivery_project_binding_required')
       phase = 'start'
       const result = await api.start(c, {
-        bindingId: binding.bindingId,
+        bindingId: binding.id,
         context: row.id,
         triggerKey: row.id,
         title: brief.slice(0, 120),

@@ -46,7 +46,7 @@ describe('Coding delivery business boundaries', () => {
     expect(app?.projectTypes).toEqual([
       {
         key: TYPE.projectTypeKey,
-        title: { en_US: 'Coding project', zh_Hans: '编码项目' },
+        title: { en_US: 'Coding project', zh_Hans: '软件开发项目' },
         icon: { type: 'svg', value: expect.stringMatching(/^<svg\b/) },
         binding: { kind: 'project' },
         configuration: expect.any(Object)

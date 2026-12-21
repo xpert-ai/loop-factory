@@ -50,7 +50,7 @@ export function PipelineSetup({ host, sourceKind, initialTarget, disabled, onCha
         setCatalog(result)
         const first = result.templates[0]
         if (first) setSetup({ contributionKey: first.contributionKey, templateRef: first.templateRef,
-          assistants: Object.fromEntries(first.assistantSlots.map(slot => [slot.slot, result.defaultAssistantId ?? ''])), parameters: first.parameters })
+          appointmentIds: Object.fromEntries(first.assistantSlots.map(slot => [slot.slot, ''])), parameters: first.parameters })
       } else {
         const page = savedReviewPipelinesSchema.parse(value)
         setSaved(page.items.filter(item => item.sourceKind === sourceKind)); setNext(page.next)
@@ -73,7 +73,7 @@ export function PipelineSetup({ host, sourceKind, initialTarget, disabled, onCha
     const item = catalog?.templates.find(item => item.templateRef === ref)
     if (!item) return
     setSetup({ contributionKey: item.contributionKey, templateRef: item.templateRef, parameters: item.parameters,
-      assistants: Object.fromEntries(item.assistantSlots.map(slot => [slot.slot, setup?.assistants[slot.slot] || catalog?.defaultAssistantId || ''])) })
+      appointmentIds: Object.fromEntries(item.assistantSlots.map(slot => [slot.slot, ''])) })
   }
   const updateParameters = (parameters: Partial<ReviewPipelineSetup['parameters']>) => setSetup(value => value ? { ...value, parameters: { ...value.parameters, ...parameters } } : value)
   return <fieldset className="min-w-0 space-y-4" disabled={disabled}>
@@ -96,12 +96,12 @@ export function PipelineSetup({ host, sourceKind, initialTarget, disabled, onCha
         {template && setup && <>
           <div className="grid gap-3 sm:grid-cols-2">{template.assistantSlots.map(slot => <div key={slot.slot} className="min-w-0 space-y-2">
             <label className="text-sm" htmlFor={`${fieldId}-${slot.slot}`}>{platformText(slot.label, locale)}</label>
-            <Select value={setup.assistants[slot.slot] ?? ''} disabled={disabled || busy} onValueChange={id => setSetup(value => value ? { ...value, assistants: { ...value.assistants, [slot.slot]: id } } : value)}>
+            <Select value={setup.appointmentIds[slot.slot] ?? ''} disabled={disabled || busy} onValueChange={id => setSetup(value => value ? { ...value, appointmentIds: { ...value.appointmentIds, [slot.slot]: id } } : value)}>
               <SelectTrigger id={`${fieldId}-${slot.slot}`}><SelectValue placeholder={t('chooseReviewAssistant')}/></SelectTrigger>
-              <SelectContent>{catalog.assistants.map(item => <SelectItem key={item.id} value={item.id}>{item.name} · {item.publishedVersion}</SelectItem>)}</SelectContent>
+              <SelectContent>{slot.candidates.map(item => <SelectItem key={item.appointmentId} value={item.appointmentId}>{item.name} · {item.publishedVersion}</SelectItem>)}</SelectContent>
             </Select>
           </div>)}</div>
-          {!catalog.assistants.length && <p role="status" className="text-sm text-muted-foreground">{t('noReviewAssistants')}</p>}
+          {template.assistantSlots.some(slot => !slot.candidates.length) && <p role="status" className="text-sm text-muted-foreground">{t('noReviewAssistants')}</p>}
           <Collapsible className="border-t pt-3"><CollapsibleTrigger asChild><Button variant="ghost" size="sm" className="gap-2"><ChevronDown className="size-4"/>{t('reviewParameters')}</Button></CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 pt-3">
               <label className="flex items-center gap-2 text-sm"><Checkbox checked={setup.parameters.requireChecks} onCheckedChange={checked => updateParameters({ requireChecks: checked === true })}/>{t('reviewRequireChecks')}</label>

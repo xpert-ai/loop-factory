@@ -143,36 +143,19 @@ export class CodingDeliveryService {
           ? currentInstanceConfiguration
           : cliConfiguration
     const bindings = await catalog.bindings(c, { protocol: 3, limit: 100 })
-    const existing = bindings.items.find(
-      (item) =>
+    const existing = bindings.items.find((item) => {
+      const slot = item.configuration.binding.executorBindings?.coordinator
+      return (
         item.configuration.binding.templateRef === configuration.binding.templateRef &&
-        item.configuration.binding.executorBindings?.coordinator?.selectionKey === assistantId
-    )
-    const defaults = existing
-      ? configuration
-      : (await catalog.list(c, { protocol: 3 })).items.find(
-          (item) =>
-            item.contributionKey === 'coding_project' &&
-            item.configuration.binding.templateRef === configuration.binding.templateRef
-        )?.configuration
-    if (!defaults) throw new ConflictException(t('server-ai:Error.ProjectPipelineConfigurationInvalid'))
-    const binding = existing
-      ? { bindingId: existing.id }
-      : await api.configure(c, {
-          requestId: identity(c.projectId, assistantId, configuration.binding.templateRef),
-          configuration: {
-            ...defaults,
-            binding: {
-              ...defaults.binding,
-              executorBindings: {
-                ...defaults.binding.executorBindings,
-                coordinator: { kind: 'assistant', roleKey: 'coordinator', selectionKey: assistantId }
-              }
-            }
-          }
-        })
+        slot?.kind === 'assistant' &&
+        slot.roleKey === 'coordinator' &&
+        slot.selectionKey === assistantId &&
+        Boolean(slot.appointmentId)
+      )
+    })
+    if (!existing) throw new ConflictException(t('server-ai:Error.ProjectPipelineConfigurationInvalid'))
     const receipt = await api.start(c, {
-      bindingId: binding.bindingId,
+      bindingId: existing.id,
       context: id,
       triggerKey: id,
       title: input.title

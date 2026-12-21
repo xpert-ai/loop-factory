@@ -12,18 +12,17 @@ export const pipelineParametersSchema = z.object({
 }).strict()
 const localized = z.record(z.string())
 export const reviewPipelineCatalogSchema = z.object({
-  defaultAssistantId: z.string().uuid().nullable(),
-  assistants: z.array(z.object({ id: z.string().uuid(), name: z.string(), publishedVersion: z.string() })),
   templates: z.array(z.object({
     contributionKey: z.string(), templateRef: z.string(), sourceKind: reviewSourceSchema,
     title: z.string(), version: z.string(), description: localized,
-    assistantSlots: z.array(z.object({ slot: z.string(), label: localized })),
+    assistantSlots: z.array(z.object({ slot: z.string(), label: localized,
+      candidates: z.array(z.object({ appointmentId: z.string().uuid(), name: z.string(), publishedVersion: z.string() })) })),
     parameters: pipelineParametersSchema
   }))
 })
 export const reviewPipelineSetupSchema = z.object({
   contributionKey: z.string().min(1), templateRef: z.string().min(1),
-  assistants: z.record(z.string().min(1), z.string().uuid()), parameters: pipelineParametersSchema
+  appointmentIds: z.record(z.string().min(1), z.string().uuid()), parameters: pipelineParametersSchema
 }).strict()
 export const reviewPipelineConfigureSchema = reviewPipelineSetupSchema.extend({
   requestId: z.string().uuid(), sourceKind: reviewSourceSchema

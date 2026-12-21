@@ -34,11 +34,16 @@ afterEach(async () => {
   await f.db.destroy()
 })
 function startup() {
-  const configure = jest.fn(async (_context, input) => {
-    projectPipelineConfigurationSchema.parse(input.configuration)
-    return { bindingId: randomUUID(), revision: 1, definitionDigest: 'a'.repeat(64) }
-  })
-  const start = jest.fn(async () => ({
+  const configure = jest.fn(async () => { throw new Error('A delivery requires a saved binding') })
+  const saved = new CodingPipelineContribution().configurations.map(({nativeModelBudgetPolicy: _policy, ...value})=>({
+    id: randomUUID(), revision: 1, createdAt: new Date().toISOString(),
+    configuration: projectPipelineConfigurationSchema.parse({ ...value, binding: { ...value.binding,
+      executorBindings: { ...value.binding.executorBindings, coordinator: { kind: 'assistant', roleKey: 'coordinator',
+        selectionKey: f.context.executor.xpertId, appointmentId: randomUUID() } },
+      limits: { ...value.binding.limits, nativeModelBudget: { maxCalls: 300, maxTokens: 25000000, reservationTokens: 10000 } }
+    } })
+  }))
+  const start = jest.fn(async (_context, _input: { bindingId: string }) => ({
     instanceId: randomUUID(),
     runId: randomUUID(),
     roundId: randomUUID(),
@@ -48,13 +53,12 @@ function startup() {
     throw new Error('Unexpected catalog operation')
   }
   f.capabilities.register(ProjectPipelineCatalogRuntimeCapability, {
-    bindings: async () => ({ items: [], next: null }),
+    bindings: async () => ({ items: saved, next: null }),
     list: async () => ({
       canManage: true,
-      assistants: [],
       items: new CodingPipelineContribution().configurations.map(
         ({ nativeModelBudgetPolicy: _policy, ...configuration }) => ({
-          contributionKey: 'coding_project',
+          contributionKey: 'coding_project', assistants: [],
           configuration: {
             ...configuration,
             binding: {
@@ -76,7 +80,7 @@ function startup() {
     configure,
     start
   })
-  return { service: new CodingDeliveryService(f.store, f.evidence), configure, start }
+  return { service: new CodingDeliveryService(f.store, f.evidence), configure, start, saved }
 }
 async function localStage() {
   f.row.requirement = localRequirementSchema.parse({
@@ -119,7 +123,7 @@ it('registers all workflows with declaration-owned defaults and ceilings, indepe
 it('starts with empty external configuration, pins local mode and reuses the same instance', async () => {
   f.revoke()
   const allowed = jest.spyOn(f.store, 'allowed').mockRejectedValue(new Error('must not consult external destinations'))
-  const { service, configure, start } = startup(),
+  const { service, configure, start, saved } = startup(),
     conversationId = randomUUID()
   expect(await service.preflight(f.context, f.context.executor.xpertId)).toMatchObject({
     mode: 'local',
@@ -137,9 +141,11 @@ it('starts with empty external configuration, pins local mode and reuses the sam
   expect(stored.requirement).toMatchObject({ mode: 'local' })
   expect(stored.requirement).not.toHaveProperty('target')
   expect(stored.requirement).not.toHaveProperty('repository')
-  expect(configure.mock.calls[0][1].configuration.binding.templateRef).toBe('coding_project.local@1.0.0')
-  expect(configure.mock.calls[0][1].configuration.binding.limits.nativeModelBudget.maxTokens).toBe(25000000)
-  expect(configure.mock.calls[0][1].configuration).not.toHaveProperty('nativeModelBudgetPolicy')
+  expect(configure).not.toHaveBeenCalled()
+  const selected = saved.find(item=>item.id===start.mock.calls[0][1].bindingId)!
+  expect(selected.configuration.binding.templateRef).toBe('coding_project.local@1.0.0')
+  expect(selected.configuration.binding.limits?.nativeModelBudget?.maxTokens).toBe(25000000)
+  expect(selected.configuration).not.toHaveProperty('nativeModelBudgetPolicy')
   f.setDefaultMode('release')
   expect(await service.start(f.context, conversationId, f.context.executor.xpertId, input)).toMatchObject({
     reused: true,

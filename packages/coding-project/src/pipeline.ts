@@ -126,7 +126,7 @@ export const configuration = projectPipelineConfigurationSchema.parse({
     templateRef: 'coding_project.delivery@1.0.0',
     roleBindings: { publisher: { kind: 'human', selectionKey: 'coding_project.project_managers' } },
     executorBindings: {
-      coordinator: { kind: 'assistant', roleKey: 'coordinator', selectionKey: 'configure-coordinator' }
+      coordinator: { kind: 'assistant', roleKey: 'coordinator', selectionKey: null, appointmentId: null }
     },
     parameters: {},
     limits: {

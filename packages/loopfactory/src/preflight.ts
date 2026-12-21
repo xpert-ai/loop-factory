@@ -71,8 +71,10 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
     }
     const assignments = Object.values(binding.configuration.binding.executorBindings ?? {})
       .filter(item => item.kind === 'assistant')
-    const published = assignments.length > 0 && assignments.every(item =>
-      catalog.assistants.some(assistant => assistant.id === item.selectionKey && Boolean(assistant.publishedVersion)))
+    const candidates = templates.find(item => item.configuration.binding.templateRef === binding.configuration.binding.templateRef)?.assistants ?? []
+    const published = assignments.length > 0 && assignments.every(item => item.kind === 'assistant' &&
+      candidates.some(assistant => assistant.id === item.selectionKey && assistant.appointmentId === item.appointmentId &&
+        assistant.roleKey === item.roleKey && Boolean(assistant.publishedVersion)))
     add('roles', published ? 'passed' : 'blocked', published ? 'roles_published' : 'roles_unavailable')
     if (!published) result.nextActions.push('publish_and_bind_roles')
   }

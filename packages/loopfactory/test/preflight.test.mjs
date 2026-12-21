@@ -11,9 +11,9 @@ function fixture(ref = templateRef) {
   const registry = new DefaultRuntimeCapabilityRegistry()
   const context = { actor: { tenantId: 'tenant', organizationId: 'org', userId: 'owner' }, projectId: 'project' }
   const state = { readable: true, source: 'ready', valid: true, sourceReads: 0,
-    assistants: ['developer', 'verifier'].map(id => ({ id, name: id, publishedVersion: '1' })) }
+    assistants: ['developer', 'verifier'].map(id => ({ id, name: id, appointmentId: 'term-' + id, roleKey: id, publishedVersion: '1' })) }
   const binding = id => ({ id, revision: 1, configuration: { template: {}, binding: { templateRef: ref,
-    executorBindings: Object.fromEntries(state.assistants.map(role => [role.id, { kind: 'assistant', selectionKey: role.id }])) } } })
+    executorBindings: Object.fromEntries(state.assistants.map(role => [role.id, { kind: 'assistant', roleKey: role.id, appointmentId: role.appointmentId, selectionKey: role.id }])) } } })
   state.bindings = [binding('one')]
   registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
     assert.deepEqual(input.actor, context.actor)
@@ -23,7 +23,7 @@ function fixture(ref = templateRef) {
   registry.register(ProjectPipelineCatalogRuntimeCapability, {
     async list(scope, options) {
       assert.deepEqual(scope, context); assert.equal(options.protocol, 3)
-      return { items: [{ configuration: binding('catalog').configuration }], assistants: state.assistants, canManage: true }
+      return { items: [{ contributionKey: 'loopfactory-files', configuration: binding('catalog').configuration, assistants: state.assistants }], canManage: true }
     },
     async bindings(scope) { assert.deepEqual(scope, context); return { items: state.bindings, next: null } },
     async binding(scope, id) {

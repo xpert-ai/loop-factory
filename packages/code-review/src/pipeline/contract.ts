@@ -34,8 +34,9 @@ export type ReviewPipelineEvidenceContent = z.output<typeof pipelineSnapshotSche
   z.output<typeof pipelineChecksSchema> | z.output<typeof pipelineDeliverySchema> | z.output<typeof pipelineLocalDeliverySchema>
 export type ReviewPipelineDeliveryReceipt = z.output<typeof pipelineDeliverySchema>
 const attach = { id: idSchema, revision: z.number().int().positive(), projectId: idSchema, requestId: idSchema }
+const selectedAssistant = z.object({ id: idSchema, appointmentId: idSchema }).strict()
 export const attachPipelineSchema = z.union([
-  z.object({ ...attach, assistants: z.object({ correctness: idSchema, security: idSchema, verifier: idSchema }).strict(), parameters: pipelineParametersSchema }).strict(),
+  z.object({ ...attach, assistants: z.object({ correctness: selectedAssistant, security: selectedAssistant, verifier: selectedAssistant }).strict(), parameters: pipelineParametersSchema }).strict(),
   z.object({ ...attach, bindingId: idSchema }).strict()
 ])
 

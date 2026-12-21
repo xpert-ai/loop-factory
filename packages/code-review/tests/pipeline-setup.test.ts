@@ -12,6 +12,7 @@ import type { Scope } from '../src/domain.js'
 function fixture() {
   const capabilities = new DefaultRuntimeCapabilityRegistry(), contribution = new ReviewPipelineContribution()
   const s: Scope = { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID(), assistantId: randomUUID(), workspaceId: randomUUID() }
+  const appointmentId = randomUUID()
   const projectId = randomUUID(), saved = new Map<string, ProjectPipelineSavedConfiguration>()
   let allowed = true, configured = 0
   capabilities.register(ProjectAccessRuntimeCapability, {
@@ -23,15 +24,18 @@ function fixture() {
     }
   })
   capabilities.register(ProjectPipelineCatalogRuntimeCapability, {
-    async list() { return { canManage: true, assistants: [{ id: s.assistantId, name: 'Reviewer', publishedVersion: '2' }],
+    async list() { return { canManage: true,
       items: contribution.configurations.map(configuration => ({ contributionKey: contribution.key, configuration,
+        assistants: [{ id: s.assistantId, name: 'Reviewer', publishedVersion: '2', roleKey: 'reviewer', appointmentId }],
         form: contribution.forms.find(form => form.templateRef === configuration.binding.templateRef) })) } },
     async configure(_context, input) {
       const prior = saved.get(input.requestId)
       if (prior) return { bindingId: prior.id, revision: 1, definitionDigest: 'a'.repeat(64) }
       const source = contribution.configurations.find(item => item.binding.templateRef === input.templateRef)!
       const form = contribution.forms.find(item => item.templateRef === input.templateRef)!
-      const configuration = configureProjectPipelineFromForm(source, form, input)
+      const configuration = configureProjectPipelineFromForm(source, form, { ...input, assistants: {
+        correctness: { xpertId: s.assistantId, appointmentId: input.appointmentIds.correctness }
+      } })
       saved.set(input.requestId, { id: input.requestId, revision: 1, createdAt: new Date().toISOString(), configuration }); configured++
       return { bindingId: input.requestId, revision: 1, definitionDigest: 'a'.repeat(64) }
     },
@@ -47,7 +51,7 @@ function fixture() {
     async start() { throw new Error('unused') }, async nextRound() { throw new Error('unused') },
     async cancel() { throw new Error('unused') }, async decide() { throw new Error('unused') }
   })
-  return { catalog: new ReviewPipelineCatalog(capabilities), s, projectId, saved, configured: () => configured,
+  return { appointmentId, catalog: new ReviewPipelineCatalog(capabilities), s, projectId, saved, configured: () => configured,
     revoke: () => { allowed = false } }
 }
 
@@ -56,7 +60,8 @@ test('template selection works with no saved configuration and filters by explic
   assert.equal(f.saved.size, 0)
   const catalog = await f.catalog.list(f.s, f.projectId, 'github')
   assert.deepEqual(catalog.templates.map(item => item.templateRef), ['code-review.pull-request@1.0.0', 'code-review.pull-request-light@1.0.0'])
-  assert.equal(catalog.defaultAssistantId, f.s.assistantId)
+  assert.equal(catalog.templates[0].assistantSlots[0].candidates[0].appointmentId, f.appointmentId)
+  assert.equal(catalog.templates[0].assistantSlots[2].candidates.length, 0)
   assert.equal(catalog.templates[0].assistantSlots.length, 3)
   assert.equal(catalog.templates[1].assistantSlots.length, 1)
   const local = await f.catalog.list(f.s, f.projectId, 'local_git')
@@ -65,7 +70,7 @@ test('template selection works with no saved configuration and filters by explic
 test('inline configuration uses the registered template and returns a reusable binding with retry identity', async () => {
   const f = fixture(), requestId = randomUUID()
   const input = { requestId, sourceKind: 'github' as const, contributionKey: 'code-review', templateRef: 'code-review.pull-request-light@1.0.0',
-    assistants: { correctness: f.s.assistantId }, parameters: { requireChecks: false, requiredChecks: ['unit'], blockingPriorities: ['P0' as const] } }
+    appointmentIds: { correctness: f.appointmentId }, parameters: { requireChecks: false, requiredChecks: ['unit'], blockingPriorities: ['P0' as const] } }
   const result = await f.catalog.configure(f.s, f.projectId, input)
   assert.deepEqual(result, { projectId: f.projectId, bindingId: requestId })
   assert.deepEqual(await f.catalog.configure(f.s, f.projectId, input), result)
@@ -79,7 +84,7 @@ test('inline configuration uses the registered template and returns a reusable b
 test('repository publication binds the selected Assistants once per source configuration and publication mode', async () => {
   const f = fixture()
   const source = await f.catalog.configure(f.s, f.projectId, { requestId: randomUUID(), sourceKind: 'github', contributionKey: 'code-review',
-    templateRef: 'code-review.pull-request-light@1.0.0', assistants: { correctness: f.s.assistantId },
+    templateRef: 'code-review.pull-request-light@1.0.0', appointmentIds: { correctness: f.appointmentId },
     parameters: { requireChecks: true, requiredChecks: ['build'], blockingPriorities: ['P1'] } })
   for (const mode of ['store', 'comment'] as const) {
     const bindingId = (await f.catalog.configurePublication(f.s, source, mode))!
@@ -97,12 +102,12 @@ test('repository publication binds the selected Assistants once per source confi
 test('inline setup rejects source mismatch, unregistered versions, unauthorized Assistants and topology overrides', async () => {
   const f = fixture()
   const input = { requestId: randomUUID(), sourceKind: 'github' as const, contributionKey: 'code-review', templateRef: 'code-review.pull-request-light@1.0.0',
-    assistants: { correctness: f.s.assistantId }, parameters: { requireChecks: true, requiredChecks: [], blockingPriorities: ['P0' as const] } }
+    appointmentIds: { correctness: f.appointmentId }, parameters: { requireChecks: true, requiredChecks: [], blockingPriorities: ['P0' as const] } }
   await assert.rejects(f.catalog.configure(f.s, f.projectId, { ...input, templateRef: 'code-review.local-git@1.0.0' }), /pipeline_template_unavailable/)
   await assert.rejects(f.catalog.configure(f.s, f.projectId, { ...input, templateRef: 'code-review.pull-request-light@9.0.0' }), /pipeline_template_unavailable/)
   await assert.rejects(f.catalog.configure(f.s, f.projectId, { ...input, contributionKey: 'another-plugin' }), /pipeline_template_unavailable/)
-  await assert.rejects(f.catalog.configure(f.s, f.projectId, { ...input, assistants: { correctness: randomUUID() } }), /pipeline_assistant_required/)
-  await assert.rejects(f.catalog.configure(f.s, f.projectId, { ...input, assistants: { correctness: f.s.assistantId, owner: f.s.assistantId } }), /pipeline_assistant_required/)
+  await assert.rejects(f.catalog.configure(f.s, f.projectId, { ...input, appointmentIds: { correctness: randomUUID() } }), /pipeline_assistant_required/)
+  await assert.rejects(f.catalog.configure(f.s, f.projectId, { ...input, appointmentIds: { correctness: f.appointmentId, owner: f.s.assistantId } }), /pipeline_assistant_required/)
   assert.equal(reviewPipelineConfigureSchema.safeParse({ ...input, configuration: { nodes: [] } }).success, false)
   assert.equal(reviewPipelineSetupSchema.safeParse({ ...input, parameters: { ...input.parameters, blockingPriorities: [] } }).success, false)
   assert.equal(f.configured(), 0)

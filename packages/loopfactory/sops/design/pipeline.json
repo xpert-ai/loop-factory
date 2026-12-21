@@ -391,17 +391,20 @@
     "executorBindings": {
       "coordinator": {
         "kind": "assistant",
-        "selectionKey": "configure-coordinator",
+        "selectionKey": null,
+        "appointmentId": null,
         "roleKey": "coordinator"
       },
       "designer": {
         "kind": "assistant",
-        "selectionKey": "configure-designer",
+        "selectionKey": null,
+        "appointmentId": null,
         "roleKey": "designer"
       },
       "reviewer": {
         "kind": "assistant",
-        "selectionKey": "configure-reviewer",
+        "selectionKey": null,
+        "appointmentId": null,
         "roleKey": "reviewer"
       }
     },

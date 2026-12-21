@@ -20,9 +20,9 @@ export const plugin: XpertPlugin<z.input<typeof configSchema>> = {
     artifactNamespace: manifest.xpert.module.artifactNamespace,
     category: 'middleware',
     author: 'XpertAI',
-    displayName: label('Coding Projects', '编码项目'),
+    displayName: label('Coding Projects', '软件开发项目'),
     icon: brandIcons.coding,
-    description: label(manifest.description, '编码项目、独立验收、人工发布确认与跨实例交付流水线。'),
+    description: label(manifest.description, '软件开发项目、独立验收、人工发布确认与跨实例交付流水线。'),
     targetApps: ['xpert'],
     targetAppMeta: {
       xpert: {
@@ -50,7 +50,7 @@ export const plugin: XpertPlugin<z.input<typeof configSchema>> = {
             {
               type: 'skill',
               name: 'coding-project-delivery',
-              displayName: label('Coding Project delivery', '编码项目交付'),
+              displayName: label('Coding Project delivery', '软件开发项目交付'),
               description: label(
                 'Coordinate development, independent review and formal acceptance.',
                 '协调开发、独立评审与正式验收。'
@@ -69,12 +69,12 @@ export const plugin: XpertPlugin<z.input<typeof configSchema>> = {
               type: 'app',
               name: 'coding',
               icon: brandIcons.coding,
-              displayName: label('Coding Projects', '编码项目'),
+              displayName: label('Coding Projects', '软件开发项目'),
               projectTypes: [
                 {
                   key: 'coding',
                   icon: brandIcons.coding,
-                  title: label('Coding project', '编码项目'),
+                  title: label('Coding project', '软件开发项目'),
                   binding: { kind: 'project' },
                   configuration: { schema: codingProjectConfigurationSchema }
                 }

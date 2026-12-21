@@ -43,7 +43,7 @@ describe('release an existing accepted task', () => {
                 ...configuration,
                 binding: {
                   ...configuration.binding,
-                  executorBindings: { coordinator: { selectionKey: f.context.executor.xpertId } }
+                  executorBindings: { coordinator: { kind: 'assistant', roleKey: 'coordinator', selectionKey: f.context.executor.xpertId, appointmentId: randomUUID() } }
                 }
               }
             }

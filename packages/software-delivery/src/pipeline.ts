@@ -49,8 +49,8 @@ const policy = (
 const edge = (from: string, to: string, outcome?: string) =>
   outcome ? { from, to, outcome } : { from, to }
 export function configuration(
-  developer = 'select-developer',
-  reviewer = 'select-reviewer',
+  developer?: { id: string; appointmentId: string },
+  reviewer?: { id: string; appointmentId: string },
   owner?: string,
 ) {
   return projectPipelineConfigurationSchema.parse({
@@ -209,12 +209,14 @@ export function configuration(
         developer: {
           kind: 'assistant',
           roleKey: 'developer',
-          selectionKey: developer,
+          selectionKey: developer?.id ?? null,
+          appointmentId: developer?.appointmentId ?? null,
         },
         reviewer: {
           kind: 'assistant',
           roleKey: 'reviewer',
-          selectionKey: reviewer,
+          selectionKey: reviewer?.id ?? null,
+          appointmentId: reviewer?.appointmentId ?? null,
         },
         service: {
           kind: 'service',
@@ -243,6 +245,15 @@ export function configuration(
 export class Contribution {
   readonly key = ns
   readonly configurations = [configuration()]
+  readonly forms = [{
+    templateRef: ns + '.delivery@' + definitionVersion,
+    description: { en_US: 'Select the developer and reviewer for software delivery.', zh_Hans: '选择软件交付的开发与审查助手。' },
+    assistantSlots: [
+      { slot: 'developer', label: { en_US: 'Developer', zh_Hans: '开发' } },
+      { slot: 'reviewer', label: { en_US: 'Reviewer', zh_Hans: '审查' } },
+    ],
+    parameters: [],
+  }]
   readonly descriptors: ProjectPipelineExtensionDescriptor[] = [
     { kind: 'schema', ref: ref('subject') },
     { kind: 'schema', ref: ref('result') },

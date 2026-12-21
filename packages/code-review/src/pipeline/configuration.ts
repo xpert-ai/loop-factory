@@ -6,7 +6,7 @@ import { refs } from './contract.js'
 import { REVIEW_PROJECT_TYPE } from '../domain.js'
 import { localReviewStageDescriptors } from './local-stage-contract.js'
 
-export function reviewPipelineConfiguration(assistants = { correctness: 'select-correctness', security: 'select-security', verifier: 'select-verifier' },
+export function reviewPipelineConfiguration(assistants?: Record<'correctness' | 'security' | 'verifier', { id: string; appointmentId: string }>,
   parameters = { requireChecks: true, requiredChecks: [] as string[], blockingPriorities: ['P0', 'P1'] }) {
   return projectPipelineConfigurationSchema.parse({ schemaVersion: 1,
     template: { key: 'code-review.pull-request', version: '1.0.0', title: 'Code Review', executionAuthority: 'platform',
@@ -55,9 +55,9 @@ export function reviewPipelineConfiguration(assistants = { correctness: 'select-
       failurePolicy: { requiredNodeFailure: 'block_and_attention', unknownExecution: 'inspect_without_replay' } },
     binding: { templateRef: 'code-review.pull-request@1.0.0', roleBindings: { owner: { kind: 'human', selectionKey: 'project-managers' } },
       executorBindings: { service: { kind: 'service', roleKey: 'system', selectionKey: 'code-review-services' },
-        correctness: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants.correctness },
-        security: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants.security },
-        verifier: { kind: 'assistant', roleKey: 'verifier', selectionKey: assistants.verifier } }, parameters,
+        correctness: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants?.correctness?.id ?? null, appointmentId: assistants?.correctness?.appointmentId ?? null },
+        security: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants?.security?.id ?? null, appointmentId: assistants?.security?.appointmentId ?? null },
+        verifier: { kind: 'assistant', roleKey: 'verifier', selectionKey: assistants?.verifier?.id ?? null, appointmentId: assistants?.verifier?.appointmentId ?? null } }, parameters,
       limits: { maxConcurrentExecutions: 2, maxTechnicalAttemptsPerNode: 2, runTimeoutMinutes: 60 } } })
 }
 export function localReviewPipelineConfiguration(assistants?: Parameters<typeof reviewPipelineConfiguration>[0],
@@ -78,9 +78,9 @@ export function localReviewPipelineConfiguration(assistants?: Parameters<typeof 
   return projectPipelineConfigurationSchema.parse(config)
 }
 /** A single reviewer still uses the platform coordinator, CI and the same human approval. */
-export function lightweightReviewPipelineConfiguration(reviewer = 'select-reviewer',
+export function lightweightReviewPipelineConfiguration(reviewer?: { id: string; appointmentId: string },
   parameters?: Parameters<typeof reviewPipelineConfiguration>[1]) {
-  const config = reviewPipelineConfiguration({ correctness: reviewer, security: reviewer, verifier: reviewer }, parameters)
+  const config = reviewPipelineConfiguration(reviewer && { correctness: reviewer, security: reviewer, verifier: reviewer }, parameters)
   if (config.template.executionAuthority !== 'platform') throw new Error('Managed review template required')
   config.template.key = 'code-review.pull-request-light'
   config.template.title = 'Code Review · 轻量审查'

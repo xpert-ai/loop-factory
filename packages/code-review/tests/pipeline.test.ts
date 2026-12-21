@@ -29,10 +29,12 @@ test('Code Review declares a portable parallel pipeline with complete registered
 })
 test('Code Review exposes typed public configuration without allowing a topology or approval override', () => {
   projectPipelineContributionSchema.parse(new ReviewPipelineContribution())
-  const assistants = { correctness: randomUUID(), security: randomUUID(), verifier: randomUUID() }
+  const pair = () => ({ id: randomUUID(), appointmentId: randomUUID() })
+  const rows = { correctness: pair(), security: pair(), verifier: pair() }
+  const assistants = Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, { xpertId: row.id, appointmentId: row.appointmentId }]))
   const parameters = { requireChecks: false, requiredChecks: ['unit'], blockingPriorities: ['P0'] }
   assert.deepEqual(configureProjectPipelineFromForm(reviewPipelineConfiguration(), reviewPipelineConfigurationForm, { assistants, parameters }),
-    reviewPipelineConfiguration(assistants, parameters))
+    reviewPipelineConfiguration(rows, parameters))
   assert.throws(() => configureProjectPipelineFromForm(reviewPipelineConfiguration(), reviewPipelineConfigurationForm, {
     assistants, parameters: { ...parameters, blockingPriorities: [] } }))
 })
@@ -137,7 +139,8 @@ test('Code Review fresh schema and governed plugin operations', { skip: !url }, 
   const parameters = { requireChecks: true, requiredChecks: ['test'], blockingPriorities: ['P0', 'P1'] as Array<'P0' | 'P1'> }
   await t.test('attaches a saved Project binding only after validating the exact supported configuration', async () => {
     const bindingId = randomUUID()
-    const configured = reviewPipelineConfiguration({ correctness: randomUUID(), security: randomUUID(), verifier: randomUUID() }, parameters)
+    const pair = () => ({ id: randomUUID(), appointmentId: randomUUID() })
+    const configured = reviewPipelineConfiguration({ correctness: pair(), security: pair(), verifier: pair() }, parameters)
     let valid = true
     capabilities.register(ProjectPipelineCatalogRuntimeCapability, {
       async list() { throw new Error('unused') }, async configure() { throw new Error('unused') }, async bindings() { throw new Error('unused') },
@@ -158,7 +161,7 @@ test('Code Review fresh schema and governed plugin operations', { skip: !url }, 
     assert.equal(startedBinding, bindingId); assert.equal(configureCalls, before)
   })
   await service.attach(s, { id: root.id, revision: root.revision, projectId, requestId: randomUUID(),
-    assistants: { correctness: randomUUID(), security: randomUUID(), verifier: randomUUID() }, parameters })
+    assistants: { correctness: { id: randomUUID(), appointmentId: randomUUID() }, security: { id: randomUUID(), appointmentId: randomUUID() }, verifier: { id: randomUUID(), appointmentId: randomUUID() } }, parameters })
   const pipelineRoot = await service.root({ projectId, actor }, root.id)
   assert.deepEqual(pipelineRoot.scope.runtime, { projectId })
   assert.equal(pipelineRoot.scope.userId, actor.userId)

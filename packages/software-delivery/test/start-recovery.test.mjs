@@ -7,13 +7,13 @@ import { Store } from '../dist/store.js'
 import { configuration, definitionVersion } from '../dist/pipeline.js'
 import { digest, type } from '../dist/domain.js'
 import { startFailure } from '../dist/start-failure.js'
-import { ProjectAccessRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, describeXpertToolProvider } from '@xpert-ai/plugin-sdk'
+import { ProjectPipelineCatalogRuntimeCapability, ProjectAccessRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, describeXpertToolProvider } from '@xpert-ai/plugin-sdk'
 
 function fixture() {
   const c = { projectId: randomUUID(), actor: { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID() } }
   const coordinator = randomUUID(), developer = randomUUID(), reviewer = randomUUID(), key = randomUUID()
   const records = new Map(), runs = new Map(), definitions = new Map([['0.1.0', 'original-definition']])
-  const state = { failConfigure: false, failAfterStart: false, configurationRequests: [], startRequests: [] }
+  const state = { failConfigure: false, failAfterStart: false, startRequests: [] }
   const target = { repository: 'example/service', base: 'main' }
   const access = { role: 'owner', applicationKey: type.applicationKey, projectTypeKey: type.projectTypeKey,
     assistantIds: [developer, reviewer], applicationBindings: { coordinatorId: coordinator, roles: { developer, reviewer } } }
@@ -30,16 +30,14 @@ function fixture() {
     async update(where, patch) { const row = [...records.values()].find(row => row.id === where.id); Object.assign(row, patch) },
   }
   const conflict = () => ({ getResponse: () => ({ code: 'DEFINITION_VERSION_IMMUTABLE', message: 'Saved definition differs', privateField: 'not-public' }), getStatus: () => 409 })
+  const publishedBinding = {
+    id: randomUUID(),
+    configuration: configuration({ id: developer, appointmentId: randomUUID() }, { id: reviewer, appointmentId: randomUUID() }, coordinator)
+  }
   const commands = {
-    async configure(_c, request) {
-      state.configurationRequests.push(request)
-      if (state.failConfigure) throw conflict()
-      const template = request.configuration.template, existing = definitions.get(template.version)
-      if (existing && existing !== digest(template)) throw conflict()
-      definitions.set(template.version, digest(template))
-      return { bindingId: request.requestId }
-    },
+    async configure() { assert.fail('Intake must not create a binding') },
     async start(_c, request) {
+      assert.equal(request.bindingId, publishedBinding.id)
       state.startRequests.push(request)
       if (!runs.has(request.triggerKey)) runs.set(request.triggerKey, randomUUID())
       if (state.failAfterStart) throw Error('Response interrupted after commit')
@@ -49,6 +47,14 @@ function fixture() {
   const destinations = { pending: async () => null, target: async () => target }
   const store = new Store({ getRepository: () => repository }, { require: token => {
     if (token === ProjectAccessRuntimeCapability) return { assertManage: async () => access, listReadable: async () => [{ projectId: c.projectId }] }
+    if (token === ProjectPipelineCatalogRuntimeCapability) return { async bindings(context, query) {
+      assert.equal(context.projectId, c.projectId)
+      assert.equal(query.protocol, 3)
+      if (state.failConfigure) throw conflict()
+      const { template } = publishedBinding.configuration
+      definitions.set(template.version, digest(template))
+      return { items: [publishedBinding], next: null }
+    } }
     assert.equal(token, ProjectPipelineCommandsRuntimeCapability)
     return commands
   } }, destinations)
@@ -61,7 +67,7 @@ test('a released definition keeps its digest; changing labels requires a new ver
   assert.equal(definitionVersion, '1.1.0')
   assert.equal(current.binding.templateRef, current.template.key + '@' + definitionVersion)
   assert.equal(digest(current.template), published[definitionVersion], 'Publish a new definition version when its content changes')
-  assert.equal(digest(configuration(randomUUID(), randomUUID(), randomUUID()).template), published[definitionVersion])
+  assert.equal(digest(configuration({ id: randomUUID(), appointmentId: randomUUID() }, { id: randomUUID(), appointmentId: randomUUID() }, randomUUID()).template), published[definitionVersion])
 })
 
 test('definition conflict returns its code and saved identity; recovery retains old definitions and starts exactly once', async () => {

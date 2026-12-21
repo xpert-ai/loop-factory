@@ -428,22 +428,26 @@
     "executorBindings": {
       "coordinator": {
         "kind": "assistant",
-        "selectionKey": "configure-coordinator",
+        "selectionKey": null,
+        "appointmentId": null,
         "roleKey": "coordinator"
       },
       "planner": {
         "kind": "assistant",
-        "selectionKey": "configure-planner",
+        "selectionKey": null,
+        "appointmentId": null,
         "roleKey": "planner"
       },
       "operator": {
         "kind": "assistant",
-        "selectionKey": "configure-operator",
+        "selectionKey": null,
+        "appointmentId": null,
         "roleKey": "operator"
       },
       "verifier": {
         "kind": "assistant",
-        "selectionKey": "configure-verifier",
+        "selectionKey": null,
+        "appointmentId": null,
         "roleKey": "verifier"
       }
     },
