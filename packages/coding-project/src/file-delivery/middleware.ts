@@ -3,7 +3,7 @@ import { Injectable, HttpException } from '@nestjs/common'
 import { tool } from '@langchain/core/tools'
 import { AIMessage } from '@langchain/core/messages'
 import { z } from 'zod/v3'
-import { ProjectPipelineCommandsRuntimeCapability, AgentMiddlewareStrategy, type AgentMiddleware, type IAgentMiddlewareStrategy,
+import { AgentInvocationRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, AgentMiddlewareStrategy, type AgentMiddleware, type IAgentMiddlewareStrategy,
   type IAgentMiddlewareContext, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { FileDeliveryStore } from './store'
@@ -102,7 +102,8 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
       }),
       tool(input => call(() => this.implementation.register(scope(), runtimeScopeSchema.parse({ tenantId: context.tenantId,
         organizationId: context.organizationId, userId: context.userId, projectId: context.projectId, workspaceId: context.workspaceId,
-        xpertId: context.xpertId, conversationId: context.conversationId, executionId: context.executionId, agentKey: context.agentKey }), input)), {
+        xpertId: context.xpertId, conversationId: context.conversationId, executionId: context.executionId, agentKey: context.agentKey }), input,
+        context.runtime.capabilities?.get(AgentInvocationRuntimeCapability))), {
         name: 'file_delivery_register_task', schema: operation.extend({ taskId: z.string().uuid(), executionId: z.string().uuid() }),
         description: 'Register the exact Project task execution already dispatched by this developer conversation to an authorized Runtime with the LoopFactory file-handoff contribution. Use returned execution IDs, never a runtime binding ID. Registration completes dispatch only; the platform waits for this original Invocation. Then finish this turn.',
         metadata: { toolName: label('Register implementation task', '登记真实实现任务') }

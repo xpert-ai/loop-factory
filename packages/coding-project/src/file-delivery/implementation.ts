@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { In, IsNull, Raw } from 'typeorm'
 import {
   AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, isAgentInvocationTerminal,
-  type ProjectPipelineAssistantContext, type ProjectPipelineContext, type ProjectPipelineOperationContext, type RuntimeIdentityScope
+  type AgentInvocationApi, type ProjectPipelineAssistantContext, type ProjectPipelineContext, type ProjectPipelineOperationContext, type RuntimeIdentityScope
 } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
 import { FileDeliveryStore, operationRoot, where } from './store'
@@ -51,7 +51,7 @@ export class FileImplementation {
   }
 
   async register(c: ProjectPipelineContext, caller: RuntimeIdentityScope,
-    input: { operationId: string; taskId: string; executionId: string }) {
+    input: { operationId: string; taskId: string; executionId: string }, invocations: Pick<AgentInvocationApi, 'inspect'> | undefined) {
     const row = await this.store.operation(c, input.operationId), executor = row.context.executor
     if (!['dispatch', 'implementation'].includes(row.phase) || !executor ||
       executor.conversationId !== caller.conversationId || executor.xpertId !== caller.xpertId ||
@@ -67,7 +67,10 @@ export class FileImplementation {
     const graph = await this.store.capabilities.require(ProjectTasksRuntimeCapability).graph(c)
     const attempt = graph.executions.find(item => item.id === input.executionId && item.taskId === input.taskId)
     if (!attempt?.invocationId) throw new FileDeliveryError('file_task_execution_required')
-    const invocation = await this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope).inspect(attempt.invocationId)
+    // The tool may only inspect through the host-bound execution. Background collection uses the stored binding.
+    if (!invocations) throw new FileDeliveryError('file_invocation_api_unavailable',
+      'The current execution has no scoped invocation API. Keep the existing task and report the configuration issue.')
+    const invocation = await invocations.inspect(attempt.invocationId)
     if (!matchesInvocation(scope, attempt.invocationId, invocation)) throw new FileDeliveryError('file_runtime_scope_mismatch')
     const { bindingId, provider, reference, revision } = invocation.request.target
     const saved = dispatchSchema.parse({ schemaVersion: 1, operationId: row.id, taskId: input.taskId,

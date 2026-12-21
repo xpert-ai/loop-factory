@@ -89,9 +89,28 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     const { taskId, executionId } = task.input
     const executions = [{ id: executionId, taskId, invocationId: task.invocation.id }]
     f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => ({ executions }) })
-    const register = (input = task.input) => f.implementation.register(c, task.scope, input)
+    const register = (input = task.input) => f.implementation.register(c, task.scope, input, { inspect: task.inspect })
     return { ...task, adapter, register, executions }
   }
+
+  it('fails closed without a bound invocation API even if a background factory exists', async () => {
+    const s = await attempt()
+    await expect(f.implementation.register(s.c, s.scope, s.input, undefined))
+      .rejects.toMatchObject({ code: 'file_invocation_api_unavailable' })
+    expect(s.inspect).not.toHaveBeenCalled()
+    expect(await f.implementation.registered(f.scope, s.scope)).toBe(false)
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('uses only the bound inspector and rejects a receipt from a different conversation', async () => {
+    const s = await attempt()
+    const inspect = jest.fn(async () => ({ ...s.invocation, scope: { ...s.invocation.scope, conversationId: randomUUID() } }))
+    await expect(f.implementation.register(s.c, s.scope, s.input, { inspect }))
+      .rejects.toMatchObject({ code: 'file_runtime_scope_mismatch' })
+    expect(inspect).toHaveBeenCalledWith(s.invocation.id)
+    expect(s.inspect).not.toHaveBeenCalled()
+    expect(await f.implementation.registered(f.scope, s.scope)).toBe(false)
+  })
 
   it.each([
     ['missing-operation', 'file_candidate_operation_invalid'],
@@ -209,7 +228,7 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     expect(next.input.operationId).not.toBe(first.input.operationId)
     expect(next.c.executor.conversationId).not.toBe(first.c.executor.conversationId)
     expect(await f.implementation.registered(f.scope, next.scope)).toBe(false)
-    await expect(f.implementation.register(next.c, first.scope, next.input)).rejects.toMatchObject({ code: 'file_producer_mismatch' })
+    await expect(f.implementation.register(next.c, first.scope, next.input, { inspect: first.inspect })).rejects.toMatchObject({ code: 'file_producer_mismatch' })
     await next.register()
     const outputs = await next.adapter.collect(next.c)
     expect(Object.keys(outputs)).toEqual(['candidate'])
@@ -247,7 +266,7 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     const registered = await s.register()
     const restarted = new FileImplementation(f.store)
     expect(await restarted.registered(f.scope, s.scope)).toBe(true)
-    expect(await restarted.register(f.scope, s.scope, s.input)).toEqual(registered)
+    expect(await restarted.register(f.scope, s.scope, s.input, undefined)).toEqual(registered)
     expect(s.inspect).toHaveBeenCalledTimes(1)
     expect(await new FileImplementationOperation(f.stages, restarted).collect(s.c)).toHaveProperty('candidate')
     expect(s.start).not.toHaveBeenCalled()
@@ -564,12 +583,14 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
       source: { kind: 'plugin' as const, scopeKey: 'system:global', pluginName: 'new-adapter', pluginVersion: '1.0.0' } }))
     f.capabilities.register(codingIntegrations, { sources: async () => [], pin, readHandoff: () => { throw Error('unused') } })
     f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => ({ executions: [{ id: executionId, taskId, invocationId }] }) })
-    f.capabilities.register(AgentRuntimeFactoryCapability.id, { createScopedApi: () => ({ inspect: async () => ({ id: invocationId,
+    const inspect = jest.fn().mockResolvedValue({ id: invocationId,
       scope: { ...f.actor, projectId: f.projectId, workspaceId: caller.workspaceId, callerAgentKey: caller.agentKey,
-        conversationId: c.executor.conversationId, callerXpertId: c.executor.xpertId }, request: { target } }) }) })
-    const input = { operationId: row.id, taskId, executionId }, saved = await f.implementation.register(c, caller, input)
-    expect(await f.implementation.register(c, caller, input)).toEqual(saved)
-    await expect(f.implementation.register(c, { ...caller, workspaceId: randomUUID() }, input))
+        conversationId: c.executor.conversationId, callerXpertId: c.executor.xpertId }, request: { target } })
+    const input = { operationId: row.id, taskId, executionId }
+    const saved = await f.implementation.register(c, caller, input, { inspect })
+    expect(inspect).toHaveBeenCalledWith(invocationId)
+    expect(await f.implementation.register(c, caller, input, undefined)).toEqual(saved)
+    await expect(f.implementation.register(c, { ...caller, workspaceId: randomUUID() }, input, { inspect }))
       .rejects.toMatchObject({ code: 'file_runtime_scope_mismatch' })
     expect(pin).toHaveBeenCalledTimes(1)
     const stored = await f.store.operation(c, row.id)
