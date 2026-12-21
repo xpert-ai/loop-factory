@@ -3094,13 +3094,13 @@ packages:
       '@langchain/core': ^1.0.2
 
   '@xpert-ai/contracts@file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz':
-    resolution: {integrity: sha512-n6Zj92WulOqzI43z2wjd10rpgyQRMQ+noylbg+hY0FiZ0gtQJsDkaxnghIxriRukqnZIUB9amIuOMxWS+ixQAA==, tarball: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz}
+    resolution: {integrity: sha512-4gWfJaLzU0Q8TOOB99EHOzdm6l2hnf9wn/f7Xw7JLZq1ThX7F8zyxhg7UyzgAjylqm5T2JQlIhIU4abCLj6jnQ==, tarball: file:artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz}
     version: 3.42.0
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
 
   '@xpert-ai/plugin-sdk@file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz':
-    resolution: {integrity: sha512-Llgs0duxZpc7XxrhHxwVpsCnZOv4lfWQD/zoAR/0ZSwNHlEOVxikmxZfkYBAxcJjE7FPRgRQJZE62jyhTMjjgw==, tarball: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz}
+    resolution: {integrity: sha512-cAVYb85c+Qcfsj1HEfmSimScx7ngNAA4DI7QdiMDLikflFwRY2QQJoLzZ3vQJlEVUiNjcXfO+JsWB4uXxfb5ng==, tarball: file:artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz}
     version: 3.42.0
     peerDependencies:
       '@langchain/core': '*'

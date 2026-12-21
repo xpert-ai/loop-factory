@@ -147,3 +147,96 @@ index b35ded0e1966e10a5ada2ca418f976b6f7535a02..9d245e9b683d33eba236cde671815505
      icon: projectPipelineIconSchema.optional(),
      order: z.number().int().nonnegative()
    })
+diff --git a/packages/plugin-sdk/src/lib/agent/runtime/cli-model-profile.ts b/packages/plugin-sdk/src/lib/agent/runtime/cli-model-profile.ts
+index e16ac9707f..35bf033b4a 100644
+--- a/packages/plugin-sdk/src/lib/agent/runtime/cli-model-profile.ts
++++ b/packages/plugin-sdk/src/lib/agent/runtime/cli-model-profile.ts
+@@ -1,4 +1,5 @@
+ import type {
++  CodingToolCatalogItem,
+   ModelExecutionModel,
+   ModelExecutionLimits,
+   ModelExecutionProtocol,
+@@ -79,6 +80,8 @@ export interface CliModelProfile {
+ }
+ export interface CliModelProfiles {
+   get(id: string): CliModelProfile | undefined
++  /** The public CLI directory in the authorized scope, without profile or execution access. */
++  listCatalog?(): Promise<readonly CodingToolCatalogItem[]>
+ }
+ export const CliModelProfilesCapability = createRuntimeCapability<CliModelProfiles>('platform.cli_model_profiles')
+
+diff --git a/packages/plugin-sdk/src/lib/core/runtime-capability.ts b/packages/plugin-sdk/src/lib/core/runtime-capability.ts
+index 156752db94..5800e93136 100644
+--- a/packages/plugin-sdk/src/lib/core/runtime-capability.ts
++++ b/packages/plugin-sdk/src/lib/core/runtime-capability.ts
+@@ -26,6 +26,9 @@ export interface RuntimeCapabilityRegistry {
+   require<T>(key: RuntimeCapabilityKey<T> | string): T
+ }
+
++/** Read-only access to capabilities available within a trusted invocation. */
++export type RuntimeCapabilityReader = Pick<RuntimeCapabilityRegistry, 'has' | 'get' | 'require'>
++
+ /** Read-only capability view accepted by plugin-side consumers. */
+ export type RuntimeCapabilityResolver = Pick<RuntimeCapabilityRegistry, 'get'>
+
+diff --git a/packages/plugin-sdk/src/lib/view-extension/provider.interface.ts b/packages/plugin-sdk/src/lib/view-extension/provider.interface.ts
+index 38a95939b5..2293f43b47 100644
+--- a/packages/plugin-sdk/src/lib/view-extension/provider.interface.ts
++++ b/packages/plugin-sdk/src/lib/view-extension/provider.interface.ts
+@@ -11,8 +11,14 @@ import {
+   XpertViewParameterOptionsResult,
+   XpertViewQuery
+ } from '@xpert-ai/contracts'
++import type { RuntimeCapabilityReader } from '../core/runtime-capability'
+ import type { WorkspacePortableFileReference } from '../runtime/capabilities/workspace-files'
+
++/** Server-side capabilities limited to the lifetime and authority of one View invocation. */
++export interface XpertViewProviderRuntime {
++  readonly capabilities: RuntimeCapabilityReader
++}
++
+ export interface XpertViewFileActionFile {
+   buffer: Buffer
+   originalname?: string
+@@ -72,7 +78,8 @@ export interface IXpertViewExtensionProvider {
+   getViewData(
+     context: XpertResolvedViewHostContext,
+     viewKey: string,
+-    query: XpertViewQuery
++    query: XpertViewQuery,
++    runtime?: XpertViewProviderRuntime
+   ): Promise<XpertViewDataResult> | XpertViewDataResult
+
+   /**
+diff --git a/packages/contracts/src/ai/index.ts b/packages/contracts/src/ai/index.ts
+index 9dfd4f0613..b5ca45a8d8 100644
+--- a/packages/contracts/src/ai/index.ts
++++ b/packages/contracts/src/ai/index.ts
+@@ -139,2 +139,3 @@ export * from './execution-source.model'
+ export * from './cli-execution.model'
++export * from './coding-tool-catalog.model'
+ export * from './model-execution.model'
+diff --git a/packages/contracts/src/ai/coding-tool-catalog.model.ts b/packages/contracts/src/ai/coding-tool-catalog.model.ts
+new file mode 100644
+index 0000000000..ff5f5ff179
+--- /dev/null
++++ b/packages/contracts/src/ai/coding-tool-catalog.model.ts
+@@ -0,0 +1,17 @@
++/** Public tool metadata and static capabilities visible in the current scope. */
++export interface CodingToolCatalogItem {
++  /** Unique within the policy, independent of runtime providers and account sources. */
++  readonly id: string
++  /** Version selected by the policy. The execution environment determines the installed version. */
++  readonly version: string
++  /** Public display name. Use the tool ID for identity checks. */
++  readonly displayName: string
++  /** Data URL for a trusted icon bundled with the host. External URLs are prohibited. */
++  readonly iconDataUrl?: string
++  /** Whether the platform recognizes a model profile for this tool. */
++  readonly profileKnown: boolean
++  /** Whether the profile supports native login for this version. This flag grants no login permission. */
++  readonly nativeLoginSupported: boolean
++  /** Whether the profile supports background execution for this version. Runtime availability may vary. */
++  readonly backgroundSupported: boolean
++}
