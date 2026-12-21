@@ -1,3 +1,4 @@
+import { localAccountAdapter } from './local-contributions.js'
 import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { RuntimeCapabilityProvider, resolveStrategyMetadataTarget, StrategyBus,
   PLUGIN_METADATA_KEY, PLUGIN_VERSION_METADATA_KEY, ORGANIZATION_METADATA_KEY, GLOBAL_ORGANIZATION_SCOPE,
@@ -65,6 +66,14 @@ export class CodingIntegrations implements CodingIntegrationsApi, OnModuleDestro
       if (row.source.scopeKey === scope && !result.has(row.type)) result.set(row.type, row)
     }
     return [...result.values()]
+  }
+  localAccounts(actor: CodingActor) {
+    const adapters = new Map<string, NonNullable<ReturnType<typeof localAccountAdapter>>>()
+    for (const entry of this.visible(actorSchema.parse(actor))) {
+      const adapter = localAccountAdapter(entry.strategy)
+      if (adapter) adapters.set(entry.type, adapter)
+    }
+    return adapters
   }
   async sources(actor: CodingActor) {
     actorSchema.parse(actor)

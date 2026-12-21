@@ -1,3 +1,4 @@
+import { catalogRuntime } from './account-catalog.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -25,7 +26,7 @@ test('the actual plugin module resolves its own discovery/ORM providers and serv
   const app=await NestFactory.createApplicationContext(HostModule,{logger:false,abortOnError:false})
   try{
     const view=app.get(CodingAccountView),context={tenantId:randomUUID(),organizationId:randomUUID(),userId:randomUUID(),hostType:'agent'}
-    const data=await view.getViewData(context,ACCOUNT_VIEW,{})
+    const data=await view.getViewData(context,ACCOUNT_VIEW,{},catalogRuntime())
     assert.deepEqual(data.items.map(s=>s.descriptor.agent).sort(),['claude','codex'])
     const claude=data.items.find(s=>s.descriptor.agent==='claude')
     assert.equal(claude.descriptor.label.zh_Hant,'Claude Code API 金鑰')
@@ -39,12 +40,12 @@ test('the actual plugin module resolves its own discovery/ORM providers and serv
     await view.executeViewAction(context,ACCOUNT_VIEW,'create_account',{input:{agent:'claude',accountId,label:'Test Claude'}})
     await view.executeViewAction(context,ACCOUNT_VIEW,'configure_key',
       {input:{agent:'claude',accountId,revision:1,apiKey:'synthetic-key'}})
-    const disabled=await view.getViewData(context,ACCOUNT_VIEW,{selectionId})
+    const disabled=await view.getViewData(context,ACCOUNT_VIEW,{selectionId},catalogRuntime())
     assert.equal(disabled.meta.selected.status.state,'unavailable')
     assert.equal(disabled.meta.account.state,'ready')
     assert.equal(disabled.meta.account.executionReady,false)
     config={enabled:true,claudeEnabled:true}
-    const enabled=await view.getViewData(context,ACCOUNT_VIEW,{selectionId})
+    const enabled=await view.getViewData(context,ACCOUNT_VIEW,{selectionId},catalogRuntime())
     assert.equal(enabled.meta.selected.status.state,'ready')
     assert.equal(enabled.meta.account.nativeLoginReady,false)
     assert.equal(enabled.meta.account.method,'api_key')
@@ -62,7 +63,7 @@ test('the actual plugin module resolves its own discovery/ORM providers and serv
     assert.throws(()=>integrations.readHandoff(actor,pin,{...invocation,request:{target:codex.descriptor.runtime}}),/scope_mismatch/)
     assert.equal(enabled.items.find(s=>s.descriptor.agent==='codex').status.state,'signed_out')
     assert(!JSON.stringify(enabled).includes('synthetic-key'))
-    const other=await view.getViewData({...context,userId:randomUUID()},ACCOUNT_VIEW,{selectionId})
+    const other=await view.getViewData({...context,userId:randomUUID()},ACCOUNT_VIEW,{selectionId},catalogRuntime())
     assert.equal(other.meta.accounts.length,0)
     assert.equal(other.meta.selected.status.state,'signed_out')
     const entry=await view.getRemoteComponentEntry(context,ACCOUNT_VIEW,{entry:'accounts'})

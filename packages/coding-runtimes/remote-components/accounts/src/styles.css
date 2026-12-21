@@ -31,6 +31,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -50,7 +51,52 @@ body {
 
 html, body, #root { margin: 0; height: 100%; width: 100%; overflow: hidden; }
 body { background: var(--background); color: var(--foreground); }
-@layer base { *, ::before, ::after { border-color: var(--border, #e4e4e7); } }
+@layer base { *, ::before, ::after { border-color: var(--border); } }
 button, a, input, textarea, select { outline-offset: 3px; }
 
-.accounts { height:100%; width:100%; overflow:auto; }
+.accounts { height: 100%; width: 100%; overflow: auto; overflow-wrap: anywhere; }
+.account-sources {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(13rem * var(--xui-density-scale, 1))), 1fr));
+}
+.account-source[aria-current="page"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+}
+.account-source[aria-current="page"] .source-icon,
+.accounts .default-account {
+  background: color-mix(in srgb, var(--primary) 16%, var(--card));
+  color: color-mix(in srgb, var(--primary) 46%, var(--foreground));
+}
+.account-state[data-state="ready"] { color: var(--success); }
+.account-state[data-state="reauthentication_required"],
+.account-state[data-state="unavailable"] { color: var(--warning); }
+
+@media (max-width: 36rem) {
+  .refresh-label { display: none; }
+  .account-sources:has(> :nth-child(3)) {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: var(--spacing);
+  }
+  .account-sources:has(> :nth-child(3)) .account-source {
+    width: min(85%, 15rem);
+    scroll-snap-align: start;
+  }
+}
+
+/* Keep the selector and rail mutually exclusive across host and component utility layers. */
+.accounts .agent-switcher { display: flex; }
+.accounts .agent-search, .accounts .agent-rail { display: none; }
+@media (min-width: 48rem) {
+  .accounts .agent-switcher { display: none; }
+  .accounts .agent-search { display: block; }
+  .accounts .agent-rail {
+    display: grid;
+    max-height: max(14rem, calc(100dvh - 9rem));
+  }
+}
+
+/* Monochrome image assets cannot inherit currentColor inside an SVG document. */
+.agent-mark { background: var(--background); }
+:root[data-theme="dark"] .agent-mark { background: var(--foreground); }

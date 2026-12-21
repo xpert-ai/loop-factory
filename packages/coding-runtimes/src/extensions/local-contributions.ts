@@ -12,13 +12,14 @@ import { handoffSchema } from './schemas.js'
 export const CODEX_INTEGRATION = 'loopfactory_runtimes.codex_files'
 export const ACCOUNT_PROVIDER = 'loopfactory_runtimes.accounts'
 export const ACCOUNT_VIEW = 'accounts'
+export const ACCOUNT_VIEW_KEY = `${ACCOUNT_PROVIDER}__${ACCOUNT_VIEW}`
 export const CLAUDE_INTEGRATION = 'loopfactory_runtimes.claude_files'
 
 abstract class LocalFileContribution implements CodingContribution {
   abstract readonly descriptor: CodingContributionDescriptor
   constructor(private readonly accounts: CodingAgentAccountService) {}
   async status(actor: CodingActor) { return { ...await this.accounts.status(actor, this.descriptor.agent),
-    management: { provider: ACCOUNT_PROVIDER, viewKey: `${ACCOUNT_PROVIDER}__${ACCOUNT_VIEW}`, selectionId: this.descriptor.id } } }
+    management: { provider: ACCOUNT_PROVIDER, viewKey: ACCOUNT_VIEW_KEY, selectionId: this.descriptor.id } } }
   handoff(invocation: Readonly<AgentInvocation>) {
     const directory = `.agent-invocations/${z.string().uuid().parse(invocation.id)}`
     const original = z.object({ executionDirectory: z.literal(`/workspace/${directory}`) }).passthrough().parse(invocation.result?.data)
@@ -52,4 +53,15 @@ export class ClaudeFileContribution extends LocalFileContribution {
     return config.enabled && config.claudeEnabled ? status :
       { ...status, state: 'unavailable' as const, reason: 'claude_runtime_disabled' }
   }
+}
+
+/** Only the actual registered implementations can manage credentials in this plugin. */
+export function localAccountAdapter(contribution: CodingContribution) {
+  const { agent, sourceId } = contribution.descriptor
+  if (sourceId !== ACCOUNT_PROVIDER) return null
+  if (agent === 'codex' && contribution instanceof CodexFileContribution && contribution.descriptor.id === CODEX_INTEGRATION)
+    return { agent: 'codex', deviceLogin: true, apiKey: true } as const
+  if (agent === 'claude' && contribution instanceof ClaudeFileContribution && contribution.descriptor.id === CLAUDE_INTEGRATION)
+    return { agent: 'claude', deviceLogin: false, apiKey: true } as const
+  return null
 }
