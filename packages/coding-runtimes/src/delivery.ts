@@ -82,7 +82,7 @@ export class CodingOutputDelivery {
   constructor(@Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry) {}
 
   async collect(handle: AgentRuntimeHandle, request: AgentRuntimeDeliveryRecovery, context: Context,
-    observed?: DeliveryFingerprint[]): Promise<Output> {
+    observed?: DeliveryFingerprint[], inspectedReport?: FileSnapshot): Promise<Output> {
     const receipt = receiptFor(handle, context.invocationId)
     const delivery = agentOutputDeliverySchema.parse(request.delivery)
     checkSelection(handle, delivery, request.paths)
@@ -93,7 +93,8 @@ export class CodingOutputDelivery {
     const read = async (path: string, limit: number): Promise<FileSnapshot> => {
       context.signal?.throwIfAborted()
       try {
-        const file = await sandbox.readFile(receipt, path, limit)
+        // Initial collection reuses the exact handoff bytes. Recovery still reads and checks the original file.
+        const file = inspectedReport?.path === path ? inspectedReport : await sandbox.readFile(receipt, path, limit)
         if (file.buffer.byteLength > limit) throw new DeliveryError('delivery_file_too_large')
         const buffer = Buffer.from(file.buffer)
         if (hash(buffer) !== file.sha256) throw new DeliveryError('delivery_digest_mismatch')

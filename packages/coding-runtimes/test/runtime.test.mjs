@@ -9,7 +9,9 @@ import { LoopFactoryCodex } from '../dist/codex.js'
 import { configSchema } from '../dist/config.js'
 import { handleFor, taskFile } from '../dist/handoff.js'
 
-function fixture(Provider = LoopFactoryCodex) {
+import { CodingOutputDelivery } from '../dist/delivery.js'
+
+function fixture(Provider = LoopFactoryCodex, useDelivery = false) {
   const id = randomUUID(), calls = [], files = new Map()
   const receipt = { version: 1, invocationId: id, processId: id, environmentId: 'sandbox-instance',
     workspacePath: '/workspace', executionDirectory: `/workspace/.agent-invocations/${id}` }
@@ -30,7 +32,7 @@ function fixture(Provider = LoopFactoryCodex) {
     deliveries.push({handle,request,context})
     return {text:request.result.text,export:{mode:'files',status:'completed'},artifacts:[{id:'committed',versionId:'immutable',name:'implement.md'}]}
   } }
-  const provider = new Provider(async () => configSchema.parse({ enabled: true, claudeEnabled: true, model: 'test-model' }), {attach:async()=>({directory:'/private'}),stopRequested:async()=>false,collect:async()=>undefined,abortUnstarted:async()=>false}, delivery)
+  const provider = new Provider(async () => configSchema.parse({ enabled: true, claudeEnabled: true, model: 'test-model' }), {attach:async()=>({directory:'/private'}),stopRequested:async()=>false,collect:async()=>undefined,abortUnstarted:async()=>false}, useDelivery ? new CodingOutputDelivery(context.capabilities) : delivery)
   const request = { operationId: id, target: {}, input: { prompt: 'Implement the bounded task.' } }
   return { provider, context, request, receipt, calls, files, deliveries, state: (next) => { state = next } }
 }
@@ -45,6 +47,10 @@ test('handoff describes the actual project and delivery roots without assuming a
   assert.ok(text.includes(`evidence paths from ${receipt.executionDirectory}`))
   assert.ok(text.includes('Artifact export does not copy files to Project stage paths'))
   assert.ok(!text.includes('/workspace'))
+  assert.ok(text.includes(`${receipt.executionDirectory}/report.md`))
+  const custom = taskFile('Implement', receipt, { mode: 'files', paths: ['candidate.json'], reportPath: 'qa/summary.md' })
+  assert.ok(custom.includes(`${receipt.executionDirectory}/qa/summary.md`))
+  assert.ok(custom.includes('"evidence":["qa/summary.md"]'))
 })
 
 test('provider resolves only an explicitly configured project sandbox deployment', async () => {
@@ -294,4 +300,46 @@ test('a foreign preparation receipt cannot write the task, checkpoint or attach 
   f.provider.accounts.attach = async () => { f.calls.push('attach') }
   await assert.rejects(f.provider.start(f.request, f.context), /does not belong/)
   assert.deepEqual(f.calls, [])
+})
+
+test('only the exact pinned and witnessed report can replace a missing root report', async () => {
+  for (const mode of ['custom', 'primary', 'unlisted', 'wrongInvocation', 'empty', 'invalidUtf8', 'forbidden', 'tampered', 'reserved']) {
+    const f = fixture(LoopFactoryCodex, true)
+    const path = mode === 'reserved' ? 'task.md' : 'evidence/implementation.md'
+    f.request.input.delivery = { mode: 'files', paths: ['candidate.json'], reportPath: path }
+    const { handle } = await f.provider.start(f.request, f.context)
+    f.state({ state: 'exited', exitCode: 0 })
+    if (mode === 'primary') f.files.set('report.md', Buffer.from('Primary'))
+    f.files.set(path, mode === 'invalidUtf8' ? Buffer.from([0xff]) : Buffer.from(mode === 'empty' ? '  ' : 'Declared'))
+    f.files.set('candidate.json', Buffer.from('{}'))
+    f.files.set('result.json', Buffer.from(JSON.stringify({ schemaVersion: 1,
+      invocationId: mode === 'wrongInvocation' ? randomUUID() : f.receipt.invocationId,
+      decision: 'completed', summary: 'Ready', evidence: mode === 'unlisted' ? [] : [path, 'candidate.json'] })))
+    const sandbox = f.context.capabilities.require(AgentSandboxProcessCapability)
+    const read = sandbox.readFile.bind(sandbox)
+    let reads = 0
+    sandbox.readFile = async (receipt, key) => {
+      if (mode === 'forbidden' && key === 'report.md') throw Error('Permission denied')
+      if (key === path) reads++
+      const value = await read(receipt, key)
+      return mode === 'tampered' && key === path ? { ...value, sha256: '0'.repeat(64) } : value
+    }
+    const inspect = () => f.provider.inspect(handle, f.context)
+    if (mode === 'forbidden' || mode === 'tampered') {
+      await assert.rejects(inspect, /Permission denied|digest mismatch/)
+      continue
+    }
+    const observation = await inspect()
+    if (mode !== 'custom' && mode !== 'primary') {
+      assert.equal(observation.status, 'failed', mode)
+      continue
+    }
+    assert.equal(observation.status, 'succeeded')
+    assert.equal(observation.result.text, 'Declared') // Explicit export summary is independent from the sealed handoff.
+    assert.equal(observation.result.data.reportSha256, createHash('sha256').update(mode === 'primary' ? 'Primary' : 'Declared').digest('hex'))
+    assert.equal(observation.result.data.artifacts[0].path, mode === 'primary' ? 'report.md' : path)
+    assert.equal(observation.result.report.path, path)
+    assert.equal(observation.result.report.status, 'completed')
+    if (mode === 'custom') assert.equal(reads, 1)
+  }
 })

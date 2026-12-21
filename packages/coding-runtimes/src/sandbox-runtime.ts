@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { AgentSandboxProcessCapability,
   agentOutputDeliverySchema, type AgentRuntimeDeliveryRecovery,
   type IAgentRuntimeStrategy, type AgentRuntimeContext, type AgentRuntimeStart,
@@ -108,22 +109,42 @@ export abstract class SandboxCodingRuntime implements IAgentRuntimeStrategy {
       }
     }
     try {
-      const report = await read('report.md', 256 * 1024)
+      const delivery = handle.metadata?.delivery ? agentOutputDeliverySchema.parse(handle.metadata.delivery) : undefined
+      let reportPath = 'report.md'
+      // Only a confirmed missing root report can select a different file. Never search the workspace.
+      const primary = await read(reportPath, 256 * 1024).catch(error => {
+        const path = delivery?.reportPath
+        if (!(error instanceof HandoffError) || !path || ['report.md', 'result.json', 'task.md', 'candidate.json'].includes(path) ||
+          /[*?\[\]{}]/.test(path)) throw error
+        reportPath = path
+        return undefined
+      })
       const resultFile = await read('result.json', 64 * 1024)
       const result = parseResult(resultFile.buffer, context.invocationId)
-      const artifacts = [{ path: 'report.md', sha256: report.sha256, bytes: report.buffer.byteLength },
+      if (!primary && !result.evidence.includes(reportPath))
+        throw new HandoffError('Coding CLI exited with code 0 but the declared handoff report is absent from result.json evidence.')
+      const report = primary ?? await read(reportPath, 256 * 1024)
+      const bytes = Buffer.from(report.buffer)
+      if (createHash('sha256').update(bytes).digest('hex') !== report.sha256)
+        throw new Error('Handoff report digest mismatch.')
+      const text = bytes.toString('utf8')
+      if (!text.trim() || !Buffer.from(text).equals(bytes) || bytes.length > 256 * 1024)
+        throw new HandoffError('The handoff report must be nonempty UTF-8 within 256 KiB.')
+      const artifacts = [{ path: reportPath, sha256: report.sha256, bytes: report.buffer.byteLength },
         { path: 'result.json', sha256: resultFile.sha256, bytes: resultFile.buffer.byteLength }]
       for (const path of new Set(result.evidence)) {
         if (artifacts.some(file => file.path === path)) continue
         const file = await read(path, 256 * 1024)
         artifacts.push({ path, sha256: file.sha256, bytes: file.buffer.byteLength })
       }
-      const output = { text: Buffer.from(report.buffer).toString('utf8'),
+      const output = { text,
         data: { executionDirectory: receipt.executionDirectory, reportSha256: report.sha256,
           resultSha256: resultFile.sha256, ...result, artifacts, acceptance: 'agent-report-only' } }
       const deliveryFiles: DeliveryFingerprint[] = []
-      const exported = handle.metadata?.delivery ? await this.delivery.collect(handle, {
-        delivery: agentOutputDeliverySchema.parse(handle.metadata.delivery), result: output }, context, deliveryFiles) : {}
+      const exported = delivery ? await this.delivery.collect(handle, { delivery, result: output }, context,
+        deliveryFiles, delivery.reportPath === reportPath ? { path: reportPath, sha256: report.sha256, bytes: bytes.length, buffer: bytes } : undefined) : undefined
+      if (!primary && (exported?.report?.status !== 'completed' || exported.report.path !== reportPath ||
+        exported.report.sha256 !== report.sha256)) throw new Error('Handoff report collection is unconfirmed.')
       return { status: 'succeeded', handle, controlEvidence: completion(receipt, handle, 'succeeded'),
         result: { ...output, ...exported, data: deliveryFiles.length ? { ...output.data, deliveryFiles } : output.data } }
     } catch (error) {
