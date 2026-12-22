@@ -1,3 +1,4 @@
+import { codingSop, codingTargets, reviewPr, reviewLocal, software } from './project-creation.js'
 import { scenarioTemplates, packageSop, packageTarget } from './project-sops.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { inspectSetup } from './preflight.js'
@@ -9,16 +10,16 @@ import {
 
 // Product names map to exact scenario-owned definitions; they never replace persisted template identities.
 export const sops = [
-  { key: 'loopfactory.review-pr@1', contributionKey: 'code-review', title: 'PR 代码审查', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['code-review.pull-request@1.1.0', 'code-review.pull-request-light@1.1.0'],
+  { key: reviewPr.sopKey, contributionKey: reviewPr.targets[0].contributionKey, title: 'PR 代码审查', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: reviewPr.targets.map(target => target.templateRef),
     requirements: ['固定 base/head', '已发布审查角色', 'GitHub 访问', '评论前人工确认或明确仓库策略'], status: 'scenario-adapter' },
-  { key: 'loopfactory.review-local@1', contributionKey: 'code-review', title: '本地 Git 审查', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['code-review.local-git@1.1.0'], requirements: ['固定本地快照', '已发布审查角色', '归档确认'], status: 'scenario-adapter' },
-  { key: 'loopfactory.delivery@1', contributionKey: 'software_delivery', title: '软件交付', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['software_delivery.delivery@1.2.0'],
+  { key: reviewLocal.sopKey, contributionKey: reviewLocal.targets[0].contributionKey, title: '本地 Git 审查', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: reviewLocal.targets.map(target => target.templateRef), requirements: ['固定本地快照', '已发布审查角色', '归档确认'], status: 'scenario-adapter' },
+  { key: software.sopKey, contributionKey: software.targets[0].contributionKey, title: '软件交付', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: software.targets.map(target => target.templateRef),
     requirements: ['交付角色与集成', 'CI、合并和发布策略'], status: 'scenario-adapter' },
-  { key: 'loopfactory.coding-project@1', contributionKey: 'coding_project', title: '编码项目交付', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: ['coding_project.delivery@1.0.0', 'coding_project.delivery@1.1.0', 'coding_project.local@1.0.0'],
+  { key: codingSop, contributionKey: codingTargets[0].contributionKey, title: '编码项目交付', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: codingTargets.map(target => target.templateRef),
     requirements: ['获准的编程与独立执行评审 Runtime', '独立执行评审及正式接受', '发布模式保留人工批准'], status: 'scenario-adapter' },
   { key: 'loopfactory.feature-pr@1', component: 'feature-pr', title: '文件交接：需求到 PR', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:feature-pr@1.1.1'],

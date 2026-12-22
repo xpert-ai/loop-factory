@@ -22,7 +22,7 @@ export class LoopFactoryView implements IXpertViewExtensionProvider {
     if (!['agent.workbench.fixed', 'agent.workbench.main'].includes(slot)) return []
     return [{ key: DASHBOARD_VIEW, title, icon, hostType: 'agent', slot, order: 30,
       activation: { requiredFeatures: [FEATURE] }, source: { provider: PROVIDER, plugin: '@xpert-ai/plugin-loopfactory' }, refreshable: true,
-      clientCommands: [{ key: WORKBENCH_NAVIGATION_OPEN_COMMAND }],
+      clientCommands: [{ key: WORKBENCH_NAVIGATION_OPEN_COMMAND }, { key: 'project.create.open' }],
       ...(slot === 'agent.workbench.fixed' ? { workbench: { fixed: true, menu: { enabled: true, label: title, icon, order: 30 } } } : {}),
       view: { type: 'remote_component', runtime: 'react', protocolVersion: 1, component: { isolation: 'iframe', entry: 'dashboard' }, dataSource: { mode: 'platform' } },
       dataSource: { mode: 'platform', querySchema: { supportsParameters: true }, cache: { enabled: false } },

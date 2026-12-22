@@ -5,6 +5,8 @@ import { Box, Bug, ChevronDown, ClipboardCheck, CodeXml, FileCheck2, GitPullRequ
 import type { DashboardData } from '../../../src/dashboard'
 import type { Selection } from './navigation'
 import { i18n, sopLabel, type MessageKey } from './i18n'
+import { creationScenarios, projectType } from '../../../src/project-creation'
+import { command } from './bridge'
 import { SetupPanel } from './setup'
 
 const scenarios: Record<string, [LucideIcon, MessageKey]> = {
@@ -24,6 +26,15 @@ export function Sops({ catalog, selection, select, report, checking, onError }: 
   catalog?: DashboardData['catalog']; selection: Selection; select: (update: Partial<Selection>) => void
   report: DashboardData['preflight']; checking: boolean; onError: () => void
 }) {
+  const [failed, setFailed] = useState('')
+  const [opening, setOpening] = useState(false)
+  async function create(sopKey: string) {
+    setFailed('')
+    setOpening(true)
+    try { await command('project.create.open', { ...projectType, sopKey }) }
+    catch { setFailed(sopKey) }
+    finally { setOpening(false) }
+  }
   const [search, setSearch] = useState('')
   if (catalog?.status === 'unavailable') return <p role="alert">{i18n.t('catalogUnavailable')}</p>
   const sops = catalog?.value.sops
@@ -38,7 +49,7 @@ export function Sops({ catalog, selection, select, report, checking, onError }: 
       .some(value => value.normalize('NFKC').toLowerCase().includes(term))) }))
   return <>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      {sops ? <span className="text-sm font-medium">{i18n.t('catalogCount', { count: groups[0].items.length, total: sops.length })}</span>
+      {!selection.projectId ? <span className="font-medium">{i18n.t('sops')}</span> : sops ? <span className="text-sm font-medium">{i18n.t('catalogCount', { count: groups[0].items.length, total: sops.length })}</span>
         : <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />{i18n.t('catalogLoading')}
         </p>}
@@ -68,22 +79,25 @@ export function Sops({ catalog, selection, select, report, checking, onError }: 
                   <h3 className="font-semibold wrap-anywhere">{sopLabel(sop.key)}</h3>
                   {description && <p className="mt-1 text-xs text-muted-foreground">{i18n.t(description)}</p>}
                 </div>
-                {visible !== null && <div className="sop-actions flex flex-wrap items-center gap-2">
+                <div className="sop-actions flex flex-wrap items-center gap-2">
+                  {creationScenarios.some(item => item.sopKey === sop.key) &&
+                    <Button size="sm" variant="outline" disabled={opening} onClick={() => void create(sop.key)}>{i18n.t('useSop')}</Button>}
                   {sop.templates.length > 0 && <CollapsibleTrigger asChild>
                     <Button size="sm" variant="ghost" className="px-1 text-xs text-muted-foreground">
                       {i18n.t('templateCount', { count: sop.templates.length })}<ChevronDown aria-hidden className="size-3 group-data-[state=open]:rotate-180" />
                     </Button>
                   </CollapsibleTrigger>}
-                  <Button variant={expanded ? 'secondary' : 'outline'} size="sm" aria-expanded={expanded}
+                  {visible !== null && <Button variant={expanded ? 'secondary' : 'outline'} size="sm" aria-expanded={expanded}
                     onClick={() => select({ preflightSop: expanded ? undefined : sop.key, bindingId: undefined })}>
                     {expanded ? i18n.t('collapse') : i18n.t('checkSetup')}
-                  </Button>
-                </div>}
+                  </Button>}
+                </div>
               </div>
               <CollapsibleContent className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
                 {sop.templates.map(t => <div className="wrap-anywhere" key={t.contributionKey + t.templateRef}>{t.templateRef}</div>)}
               </CollapsibleContent>
             </Collapsible>
+            {failed === sop.key && <p role="alert" className="text-sm text-destructive">{i18n.t('createUnavailable')}</p>}
             {expanded && (checking ? <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
               <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden />{i18n.t('checkingSetup')}
             </p> : <SetupPanel report={report} bindingId={selection.bindingId} onBinding={bindingId => select({ bindingId })} onError={onError} />)}

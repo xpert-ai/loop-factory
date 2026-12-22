@@ -54,9 +54,11 @@ function Dashboard() {
     </header>
     {navError && <p role="alert" className="text-sm text-destructive">{i18n.t('navigationFailed')}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{i18n.t('readFailed')}</p>}
-    {!selection.projectId ? loading ? <Loading /> : result && <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+    {!selection.projectId ? loading ? <Loading /> : result && <><div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
       <FolderSearch className="mx-auto mb-3 size-7" aria-hidden />{i18n.t(projects.length ? 'noProject' : 'noProjects')}
-    </div> : <Tabs value={selection.tab} onValueChange={tab => void select({ tab: tab === 'sops' ? 'sops' : 'overview' })}>
+    </div>
+    <Sops selection={selection} select={select} report={undefined} checking={false} onError={() => setNavError(true)} />
+    </> : <Tabs value={selection.tab} onValueChange={tab => void select({ tab: tab === 'sops' ? 'sops' : 'overview' })}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <TabsList>
           <TabsTrigger value="overview"><LayoutDashboard aria-hidden />{i18n.t('overview')}</TabsTrigger>

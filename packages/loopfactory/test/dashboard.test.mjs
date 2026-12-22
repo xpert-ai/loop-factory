@@ -86,7 +86,7 @@ test('dashboard activation follows catalog capability and only exposes navigatio
   assert.equal(manifests.length, 1)
   assert.deepEqual(manifests[0].activation.requiredFeatures, [FEATURE])
   assert(middleware.meta.features.includes(FEATURE))
-  assert.deepEqual(manifests[0].clientCommands, [{ key: 'workbench.navigation.open' }])
+  assert.deepEqual(manifests[0].clientCommands, [{ key: 'workbench.navigation.open' }, { key: 'project.create.open' }])
   assert.equal(manifests[0].actions, undefined)
   assert.deepEqual(middleware.getToolNames(), ['loopfactory_projects', 'loopfactory_sops', 'loopfactory_runs', 'loopfactory_preflight'])
 })

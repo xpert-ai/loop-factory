@@ -196,13 +196,64 @@ test('package scenarios resolve an exact native target and suggest seven restric
   const app = plugin.meta.targetAppMeta.xpert.marketplace.contents.find(item => item.type === 'app')
   const { scenarios, entrypoints } = app.projectPipelines
   assert.deepEqual(scenarios[0].targets, [{ contributionKey: 'loopfactory-files', templateRef: 'loopfactory.package-local@1.1.0' }])
-  assert.deepEqual(entrypoints.map(item => item.assistant), [{ primary: true }, { memberKey: 'package-entry' }])
-  assert.equal(app.appRoles.length, 7)
-  for (const role of app.appRoles) {
+  assert.deepEqual(entrypoints.find(item => item.assistant.primary).sopKeys, scenarios.map(s => s.sopKey))
+  for (const scenario of scenarios) {
+    assert.ok(entrypoints.some(e => e.assistant.memberKey === scenario.launchAssistant.memberKey && e.sopKeys.includes(scenario.sopKey)))
+  }
+  assert.equal(scenarios.find(item => item.sopKey === 'loopfactory.coding-project@1').targets.length, 3)
+  const coordinator = app.appRoles.find(item => item.key === 'coordinator')
+  assert.deepEqual(coordinator.requiredFeatures, ['coding_project.delivery'])
+  assert.deepEqual(coordinator.access, { tools: [], views: [] })
+  assert.equal(app.appRoles.length, 10)
+  for (const role of app.appRoles.filter(item => item.access.tools.length)) {
     const grants = role.access.tools
     assert.ok(grants.length && grants.every(tool => ['loopfactory-package-review', 'loopfactory-package-files'].includes(tool.provider)))
     assert.ok(!grants.some(tool => tool.toolName.includes('workflow') || tool.toolName === 'code_review_request'))
     assert.equal(grants.some(tool => tool.toolName === 'code_review_candidates'), role.key === 'review-verifier')
     assert.deepEqual(role.access.views, [])
+  }
+})
+
+test('every offered SOP has a launch assistant, an editable native template and unambiguous role suggestions', async () => {
+  const ctx = context()
+  const app = plugin.meta.targetAppMeta.xpert.marketplace.contents.find(item => item.type === 'app')
+  const members = app.appConfig.assistantSuite.standaloneAssistants
+  const suggestions = new Map()
+  for (const member of members) {
+    const template = await plugin.templates.resolveTemplate(ctx, member.templateKey)
+    const { team } = JSON.parse(template.dslContent)
+    for (const role of team.options?.suggestedAppRoles ?? []) {
+      assert.equal(role.appName, app.name)
+      assert.equal(role.pluginName, plugin.meta.name)
+      assert.ok(app.appRoles.some(item => item.key === role.roleKey))
+      assert.equal(suggestions.has(role.roleKey), false)
+      suggestions.set(role.roleKey, member.key)
+    }
+  }
+  const root = plugin.register(ctx)
+  const providers = [...root.providers, ...(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, root.module) ?? [])]
+  const contributions = providers.filter(item => ['CodingPipelineContribution', 'FileDeliveryContribution',
+    'ReviewPipelineContribution', 'Contribution'].includes(item.name)).map(Type => new Type())
+  const { scenarios, entrypoints } = app.projectPipelines
+  assert.equal(scenarios.length, 5)
+  assert.equal(scenarios.flatMap(item => item.targets).length, 8)
+  assert.equal(new Set(entrypoints.map(item => item.assistant.memberKey)).size, entrypoints.length)
+  for (const scenario of scenarios) {
+    const entry = scenario.launchAssistant.memberKey
+    assert.ok(members.some(member => member.key === entry))
+    for (const { templateRef, contributionKey } of scenario.targets) {
+      const provider = contributions.find(item => item.key === contributionKey)
+      const configuration = provider.configurations.find(item => item.binding.templateRef === templateRef)
+      const form = provider.forms.find(item => item.templateRef === templateRef)
+      assert.equal(configuration.template.executionAuthority, 'platform')
+      assert.equal(form.runtimeSlots?.length ?? 0, 0)
+      for (const { slot } of form.assistantSlots) {
+        const role = configuration.binding.executorBindings[slot].roleKey
+        assert.ok(suggestions.has(role), templateRef + ' ' + slot)
+        if (contributionKey === 'code-review') assert.equal(suggestions.get(role), 'review-' + slot)
+        if (contributionKey === 'software_delivery') assert.equal(suggestions.get(role), 'software-' + slot)
+        if (contributionKey === 'coding_project') assert.equal(suggestions.get(role), entry)
+      }
+    }
   }
 })

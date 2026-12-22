@@ -18,7 +18,7 @@ test('Code Review only registers coding projects and current definitions', () =>
   for (const { template, binding } of contribution.configurations) {
     assert.equal(binding.templateRef, template.key + '@' + template.version)
     assert.ok(contribution.forms.some(form => form.templateRef === binding.templateRef))
-    assert.equal(template.version, '1.1.0')
+    assert.equal(template.version, '1.2.0')
     assert.deepEqual(template.projectTypes, [REVIEW_PROJECT_TYPE])
   }
   const dsl = z.object({ team: z.object({ options: z.object({ workspaceScope: z.object({

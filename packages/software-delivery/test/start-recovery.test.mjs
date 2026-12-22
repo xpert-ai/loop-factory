@@ -64,7 +64,7 @@ function fixture() {
 test('a released definition keeps its digest; changing labels requires a new version', async () => {
   const published = JSON.parse(await readFile(new URL('./fixtures/pipeline-definition-digests.json', import.meta.url)))
   const current = configuration()
-  assert.equal(definitionVersion, '1.2.0')
+  assert.equal(definitionVersion, '1.3.0')
   const contribution = new Contribution()
   assert.deepEqual(contribution.configurations, [current])
   assert.deepEqual(contribution.forms.map(form => form.templateRef), [current.binding.templateRef])

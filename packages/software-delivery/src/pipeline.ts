@@ -25,7 +25,7 @@ const stage = (s: Step) =>
     : s
 const subjects = { subject: { from: 'subject' } }
 // Persisted definitions are immutable, including their display labels.
-export const definitionVersion = '1.2.0'
+export const definitionVersion = '1.3.0'
 const input = (key: string) => ({
   from: 'node_output',
   nodeKey: key,
@@ -64,7 +64,7 @@ export function configuration(
       topology: { source: 'definition' },
       subjectResolverRef: ref('requirement'),
       roles: [
-        ...['developer', 'reviewer'].map((key) => ({
+        ...['software-developer', 'software-reviewer'].map((key) => ({
           key,
           allowedKinds: ['assistant'],
         })),
@@ -76,7 +76,7 @@ export function configuration(
         reviewer: roles.reviewer,
         service: 'CI and release',
         owner: 'Requester',
-      }).map(([key, label], order) => ({ key, label, roleKey: key, order })),
+      }).map(([key, label], order) => ({ key, label, roleKey: key === 'developer' || key === 'reviewer' ? 'software-' + key : key, order })),
       stages: Object.entries({
         intake: 'Requirement',
         implementation: 'Development and review',
@@ -208,13 +208,13 @@ export function configuration(
       executorBindings: {
         developer: {
           kind: 'assistant',
-          roleKey: 'developer',
+          roleKey: 'software-developer',
           selectionKey: developer?.id ?? null,
           appointmentId: developer?.appointmentId ?? null,
         },
         reviewer: {
           kind: 'assistant',
-          roleKey: 'reviewer',
+          roleKey: 'software-reviewer',
           selectionKey: reviewer?.id ?? null,
           appointmentId: reviewer?.appointmentId ?? null,
         },

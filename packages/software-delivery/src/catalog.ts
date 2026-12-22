@@ -74,6 +74,9 @@ export const templates: XpertTemplateContribution[] = keys.map((role) => {
         ...(role === 'developer' ? { workspaceDataScope: 'user' } : {}),
         options: {
           templateKey: name,
+          ...(role === 'coordinator' ? {} : {
+            suggestedAppRoles: [{ pluginName: PLUGIN, appName: 'loopfactory', roleKey: 'software-' + role }],
+          }),
           workspaceScope: {
             mode: 'project-required',
             onMissing: 'create',

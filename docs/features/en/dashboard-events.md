@@ -4,6 +4,18 @@
 
 Delivery files updated on 2026-12-14.
 
+## Create a project from an SOP
+
+In Xpert Desktop, select **+** under **Projects** and choose the coding project type in Coding Workbench. Alternatively, open **Coding SOPs** in the dashboard and select **Use this SOP** to preselect the project type and workflow. The dashboard shows the built-in catalog when there are no readable projects.
+
+1. Enter a name, an optional goal and the management mode. Choose a personal or organization installation if both are available.
+2. Choose the initial SOP. Select a template when several are available. Expand the role list to check automatic assignments and choose between multiple candidates. Use **Advanced pipeline settings** to adjust the template parameters.
+3. Select **Create and configure project**. Send a request in the indicated assistant's conversation when ready to start. Select **Skip pipeline setup** to create the project alone.
+
+The picker supports local package delivery, coding project delivery, pull request review, local Git review and software delivery. Other file-based templates remain available for configuration in existing projects. If an entry or a role is unavailable, check the published assistants and appointments for the selected installation.
+
+Pull request and local Git review templates 1.2.0 use separate correctness, security and findings verification roles. Lightweight pull request review only needs the correctness reviewer. Software delivery 1.3.0 uses dedicated developer and reviewer roles. After upgrading, check appointments in the target installation and confirm configuration before using the new versions.
+
 ## Project dashboard
 
 Members select a readable project and a 7/30/90-day range to view instance counts, nodes awaiting people, running work nodes and terminal execution success rate. Metrics come from the authorized host snapshot, not paginated rows. No samples means unavailable. Charts include numeric tables and support English/Chinese, themes, density and narrow screens.

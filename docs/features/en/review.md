@@ -6,7 +6,7 @@ Updated on 2026-12-14.
 
 ## Local Git review
 
-A project administrator configures independent correctness, security and verification assistants. Users import fixed base/head SHAs, a diff, source files and an immutable digest through `code-review.local-git@1.1.0`. Pipeline runs correctness and security reviews in parallel, aggregates findings, performs independent verification and routes to rework or human confirmation according to blocking priorities.
+A project administrator configures independent correctness, security and verification assistants. Users import fixed base/head SHAs, a diff, source files and an immutable digest through `code-review.local-git@1.2.0`. Pipeline runs correctness and security reviews in parallel, aggregates findings, performs independent verification and routes to rework or human confirmation according to blocking priorities.
 
 Review roles only read fixed source; they do not run repository scripts. Local review neither accesses nor comments on GitHub. When external CI is unnecessary it records `not_required`, not a passing test result. Changed source requires a new snapshot; reports retain their revision, round and execution identity.
 
@@ -28,7 +28,7 @@ Local snapshots contain no GitHub checks. An empty findings list does not establ
 
 ## GitHub PR review
 
-The existing `code-review.pull-request@1.1.0` and light templates implement fixed-PR review, independent roles, CI/policies and controlled commenting. Publication requires human confirmation or an explicit repository policy. New HEADs cannot reuse old conclusions. Independent reviewers in the [standard templates](sop-authoring.md) use file stages and have no automatic connection to this commenting flow.
+The existing `code-review.pull-request@1.2.0` and light templates implement fixed-PR review, independent roles, CI/policies and controlled commenting. Publication requires human confirmation or an explicit repository policy. New HEADs cannot reuse old conclusions. Independent reviewers in the [standard templates](sop-authoring.md) use file stages and have no automatic connection to this commenting flow.
 
 ## Validation scope
 

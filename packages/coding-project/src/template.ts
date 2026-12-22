@@ -18,7 +18,7 @@ export const deliveryTemplate: XpertTemplateContribution = {
   avatar: brandAvatars['project-delivery'],
   icon: brandIcons.coordinator,
   type: XpertTypeEnum.Agent,
-  manifest: { schemaVersion: 2, version: '2.0.0', execution: { offline: 'requires-online' } },
+  manifest: { schemaVersion: 2, version: '2.0.1', execution: { offline: 'requires-online' } },
   title: label('Coding delivery Assistant', '编码交付助手'),
   description: label(
     'Own software delivery from one requirement through authorized Coding Runtime tasks and independent acceptance.',
@@ -41,7 +41,9 @@ export const deliveryTemplate: XpertTemplateContribution = {
       version: '2',
       agent: { key: 'coding-coordinator' },
       agentConfig: { recursionLimit: 200 },
-      options: { workspaceScope: { mode: 'project-required', onMissing: 'create', projectType: TYPE } },
+      options: {
+        suggestedAppRoles: [{ pluginName: PLUGIN_NAME, appName: 'loopfactory', roleKey: 'coordinator' }],
+        workspaceScope: { mode: 'project-required', onMissing: 'create', projectType: TYPE } },
       features: { sandbox: { enabled: true, provider: 'nsjail' } }
     },
     nodes: [

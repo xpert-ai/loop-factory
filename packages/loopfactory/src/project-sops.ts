@@ -3,18 +3,18 @@ import {
   type ProjectPipelineSavedConfiguration, type XpertAppRoleDefinition
 } from '@xpert-ai/contracts'
 
-export const packageTarget = { contributionKey: 'loopfactory-files', templateRef: 'loopfactory.package-local@1.1.0' }
-export const packageSop = 'loopfactory.package-local@1'
-const entry = { memberKey: 'package-entry' }
+import { creationScenarios, projectType } from './project-creation.js'
+export { packageSop, packageTarget } from './project-creation.js'
 
+const { projectTypeKey } = projectType
 export const projectPipelines = {
-  scenarios: [{
-    sopKey: packageSop, title: { en_US: 'Local package delivery', zh_Hans: '本地软件包交付' },
-    launchAssistant: entry, targets: [packageTarget]
-  }],
+  scenarios: creationScenarios,
   entrypoints: [
-    { assistant: { primary: true }, projectTypeKey: 'coding', sopKeys: [packageSop] },
-    { assistant: entry, projectTypeKey: 'coding', sopKeys: [packageSop] }
+    { assistant: { primary: true }, projectTypeKey, sopKeys: creationScenarios.map(item => item.sopKey) },
+    ...Array.from(new Set(creationScenarios.map(item => item.launchAssistant.memberKey)), memberKey => ({
+      assistant: { memberKey }, projectTypeKey,
+      sopKeys: creationScenarios.filter(item => item.launchAssistant.memberKey === memberKey).map(item => item.sopKey)
+    }))
   ]
 } satisfies ProjectPipelineDirectory
 
@@ -69,6 +69,13 @@ function role(key: string, en_US: string, zh_Hans: string, projection: string, t
 const review = ['code_review_context', 'code_review_file', 'code_review_source', 'code_review_complete']
 
 export const appRoles = [
+  // These appointments identify executors only. They grant no additional tool or view access.
+  { key: 'software-developer', title: { en_US: 'Software developer', zh_Hans: '软件开发' },
+    requiredFeatures: ['software_delivery.developer'], access: { tools: [], views: [] } },
+  { key: 'software-reviewer', title: { en_US: 'Software reviewer', zh_Hans: '软件评审' },
+    requiredFeatures: ['software_delivery.reviewer'], access: { tools: [], views: [] } },
+  { key: 'coordinator', title: { en_US: 'Coding delivery coordinator', zh_Hans: '编码交付协调' },
+    requiredFeatures: ['coding_project.delivery'], access: { tools: [], views: [] } },
   role('package-entry', 'Local package workbench', '本地包工作台', 'file-entry', ['file_delivery_start', 'file_delivery_get', 'file_delivery_revise']),
   role('developer', 'Implementation coordinator', '实现协调', 'file-implementation', ['file_delivery_context', 'file_delivery_register_task']),
   role('verifier', 'Independent verification', '独立执行验证', 'file-verification', ['file_delivery_context', 'file_delivery_submit_verification']),
@@ -76,4 +83,4 @@ export const appRoles = [
   role('correctness', 'Correctness review', '正确性审查', 'review-correctness', review),
   role('security', 'Security review', '安全审查', 'review-security', review),
   role('review-verifier', 'Review verification', '审查复核', 'review-verification', [...review, 'code_review_candidates'])
-]
+] satisfies XpertAppRoleDefinition[]

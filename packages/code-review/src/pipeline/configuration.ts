@@ -9,19 +9,19 @@ import { localReviewStageDescriptors } from './local-stage-contract.js'
 export function reviewPipelineConfiguration(assistants?: Record<'correctness' | 'security' | 'verifier', { id: string; appointmentId: string }>,
   parameters = { requireChecks: true, requiredChecks: [] as string[], blockingPriorities: ['P0', 'P1'] }) {
   return projectPipelineConfigurationSchema.parse({ schemaVersion: 1,
-    template: { key: 'code-review.pull-request', version: '1.1.0', title: 'Code Review', executionAuthority: 'platform',
+    template: { key: 'code-review.pull-request', version: '1.2.0', title: 'Code Review', executionAuthority: 'platform',
       projectTypes: [REVIEW_PROJECT_TYPE],
       subjectResolverRef: refs.subject, topology: { source: 'definition' },
-      roles: [{ key: 'system', allowedKinds: ['service'] }, { key: 'reviewer', allowedKinds: ['assistant'] },
-        { key: 'verifier', allowedKinds: ['assistant'] }, { key: 'owner', allowedKinds: ['human'] }],
+      roles: [{ key: 'system', allowedKinds: ['service'] }, ...['correctness', 'security', 'review-verifier'].map(key => ({ key, allowedKinds: ['assistant'] })), { key: 'owner', allowedKinds: ['human'] }],
       lanes: [{ key: 'system', roleKey: 'system', label: '准备与交付', order: 0 },
-        { key: 'review', roleKey: 'reviewer', label: '并行审查', order: 1 },
-        { key: 'verify', roleKey: 'verifier', label: '问题复核', order: 2 }, { key: 'owner', roleKey: 'owner', label: '负责人', order: 3 }],
+        { key: 'review', roleKey: 'correctness', label: '正确性审查', order: 1 },
+        { key: 'security', roleKey: 'security', label: '安全审查', order: 2 },
+        { key: 'verify', roleKey: 'review-verifier', label: '问题复核', order: 3 }, { key: 'owner', roleKey: 'owner', label: '负责人', order: 4 }],
       stages: ['输入版本', '并行检查', '复核与决策', '人工确认', '交付'].map((label, order) => ({ key: `stage${order}`, label, order })),
       nodes: [{ key: 'prepare', kind: 'work', laneKey: 'system', stageKey: 'stage0', executorSlot: 'service', operationRef: refs.prepare,
         completionRef: 'platform.output-validated@1', inputBindings: { subject: { from: 'subject' } }, outputPorts: { snapshot: refs.snapshot } },
       { key: 'fork', kind: 'fork', stageKey: 'stage1' },
-      ...(['correctness', 'security'] as const).map(key => ({ key, kind: 'work', laneKey: 'review', stageKey: 'stage1', executorSlot: key,
+      ...(['correctness', 'security'] as const).map(key => ({ key, kind: 'work', laneKey: key === 'security' ? 'security' : 'review', stageKey: 'stage1', executorSlot: key,
         operationRef: refs[key], completionRef: 'platform.output-validated@1', inputBindings: { snapshot: { from: 'node_output', nodeKey: 'prepare', port: 'snapshot' } },
         outputPorts: { findings: refs.findings } })),
       { key: 'ci', kind: 'external_wait', laneKey: 'system', stageKey: 'stage1', subscriptionRef: refs.ci,
@@ -53,11 +53,11 @@ export function reviewPipelineConfiguration(assistants?: Record<'correctness' | 
       roundPolicy: { entryNodeKey: 'prepare', maxRounds: 3, onRework: 'await_new_subject_then_next_round', onLimit: 'attention',
         newVersionWhileActive: 'supersede_round', terminalOutcomes: ['completed'] },
       failurePolicy: { requiredNodeFailure: 'block_and_attention', unknownExecution: 'inspect_without_replay' } },
-    binding: { templateRef: 'code-review.pull-request@1.1.0', roleBindings: { owner: { kind: 'human', selectionKey: 'project-managers' } },
+    binding: { templateRef: 'code-review.pull-request@1.2.0', roleBindings: { owner: { kind: 'human', selectionKey: 'project-managers' } },
       executorBindings: { service: { kind: 'service', roleKey: 'system', selectionKey: 'code-review-services' },
-        correctness: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants?.correctness?.id ?? null, appointmentId: assistants?.correctness?.appointmentId ?? null },
-        security: { kind: 'assistant', roleKey: 'reviewer', selectionKey: assistants?.security?.id ?? null, appointmentId: assistants?.security?.appointmentId ?? null },
-        verifier: { kind: 'assistant', roleKey: 'verifier', selectionKey: assistants?.verifier?.id ?? null, appointmentId: assistants?.verifier?.appointmentId ?? null } }, parameters,
+        correctness: { kind: 'assistant', roleKey: 'correctness', selectionKey: assistants?.correctness?.id ?? null, appointmentId: assistants?.correctness?.appointmentId ?? null },
+        security: { kind: 'assistant', roleKey: 'security', selectionKey: assistants?.security?.id ?? null, appointmentId: assistants?.security?.appointmentId ?? null },
+        verifier: { kind: 'assistant', roleKey: 'review-verifier', selectionKey: assistants?.verifier?.id ?? null, appointmentId: assistants?.verifier?.appointmentId ?? null } }, parameters,
       limits: { maxConcurrentExecutions: 2, maxTechnicalAttemptsPerNode: 2, runTimeoutMinutes: 60 } } })
 }
 export function localReviewPipelineConfiguration(assistants?: Parameters<typeof reviewPipelineConfiguration>[0],
@@ -67,7 +67,7 @@ export function localReviewPipelineConfiguration(assistants?: Parameters<typeof 
   config.template.key = 'code-review.local-git'
   config.template.title = 'Code Review · 本地 Git'
   config.template.subjectResolverRef = refs.localSubject
-  config.binding.templateRef = 'code-review.local-git@1.1.0'
+  config.binding.templateRef = 'code-review.local-git@1.2.0'
   config.template.nodes = config.template.nodes.filter(node => node.key !== 'confirmed').map(node => {
     if (node.kind === 'human_gate') return { ...node, outcomeLabels: { accepted: '确认保存审查结果', rework: '等待新版本重新审查' } }
     if (node.key === 'publish' && node.kind === 'work') return { ...node, operationRef: refs.archive, outputPorts: { receipt: refs.localDelivery } }
@@ -84,9 +84,9 @@ export function lightweightReviewPipelineConfiguration(reviewer?: { id: string; 
   if (config.template.executionAuthority !== 'platform') throw new Error('Managed review template required')
   config.template.key = 'code-review.pull-request-light'
   config.template.title = 'Code Review · 轻量审查'
-  config.binding.templateRef = 'code-review.pull-request-light@1.1.0'
-  config.template.roles = config.template.roles.filter(role => role.key !== 'verifier')
-  config.template.lanes = config.template.lanes.filter(lane => lane.key !== 'verify').map(lane =>
+  config.binding.templateRef = 'code-review.pull-request-light@1.2.0'
+  config.template.roles = config.template.roles.filter(role => !['security', 'review-verifier'].includes(role.key))
+  config.template.lanes = config.template.lanes.filter(lane => !['security', 'verify'].includes(lane.key)).map(lane =>
     lane.key === 'review' ? { ...lane, label: '代码审查' } : lane)
   config.template.nodes = config.template.nodes.filter(node => !['security', 'verify'].includes(node.key)).map(node => {
     if (node.key === 'correctness' && node.kind === 'work') return { ...node, operationRef: refs.review }
@@ -166,7 +166,7 @@ export const reviewPipelineDescriptors: ProjectPipelineExtensionDescriptor[] = [
   { kind: 'policy', ref: refs.readiness, outcomes: ['human', 'rework'] }, { kind: 'policy', ref: refs.approval, outcomes: ['accepted', 'rework'] }
 ]
 export const reviewPipelineConfigurationForm = projectPipelineConfigurationFormSchema.parse({
-  templateRef: 'code-review.pull-request@1.1.0',
+  templateRef: 'code-review.pull-request@1.2.0',
   description: { en_US: 'Parallel correctness and security reviews followed by independent verification.',
     zh_Hans: '并行审查正确性和安全性，再独立复核发现。' },
   assistantSlots: [
@@ -191,8 +191,8 @@ export class ReviewPipelineContribution {
   readonly configurations = [reviewPipelineConfiguration(), lightweightReviewPipelineConfiguration(), localReviewPipelineConfiguration()]
   readonly descriptors = [...reviewPipelineDescriptors, ...localReviewStageDescriptors]
   readonly forms = [reviewPipelineConfigurationForm, projectPipelineConfigurationFormSchema.parse({ ...reviewPipelineConfigurationForm,
-    templateRef: 'code-review.pull-request-light@1.1.0', assistantSlots: [reviewPipelineConfigurationForm.assistantSlots[0]],
+    templateRef: 'code-review.pull-request-light@1.2.0', assistantSlots: [reviewPipelineConfigurationForm.assistantSlots[0]],
     description: { en_US: 'One reviewer evaluates the change alongside CI.', zh_Hans: '单个智能体审查变更，同时收集 CI 检查结果。' } }), projectPipelineConfigurationFormSchema.parse({ ...reviewPipelineConfigurationForm,
-    templateRef: 'code-review.local-git@1.1.0', description: { en_US: 'Review an immutable local Git snapshot and retain approved findings in this Project.',
+    templateRef: 'code-review.local-git@1.2.0', description: { en_US: 'Review an immutable local Git snapshot and retain approved findings in this Project.',
       zh_Hans: '审查固定版本的本地 Git 快照，经人工确认后将结果保存在当前 Project。' } })]
 }

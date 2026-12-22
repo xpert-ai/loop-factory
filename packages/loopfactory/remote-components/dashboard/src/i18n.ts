@@ -1,5 +1,6 @@
 import { createRemoteI18n } from '@xpert-ai/plugin-shadcn-ui/i18n'
 const en = {
+  useSop: 'Use this SOP', createUnavailable: 'Open New project in Desktop and select the SOP there.',
   builtInSops: 'Built-in SOPs', searchBuiltIn: 'Search built-in SOPs',
   catalogLoading: 'Checking project templates and role assignments…', checkingSetup: 'Checking saved setup and role access…',
   allStates: 'All states', collapse: 'Collapse', total: 'Total',
@@ -72,6 +73,7 @@ const en = {
   needsYouFilter: 'Human input needed', showValues: 'Read chart values', closeValues: 'Hide chart values'
 }
 const zh: Record<keyof typeof en, string> = {
+  useSop: '使用此 SOP', createUnavailable: '请在桌面端打开「新建项目」，选择对应的 SOP。',
   builtInSops: '内置 SOP', searchBuiltIn: '搜索内置 SOP',
   catalogLoading: '正在核对项目模板和角色分配…', checkingSetup: '正在检查已保存的配置与角色权限…',
   allStates: '全部状态', collapse: '收起', total: '合计',
