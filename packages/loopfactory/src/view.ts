@@ -30,6 +30,7 @@ export class LoopFactoryView implements IXpertViewExtensionProvider {
         { key: 'days', type: 'number', label: { en_US: 'Execution window', zh_Hans: '执行时间范围' } },
         { key: 'page', type: 'number', label: { en_US: 'Page', zh_Hans: '页码' } },
         { key: 'filter', type: 'string', label: { en_US: 'Run filter', zh_Hans: '运行筛选' } },
+        { key: 'section', type: 'string', label: { en_US: 'Data section', zh_Hans: '数据分区' } },
         { key: 'tab', type: 'string', label: { en_US: 'Section', zh_Hans: '页签' } },
         { key: 'preflightSop', type: 'string', label: { en_US: 'SOP setup', zh_Hans: '流程配置检查' } },
         { key: 'bindingId', type: 'string', label: { en_US: 'Pipeline binding', zh_Hans: '流水线绑定' } }] }]

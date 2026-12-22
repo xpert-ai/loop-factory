@@ -21,7 +21,7 @@
   "scripts": {
     "build": "node scripts/build.mjs && tsc -p tsconfig.json && node scripts/assemble.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.remote.json",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs && jest --runInBand",
     "verify:dist": "node scripts/build.mjs --check && node scripts/assemble.mjs --check"
   },
   "xpert": {

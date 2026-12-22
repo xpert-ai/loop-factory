@@ -11,16 +11,16 @@ export function SetupPanel({ report, bindingId, onBinding, onError }: {
   if (!report) return null
   if (report.status !== 'ready') return <p role="alert">{i18n.t('setupUnavailable')}</p>
   const setup = report.value
-  return <section className="border rounded-md p-3 space-y-3" aria-label={i18n.t('checkSetup')}>
-    <p className="font-medium">{i18n.t(setup.state === 'blocked' ? 'setupBlocked' : 'setupPartial')}</p>
+  return <section className="border rounded-lg bg-card p-3 space-y-3" aria-label={i18n.t('checkSetup')}>
+    <p className="font-semibold">{i18n.t(setup.state === 'blocked' ? 'setupBlocked' : 'setupPartial')}</p>
     {setup.bindings.length > 1 && <Select value={bindingId ?? ''} onValueChange={onBinding}>
       <SelectTrigger aria-label={i18n.t('selectBinding')}><SelectValue placeholder={i18n.t('selectBinding')} /></SelectTrigger>
       <SelectContent>{setup.bindings.map(binding => <SelectItem key={binding.id} value={binding.id}>
         {binding.templateRef} · {binding.id.slice(0, 8)}
       </SelectItem>)}</SelectContent>
     </Select>}
-    <ul className="space-y-2 text-sm">{setup.checks.map(check => <li key={check.key} className="flex gap-2 items-start">
-      <Badge variant="secondary">{i18n.t(check.state === 'passed' ? 'setupPassed' : check.state === 'blocked' ? 'blocked' : 'setupUnknown')}</Badge>
+    <ul className="divide-y text-sm">{setup.checks.map(check => <li key={check.key} className="flex gap-2 items-start py-2">
+      <Badge variant={check.state === 'blocked' ? 'destructive' : check.state === 'passed' ? 'secondary' : 'outline'}>{i18n.t(check.state === 'passed' ? 'setupPassed' : check.state === 'blocked' ? 'blocked' : 'setupUnknown')}</Badge>
       <span>{i18n.t(check.code as MessageKey)}</span>
     </li>)}</ul>
     {setup.sources.filter(source => source.management).map(source => <Button key={source.id} variant="outline" size="sm"

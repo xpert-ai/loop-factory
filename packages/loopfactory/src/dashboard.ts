@@ -11,6 +11,8 @@ export const dashboardQuerySchema = z.object({
   page: z.number().int().min(1).max(10000).default(1),
   filter: z.enum(['all', 'needsYou', 'running', 'failed', 'blocked', 'unknown', 'completed', 'cancelled']).default('all'),
   tab: z.enum(['overview', 'sops']).default('overview'),
+  // Requests without a section keep the combined response for older Views.
+  section: z.enum(['overview', 'catalog', 'preflight']).optional(),
   preflightSop: z.string().min(1).max(120).optional(),
   bindingId: z.string().uuid().optional()
 }).strict()
@@ -33,7 +35,7 @@ export class LoopFactoryDashboard {
   async read(actor: ProjectAccessActor, input: DashboardQuery, capabilities: RuntimeCapabilityReader, now = new Date()): Promise<DashboardData> {
     const client = new LoopFactoryCatalog(capabilities)
     const parsed = dashboardQuerySchema.safeParse(input)
-    if (!parsed.success) throw new BadRequestException('invalid_dashboard_query')
+    if (!parsed.success || (parsed.data.section === 'preflight' && !parsed.data.preflightSop)) throw new BadRequestException('invalid_dashboard_query')
     const query = parsed.data
     // Only expose names/selection handles, never role bindings, actors or Assistant identities.
     const projects = (await client.projects(actor)).filter(belongsToApplication).map(project => ({
@@ -54,13 +56,13 @@ export class LoopFactoryDashboard {
       }
     }
     const [analytics, catalog, preflight] = await Promise.all([
-      readSection('analytics', async () => capabilities.require(ProjectPipelineAnalyticsRuntimeCapability).read(context, window)),
-      readSection('catalog', async () => client.catalog(context)),
-      query.preflightSop ? readSection('preflight', () => client.preflight(context, {
+      !query.section || query.section === 'overview' ? readSection('analytics', async () => capabilities.require(ProjectPipelineAnalyticsRuntimeCapability).read(context, window)) : null,
+      !query.section || query.section === 'catalog' ? readSection('catalog', () => client.catalog(context)) : null,
+      (!query.section || query.section === 'preflight') && query.preflightSop ? readSection('preflight', () => client.preflight(context, {
         sopKey: query.preflightSop!, bindingId: query.bindingId
       })) : null
     ])
-    if (analytics.status !== 'ready') return { ...result, analytics, catalog, preflight }
+    if (analytics?.status !== 'ready') return { ...result, analytics, catalog, preflight }
     const { byInstance, byExecutor: _executors, ...snapshot } = analytics.value
     const rows = byInstance.filter(item => query.filter === 'all' || (query.filter === 'needsYou'
       ? item.current.needsYou > 0 : item.current.work[query.filter] > 0))

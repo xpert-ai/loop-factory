@@ -1,45 +1,57 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { init, use } from 'echarts/core'
-import { BarChart } from 'echarts/charts'
-import { AriaComponent, GridComponent, TooltipComponent } from 'echarts/components'
-import { SVGRenderer } from 'echarts/renderers'
-import { Button } from '@xpert-ai/plugin-shadcn-ui'
+import React, { useState } from 'react'
+import { Button, Card } from '@xpert-ai/plugin-shadcn-ui'
+import { ChevronDown } from 'lucide-react'
 import { i18n, stateLabel } from './i18n'
-use([BarChart, AriaComponent, GridComponent, TooltipComponent, SVGRenderer])
-export function StateChart({ counts, title, empty, themeKey, onSelect }: {
-  counts: Record<string, number>; title: string; empty: string; themeKey: unknown; onSelect?: (key: string) => void
+
+const tones: Record<string, string> = {
+  completed: 'text-primary', succeeded: 'text-primary', failed: 'text-destructive',
+  blocked: 'text-destructive', running: 'text-foreground', queued: 'text-muted-foreground/60',
+  waiting: 'text-foreground/70', cancelled: 'text-muted-foreground', unknown: 'text-muted-foreground/40'
+}
+
+export function StateChart<T extends string>({ title, counts, empty, onSelect }: {
+  title: string; counts: Record<T, number>; empty: string; onSelect?: (state: NoInfer<T>) => void
 }) {
-  const container = useRef<HTMLDivElement>(null)
-  const [values, setValues] = useState(false)
-  const rows = Object.entries(counts)
-  const total = rows.reduce((sum, [, n]) => sum + n, 0)
-  useEffect(() => {
-    if (!container.current || !total) return
-    const chart = init(container.current, undefined, { renderer: 'svg' })
-    const css = getComputedStyle(document.documentElement)
-    const color = (key: string) => css.getPropertyValue(key).trim()
-    chart.setOption({
-      animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-      aria: { enabled: true, description: `${title}: ${rows.map(([key, n]) => `${stateLabel(key)} ${i18n.number(n)}`).join(', ')}` },
-      grid: { top: 8, left: 4, right: 32, bottom: 8, containLabel: true },
-      textStyle: { fontFamily: css.fontFamily, color: color('--foreground') },
-      tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
-      xAxis: { type: 'value', minInterval: 1, axisLabel: { color: color('--muted-foreground') }, splitLine: { lineStyle: { color: color('--border') } } },
-      yAxis: { type: 'category', inverse: true, data: rows.map(([key]) => stateLabel(key)),
-        axisLabel: { color: color('--foreground') }, axisTick: { show: false }, axisLine: { show: false } },
-      series: [{ type: 'bar', barMaxWidth: 20, label: { show: true, position: 'right', color: color('--foreground') },
-        data: rows.map(([key, value]) => ({ value, itemStyle: { color: color(key === 'failed' ? '--destructive' : key === 'blocked' || key === 'waiting' ? '--warning' : '--primary') } })) }]
-    })
-    if (onSelect) chart.on('click', event => { if (typeof event.dataIndex === 'number') onSelect(rows[event.dataIndex][0]) })
-    const resize = new ResizeObserver(() => chart.resize())
-    resize.observe(container.current)
-    return () => { resize.disconnect(); chart.dispose() }
-  }, [JSON.stringify(counts), title, themeKey, onSelect])
-  return <section className="min-w-0" aria-label={title}>
-    <h2 className="text-base font-medium">{title}</h2>
-    {total ? <div className="chart" ref={container} /> : <p className="py-12 text-sm text-muted-foreground">{empty}</p>}
-    <Button size="sm" variant="ghost" aria-expanded={values} onClick={() => setValues(!values)}>{i18n.t(values ? 'closeValues' : 'showValues')}</Button>
-    {values && <table className="w-full text-sm"><caption className="sr-only">{title}</caption><thead><tr><th className="text-left">{i18n.t('state')}</th><th>{i18n.t('count')}</th></tr></thead>
-      <tbody>{rows.map(([key, n]) => <tr key={key}><td>{onSelect ? <Button variant="link" size="sm" onClick={() => onSelect(key)}>{stateLabel(key)}</Button> : stateLabel(key)}</td><td className="text-center tabular-nums">{i18n.number(n)}</td></tr>)}</tbody></table>}
-  </section>
+  const [all, setAll] = useState(false)
+  const states = (Object.keys(counts) as T[]).map(state => ({ state, count: counts[state] }))
+  const positive = states.filter(row => row.count > 0)
+  const total = positive.reduce((sum, row) => sum + row.count, 0)
+  return <Card size="sm" className="min-w-0 gap-2 px-4">
+    <div className="flex items-center justify-between gap-1">
+      <h2 className="font-semibold">{title}</h2>
+      {total > 0 && positive.length < states.length && <Button variant="ghost" size="sm" className="h-6 px-1 text-xs text-muted-foreground"
+        aria-expanded={all} onClick={() => setAll(!all)}>
+        {i18n.t(all ? 'collapse' : 'allStates')}<ChevronDown aria-hidden className={all ? 'size-3 rotate-180' : 'size-3'} />
+      </Button>}
+    </div>
+    {total === 0 ? <p className="my-auto py-5 text-muted-foreground">{empty}</p> :
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="relative grid size-20 shrink-0 place-content-center text-center">
+          <svg viewBox="0 0 40 40" aria-hidden className="absolute inset-0 size-full -rotate-90 fill-none stroke-current">
+            {positive.map(({ state, count }, index) => {
+              const start = positive.slice(0, index).reduce((sum, item) => sum + item.count, 0)
+              const width = count / total * 100
+              const gap = positive.length > 1 ? Math.min(1.1, width / 4) : 0
+              return <circle key={state} className={tones[state]} cx="20" cy="20" r="17" pathLength="100" strokeWidth="4"
+                strokeDasharray={positive.length > 1 ? `${width - gap} 100` : undefined} strokeDashoffset={-start / total * 100} />
+            })}
+          </svg>
+          <span className="text-lg font-semibold tabular-nums">{i18n.number(total)}</span>
+          <span className="text-xs text-muted-foreground">{i18n.t('total')}</span>
+        </div>
+        <ul className="min-w-0 grow basis-32 space-y-1">
+          {(all ? states : positive).map(({ state, count }) => {
+            const label = <><span className={`size-2 shrink-0 rounded-full bg-current ${tones[state]}`} aria-hidden />
+              <span className="mr-auto">{stateLabel(state)}</span>
+              <strong className="tabular-nums font-semibold">{i18n.number(count)}</strong>
+              <span className="min-w-12 text-right text-xs text-muted-foreground tabular-nums">
+                {i18n.number(count / total, { style: 'percent', maximumFractionDigits: 1 })}
+              </span></>
+            return <li key={state}>{onSelect && count ? <Button variant="ghost" size="sm"
+              className="w-full px-1 font-normal" onClick={() => onSelect(state)}>{label}</Button>
+              : <div className="flex items-center gap-2 px-1 py-1 text-sm">{label}</div>}</li>
+          })}
+        </ul>
+      </div>}
+  </Card>
 }

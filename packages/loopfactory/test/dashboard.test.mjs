@@ -19,19 +19,19 @@ const byInstance = Array.from({ length: 23 }, (_, i) => ({ id: randomUUID(), tit
 function harness() {
   const registry = new DefaultRuntimeCapabilityRegistry()
   let readable = true
-  const analyticsCalls = []
+  const analyticsCalls = [], catalogCalls = []
   registry.register(ProjectAccessRuntimeCapability, { async listReadable(input) {
     assert.deepEqual(input.actor, actor)
     return readable ? [{ projectId, name: 'Review', applicationKey: '@xpert-ai/plugin-loopfactory:loopfactory', projectTypeKey: 'coding', archived: false, assistantIds: ['do-not-expose'], role: 'owner' }] : []
   } })
-  registry.register(ProjectPipelineCatalogRuntimeCapability, { async list() { return { items: [], canManage: false } } })
+  registry.register(ProjectPipelineCatalogRuntimeCapability, { async list(context) { catalogCalls.push(context); return { items: [], canManage: false } } })
   registry.register(ProjectPipelineAnalyticsRuntimeCapability, { async read(context, window) {
     analyticsCalls.push({ context, window })
     return { projectId, snapshotAt: window.to, businessScope: 'current_rounds', executionScope: 'recorded_history_started_in_window', window,
       current, executions, byInstance, byExecutor: [], coverage: { instances: 23, instancesWithoutCurrentRound: 1, recordedAttempts: 10, attemptsWithoutStartTime: 2, attemptsOutsideWindow: 8, sharedAcrossInstances: 0 } }
   } })
   const catalog = new LoopFactoryCatalog(registry)
-  return { registry, catalog, service: new LoopFactoryDashboard(), analyticsCalls, revoke: () => { readable = false } }
+  return { registry, catalog, service: new LoopFactoryDashboard(), analyticsCalls, catalogCalls, revoke: () => { readable = false } }
 }
 test('read-only dashboard reauthorizes each project selection, including revocation', async () => {
   const h = harness()
@@ -135,6 +135,35 @@ test('only registered application/type pairs reach the View selector and direct 
     await assert.rejects(view.getViewData(host, DASHBOARD_VIEW, { parameters: { projectId } }, { capabilities: h.registry }), /project_not_readable/)
   }
   assert.equal(h.analyticsCalls.length, 0)
+})
+
+test('dashboard retrieves one section at a time and rechecks access before every section', async () => {
+  const h = harness()
+  const preflightSop = 'loopfactory.package-local@1'
+  const overview = await h.service.read(actor, { projectId, section: 'overview', preflightSop }, h.registry)
+  assert.equal(overview.analytics.status, 'ready')
+  assert.equal(overview.runs.total, byInstance.length)
+  assert.equal(overview.catalog, null)
+  assert.equal(overview.preflight, null)
+  assert.equal(h.catalogCalls.length, 0)
+  const catalog = await h.service.read(actor, { projectId, section: 'catalog', preflightSop }, h.registry)
+  assert.equal(catalog.catalog.status, 'ready')
+  assert.equal(catalog.analytics, null)
+  assert.equal(catalog.runs, null)
+  assert.equal(h.catalogCalls.length, 1)
+  const check = await h.service.read(actor, { projectId, section: 'preflight', preflightSop }, h.registry)
+  assert.equal(check.preflight.status, 'ready')
+  assert.equal(check.catalog, null)
+  assert.equal(h.catalogCalls.length, 2)
+  assert.equal(h.analyticsCalls.length, 1)
+  await assert.rejects(h.service.read(actor, { projectId, section: 'preflight' }, h.registry), /invalid_dashboard_query/)
+  await assert.rejects(h.service.read(actor, { projectId, section: 'other' }, h.registry), /invalid_dashboard_query/)
+  h.revoke()
+  for (const section of ['overview', 'catalog', 'preflight']) {
+    await assert.rejects(h.service.read(actor, { projectId, section, preflightSop }, h.registry), /project_not_readable/)
+  }
+  assert.equal(h.catalogCalls.length, 2)
+  assert.equal(h.analyticsCalls.length, 1)
 })
 
 test('View refuses a missing host runtime and never reuses a previous caller', async () => {
