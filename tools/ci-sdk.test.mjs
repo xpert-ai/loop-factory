@@ -6,11 +6,12 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { previewArchives, verifyArchive, verifyPreviewArchives } from './ci-sdk.mjs'
 import { assertSource, verifyContractsPatch } from './prepare-host-sdk.mjs'
+import { plugins } from './packages.mjs'
 test('workspace resolves Contracts and Plugin SDK from one pinned pair', async () => {
   const lock = await readFile(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8')
   const archives = previewArchives(lock)
   const root = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  const plugin = JSON.parse(await readFile(new URL('../packages/loopfactory/package.json', import.meta.url), 'utf8'))
+  const published = await plugins()
   const version = root.devDependencies['@xpert-ai/plugin-sdk']
   // pnpm may generate multiple peer snapshots for the same archive.
   const resolutions = [...lock.matchAll(/^  '(@xpert-ai\/(?:contracts|plugin-sdk))@([^'(]+)/gm)]
@@ -24,8 +25,10 @@ test('workspace resolves Contracts and Plugin SDK from one pinned pair', async (
     } else {
       assert.match(version, /^\d+\.\d+\.\d+$/)
       assert.equal(root.devDependencies[key], version)
-      assert.equal(plugin.devDependencies[key], version)
-      assert.equal(plugin.peerDependencies[key], `^${version}`)
+      for (const { manifest } of published) {
+        assert.equal(manifest.devDependencies[key], version, manifest.name)
+        assert.equal(manifest.peerDependencies[key], `^${version}`, manifest.name)
+      }
       assert.deepEqual(sources, new Set([version]), name)
     }
   }

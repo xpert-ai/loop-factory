@@ -27,7 +27,7 @@ export async function readDeliveryArtifact(api: ArtifactsApi, c: ProjectPipeline
     size: buffer.length,
     sha256: createHash('sha256').update(buffer).digest('hex')
   })
-  return { buffer, fileName, reference }
+  return { buffer, fileName, reference, artifact, version }
 }
 
 type Development = ReturnType<typeof developmentManifestSchema.parse>

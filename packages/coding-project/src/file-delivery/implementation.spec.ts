@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { AgentRuntimeFactoryCapability, ProjectTasksRuntimeCapability, isProjectPipelineOutputRejection,
+import { ArtifactsRuntimeCapability, type ArtifactsApi, AgentRuntimeFactoryCapability, ProjectPipelinesRuntimeCapability, ProjectTasksRuntimeCapability, isProjectPipelineOutputRejection,
   type AgentInvocation, type ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
 import { fileFixture, postgresFixture } from './delivery.fixture'
 import { FileImplementation } from './implementation'
@@ -8,6 +8,7 @@ import { bytesHash } from './files'
 import { refs, candidateSchema, MAX_REVIEW_BYTES } from './contracts'
 import { FileImplementationOperation, FileImplementationSubscription, FileReviewInput } from './adapters'
 import { codingIntegrations } from './runtime-handoff'
+import { projectDelivery, resolveSource } from './project-exports'
 
 const database = process.env.XPERT_PIPELINE_TEST_DATABASE_URL
 describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate provenance (%s)', engine => {
@@ -60,7 +61,7 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
       const contribution = { id: extension ? 'unseen-source' : 'loopfactory-codex-files', contractVersion: 1 as const,
         source: { kind: 'plugin' as const, scopeKey: 'system:global', pluginName: extension ? 'synthetic-adapter' : '@xpert-ai/plugin-loopfactory', pluginVersion: '1.0.0' } }
       if (!operation) await f.store.operations.update(dispatch.work.operationId, { runtimeBinding: { version: 1, target, contribution } })
-      f.capabilities.register(codingIntegrations, { sources: async () => [], pin: () => {
+      f.capabilities.register(codingIntegrations, { projectSource: () => undefined, sources: async () => [], pin: () => {
         if (!operation) throw Error('must_not_repin')
         return contribution
       },
@@ -286,6 +287,184 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     expect(await f.implementation.registered(f.scope, s.scope)).toBe(true)
     expect((await f.store.operation(s.c, s.input.operationId)).outputs).toBeNull()
     expect(s.start).not.toHaveBeenCalled()
+  })
+
+  async function coordinatorOnly() {
+    const s = await attempt()
+    const { work, executor } = s.c
+    const parent = { id: randomUUID(), taskId: randomUUID(), sourceKey: work.operationId,
+      createdById: f.actor.userId, xpertId: executor.xpertId, conversationId: executor.conversationId,
+      agentExecutionId: executor.executionId, status: 'succeeded', completedAt: new Date() }
+    const graph = { projectId: f.projectId, diagnostics: [], executions: [parent] }
+    f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => graph })
+    const api = f.capabilities.require(ProjectPipelinesRuntimeCapability)
+    const read = api.graph.bind(api)
+    jest.spyOn(api, 'graph').mockImplementation(async (...args) => {
+      const result = await read(...args)
+      const node = result.nodes.find(n => n.id === work.nodeInstanceId)!
+      node.taskIds = [parent.taskId]
+      node.executionIds = [parent.id]
+      return result
+    })
+    return { ...s, parent, graph }
+  }
+
+  async function missingProjectDispatch() {
+    const source = 'loopfactory-codex-files', pluginName = 'fixture.project'
+    f.base.parameters.codingSource = source
+    f.capabilities.register(codingIntegrations.id, {
+      sources: async () => [{ descriptor: { id: source, runtime: { provider: 'fixture', reference: 'fixture' } } }],
+      pin: () => ({ id: source }), projectSource: () => pluginName
+    })
+    const s = await coordinatorOnly()
+    const { c, invocation, parent, input } = s
+    f.failedNodes.add(c.work.nodeInstanceId)
+    const row = await f.store.operation(c, c.work.operationId)
+    const { directory, delivery } = projectDelivery(row)
+    const child = { id: input.executionId, taskId: input.taskId, createdById: f.actor.userId,
+      conversationId: parent.conversationId, invocationId: invocation.id, dispatchRequestId: randomUUID(),
+      dispatchState: 'submitted', status: 'succeeded', invocationStatus: 'succeeded' }
+    const links = [child]
+    Object.assign(parent, { status: 'failed', agentKey: s.scope.agentKey, delegations: links })
+    const graph = { ...s.graph, executions: [parent, child] }
+    f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => graph })
+    invocation.request.dispatch = { version: 1, requestId: child.dispatchRequestId, sourceMessageId: 'origin',
+      replyTo: { conversationId: parent.conversationId, threadId: 'original', xpertId: parent.xpertId, agentKey: s.scope.agentKey },
+      projectTask: { projectId: f.projectId, projectTaskId: input.taskId, taskExecutionId: input.executionId,
+        purpose: { type: 'implementation' }, specification: { digest: 'sha256:' + 'a'.repeat(64),
+          specification: { version: 1, title: 'Implement', requirements: ['package'], steps: [] } } } }
+    invocation.request.input.delivery = delivery
+    const committed = new Map<string, Awaited<ReturnType<ArtifactsApi['readArtifactVersion']>>>()
+    const paths = [...delivery.paths, delivery.reportPath]
+    for (const path of paths) {
+      const fileName = path.split('/').pop()!, artifactId = randomUUID(), mimeType = 'text/plain'
+      const bytes = Buffer.from(fileName === 'result.json' ? JSON.stringify({ operationId: row.id }) :
+        fileName === 'candidate.json' ? JSON.stringify(s.manifest) : 'Implemented and tested')
+      await f.files.put(c, path, bytes)
+      committed.set(path, { buffer: bytes, fileName, mimeType,
+        artifact: { id: artifactId, ...f.actor, projectId: c.projectId, pluginName, kind: 'file', status: 'active',
+          resourceType: 'agent-invocation-output', resourceId: invocation.id + ':' +
+            bytesHash(Buffer.from(JSON.stringify({ mode: 'files', paths: [path] }))) },
+        version: { id: randomUUID(), artifactId, versionNumber: 1, status: 'active', sha256: bytesHash(bytes), mimeType } })
+    }
+    const readArtifactVersion: ArtifactsApi['readArtifactVersion'] = async ref => {
+      const item = [...committed.values()].find(x => x.artifact.id === ref.artifactId)
+      if (!item || item.version.id !== ref.artifactVersionId || ref.purpose !== 'copy') throw Error('denied')
+      return item
+    }
+    f.capabilities.register(ArtifactsRuntimeCapability.id, { readArtifactVersion })
+    invocation.result = { text: 'completed', export: { mode: 'files', status: 'completed' },
+      report: { status: 'completed', path: delivery.reportPath, sha256: bytesHash(committed.get(delivery.reportPath)!.buffer) },
+      artifacts: paths.map(path => ({ id: committed.get(path)!.artifact.id, versionId: committed.get(path)!.version.id, paths: [path] })) }
+    const target = invocation.request.target
+    const catalog = f.capabilities.require(codingIntegrations)
+    f.capabilities.register(codingIntegrations.id, { ...catalog, projectSource: () => pluginName,
+      sources: async () => [{ descriptor: { id: source, runtime: target } }],
+      readHandoff: (_actor: unknown, _pin: unknown, _invocation: unknown, verified: { artifacts: unknown[] }) => ({
+        invocationId: invocation.id, directory, artifacts: verified.artifacts, decision: 'completed', summary: 'Recovered'
+      }) })
+    const options = [{ provider: target.provider, reference: target.reference, title: 'Implementation', toolName: 'tool', description: 'Test' }]
+    const resolved = { ...target }
+    const scoped = jest.fn(() => ({ inspect: s.inspect, start: s.start, cancel: s.cancel,
+      listManaged: async () => options, resolveManaged: async () => resolved }))
+    f.capabilities.register(AgentRuntimeFactoryCapability.id, { createScopedApi: scoped })
+    return { ...s, child, links, graph, committed, paths, options, resolved, scoped }
+  }
+
+  it('recovers and seals the original project exports only on explicit reconcile, without replay', async () => {
+    const s = await missingProjectDispatch()
+    await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ code: 'file_dispatch_unconfirmed' })
+    expect(s.scoped).not.toHaveBeenCalled()
+    const output = await s.adapter.reconcile(s.c)
+    expect(output).toHaveProperty('candidate')
+    expect(s.scoped).toHaveBeenCalledWith(s.scope)
+    expect(await f.store.operation(s.c, s.input.operationId)).toMatchObject({
+      runtimeScope: s.scope, runtimeBinding: { dispatch: { ...s.input, invocationId: s.invocation.id } }
+    })
+    expect(await s.adapter.reconcile(s.c)).toEqual(output)
+    expect(s.start).not.toHaveBeenCalled()
+    expect(s.cancel).not.toHaveBeenCalled()
+  })
+
+  it.each(['ambiguous', 'foreign-owner', 'wrong-request', 'wrong-parent', 'wrong-task', 'superseded',
+    'running', 'wrong-source', 'denied', 'wrong-artifact', 'changed-package', 'not-failed'] as const)(
+    'does not register, replay or seal an unproven project dispatch (%s)', async mode => {
+      const s = await missingProjectDispatch()
+      if (mode === 'ambiguous') s.links.push({ ...s.child, id: randomUUID() })
+      if (mode === 'foreign-owner') s.child.createdById = randomUUID()
+      if (mode === 'wrong-request') s.child.dispatchRequestId = randomUUID()
+      if (mode === 'wrong-parent') s.invocation.scope.parentExecutionId = randomUUID()
+      if (mode === 'wrong-task') s.invocation.request.dispatch!.projectTask!.taskExecutionId = randomUUID()
+      if (mode === 'superseded') f.supersede()
+      if (mode === 'running') s.invocation.status = 'running'
+      if (mode === 'wrong-source') s.resolved.revision = 'changed'
+      if (mode === 'denied') s.options.length = 0
+      if (mode === 'wrong-artifact') s.committed.get(s.paths[0])!.artifact.userId = randomUUID()
+      if (mode === 'changed-package') f.memory.set(s.pack.path, Buffer.from('edited'))
+      if (mode === 'not-failed') f.failedNodes.clear()
+      await expect(s.adapter.reconcile(s.c)).rejects.toThrow()
+      expect(await f.store.operation(s.c, s.input.operationId)).toMatchObject({ runtimeScope: null, runtimeBinding: null, outputs: null })
+      expect(s.start).not.toHaveBeenCalled()
+      expect(s.cancel).not.toHaveBeenCalled()
+    })
+
+  it('rejects a settled coordinator without a dispatch and never initiates work while collecting', async () => {
+    const s = await coordinatorOnly()
+    for (let repeat = 0; repeat < 2; repeat++)
+      await expect(s.adapter.collect(s.c)).rejects.toMatchObject({
+        kind: 'pipeline_output_rejected', code: 'file_implementation_not_dispatched'
+      })
+    await expect(s.adapter.reconcile(s.c)).rejects.toMatchObject({ code: 'file_dispatch_unconfirmed' })
+    expect(s.inspect).not.toHaveBeenCalled()
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('keeps ambiguous, concurrent or incomplete observations ineligible for retry', async () => {
+    const s = await coordinatorOnly()
+    const parent = s.parent
+    const child = { id: randomUUID(), conversationId: parent.conversationId, dispatchState: 'pending' }
+    for (const observations of [
+      { executions: [] }, { executions: [parent, child] }, { executions: [parent, { ...child, conversationId: null }] },
+      { executions: [parent, { ...parent, id: randomUUID() }] }, { executions: [{ ...parent, status: 'running' }] },
+      { executions: [{ ...parent, completedAt: null }] }, { executions: [{ ...parent, xpertId: randomUUID() }] },
+      { executions: [{ ...parent, conversationId: randomUUID() }] }, { executions: [{ ...parent, createdById: randomUUID() }] },
+      { executions: [{ ...parent, invocationId: randomUUID() }] }, { executions: [{ ...parent, delegations: [{}] }] },
+      { projectId: randomUUID() }, { diagnostics: [{ providerKey: 'missing' }] }
+    ]) {
+      f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => ({ ...s.graph, ...observations }) })
+      await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ code: 'file_dispatch_unconfirmed' })
+    }
+    expect(s.start).not.toHaveBeenCalled()
+  })
+
+  it('retains a denied selection only as a diagnostic, and clears it on successful resolution', async () => {
+    const s = await coordinatorOnly()
+    const row = await f.store.operation(s.c, s.c.work.operationId)
+    const source = 'loopfactory-codex-files'
+    const target = s.invocation.request.target
+    const catalog = f.capabilities.require(codingIntegrations)
+    f.capabilities.register(codingIntegrations.id, { ...catalog,
+      sources: async () => [{ descriptor: { id: source, runtime: target } }] })
+    const selected = () => f.store.operation(s.c, row.id).then(r => ({
+      ...r, context: { ...r.context, parameters: { ...r.context.parameters, codingSource: source } }
+    }))
+    const denied = { listManaged: async () => [], resolveManaged: async () => target }
+    const snapshot = await selected()
+    await expect(resolveSource(f.store, f.actor, snapshot, denied)).rejects.toMatchObject({ code: 'file_runtime_not_authorized' })
+    await expect(s.adapter.collect(s.c)).rejects.toMatchObject({
+      kind: 'pipeline_output_rejected', code: 'file_runtime_not_authorized'
+    })
+    f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => ({
+      ...s.graph, executions: [s.parent, { ...s.executions[0], conversationId: s.parent.conversationId }]
+    }) })
+    await expect(s.adapter.collect(s.c)).rejects.toMatchObject({ code: 'file_dispatch_unconfirmed' })
+    await resolveSource(f.store, f.actor, await selected(), { ...denied, listManaged: async () => [{
+      provider: target.provider, reference: target.reference, title: 'Test', toolName: 'codex', description: 'Test'
+    }] })
+    expect((await selected()).runtimeBinding).toBeNull()
+    await s.register()
+    await expect(resolveSource(f.store, f.actor, snapshot, denied)).rejects.toMatchObject({ code: 'file_runtime_not_authorized' })
+    await expect(s.register()).resolves.toMatchObject({ registered: true })
   })
 
   it('keeps a missing registration uncertain, and reuses the pin when the registration reply is lost', async () => {
@@ -597,7 +776,7 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     s.invocation.request.target.revision = 'other'
     expect(await s.adapter.execute(s.c)).toMatchObject({ status: 'failed', code: 'file_runtime_binding_changed' })
     s.invocation.request.target.revision = 'r2'
-    f.capabilities.register(codingIntegrations, { sources: async () => [], pin: () => { throw Error('must_not_repin') },
+    f.capabilities.register(codingIntegrations, { projectSource: () => undefined, sources: async () => [], pin: () => { throw Error('must_not_repin') },
       readHandoff: () => { throw Error('coding_extension_unavailable') } })
     await expect(s.adapter.inspect(s.c)).rejects.toThrow('coding_extension_unavailable')
     expect(await f.store.collect(s.c)).toBeNull()
@@ -610,7 +789,7 @@ describe.each(database ? ['sqljs', 'postgres'] : ['sqljs'])('CLI candidate prove
     const target = { bindingId: randomUUID(), provider: 'another-runtime', revision: '1', reference: 'another-profile', configuration: {} }
     const pin = jest.fn(() => ({ id: 'new-contribution', contractVersion: 1 as const,
       source: { kind: 'plugin' as const, scopeKey: 'system:global', pluginName: 'new-adapter', pluginVersion: '1.0.0' } }))
-    f.capabilities.register(codingIntegrations, { sources: async () => [], pin, readHandoff: () => { throw Error('unused') } })
+    f.capabilities.register(codingIntegrations, { projectSource: () => undefined, sources: async () => [], pin, readHandoff: () => { throw Error('unused') } })
     f.capabilities.register(ProjectTasksRuntimeCapability.id, { graph: async () => ({ executions: [{ id: executionId, taskId, invocationId }] }) })
     const inspect = jest.fn().mockResolvedValue({ id: invocationId,
       scope: { ...f.actor, projectId: f.projectId, workspaceId: caller.workspaceId, callerAgentKey: caller.agentKey,

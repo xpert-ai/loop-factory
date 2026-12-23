@@ -85,11 +85,21 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
     if (!integrations) add('accounts', 'blocked', 'coding_integrations_unavailable')
     else {
       const sources = await integrations.sources({ ...context.actor, organizationId: context.actor.organizationId ?? null })
-      result.sources = sources.map(({ descriptor, status }) => ({ id: descriptor.id, label: descriptor.label,
+      const selected = binding?.configuration.binding.parameters?.codingSource ?? 'auto'
+      const candidates = sources.filter(({ descriptor, status }) => selected === 'auto'
+        ? status.reason !== 'runtime_check_required' : descriptor.id === selected)
+      result.sources = candidates.map(({ descriptor, status }) => ({ id: descriptor.id, label: descriptor.label,
         state: status.state, ...(status.management ? { management: status.management } : {}) }))
-      const configured = sources.some(source => source.status.state === 'ready')
-      add('accounts', configured ? 'passed' : 'blocked', configured ? 'coding_source_configured' : 'coding_source_required')
-      if (!configured) result.nextActions.push('configure_coding_account')
+      if (selected !== 'auto' && candidates.length !== 1) {
+        add('accounts', 'blocked', 'coding_source_missing')
+        result.nextActions.push('open_project_configuration')
+      } else if (candidates.some(({ status }) => status.reason === 'runtime_check_required')) {
+        add('accounts', 'unverified', 'coding_runtime_check_required')
+      } else {
+        const configured = candidates.some(source => source.status.state === 'ready')
+        add('accounts', configured ? 'passed' : 'blocked', configured ? 'coding_source_configured' : 'coding_source_required')
+        if (!configured) result.nextActions.push('configure_coding_account')
+      }
     }
   }
   if (sop.key === 'loopfactory.frontend@1') {

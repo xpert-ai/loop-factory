@@ -534,6 +534,21 @@ describe('file delivery isolation and evidence', () => {
   })
 })
 
+it('refreshes implementation choices when a system adapter is installed or removed', () => {
+  const source = { id: 'fixture.profile', contractVersion: 1 as const, agent: 'fixture', sourceId: 'fixture',
+    runtime: { provider: 'fixture', reference: 'profile' }, label: { en_US: 'Fixture', zh_Hans: '测试来源' },
+    handoff: { schema: 'loopfactory.files' as const, version: 1 as const } }
+  const available: (typeof source)[] = []
+  const contribution = new FileDeliveryContribution({ formSources: () => available })
+  const choices = () => contribution.forms[0].parameters.find(item => item.key === 'codingSource')
+  const automatic = { value: 'auto', label: expect.objectContaining({ zh_Hans: '自动选择 · 沙箱' }) }
+  expect(choices()).toMatchObject({ options: [automatic] })
+  available.push(source)
+  expect(choices()).toMatchObject({ options: [automatic, { value: source.id, label: source.label }] })
+  available.pop()
+  expect(choices()).toMatchObject({ options: [automatic] })
+})
+
 it('declares one retryable implementation operation with reusable review ports', () => {
   const reviewDescriptors: ProjectPipelineExtensionDescriptor[] = [
     { kind: 'schema', ref: refs.reviewBundle }, { kind: 'schema', ref: refs.findings },

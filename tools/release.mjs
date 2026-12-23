@@ -1,9 +1,35 @@
 // Adapted from xpert-ai/xpert-data (MIT, copyright 2026 XpertAI).
-export const packageNames = Object.freeze({ loopfactory: '@xpert-ai/plugin-loopfactory' })
+import { basename } from 'node:path'
+
+export const packageNames = Object.freeze({
+  loopfactory: '@xpert-ai/plugin-loopfactory',
+  'loopfactory-computer': '@xpert-ai/plugin-loopfactory-computer'
+})
 export function assertPackageNames(packages) {
-  if (packages.length !== 1 || packages[0].manifest.name !== packageNames.loopfactory || packages[0].manifest.private === true)
-    throw new Error('Public package identities must contain only @xpert-ai/plugin-loopfactory.')
+  const expected = new Map(Object.entries(packageNames))
+  for (const { directory, manifest } of packages) {
+    const key = basename(directory)
+    if (!expected.has(key) || expected.get(key) !== manifest.name || manifest.private === true)
+      throw new Error(`Unexpected public package identities: ${key} / ${manifest.name}`)
+    expected.delete(key)
+  }
+  if (expected.size) throw new Error(`Missing public package identities: ${[...expected.values()].join(', ')}`)
 }
+
+export function assertArchives(packages, archives) {
+  assertPackageNames(packages)
+  if (archives.length !== packages.length || !packages.every(({ manifest }) =>
+    archives.some(item => item.name === manifest.name && item.version === manifest.version)))
+    throw new Error('Archive list must match the public packages and their versions.')
+}
+export function assertAdapterFiles(entries) {
+  const expected = new Set(['package/package.json', 'package/dist/index.js', 'package/LICENSE', 'package/README.md'])
+  for (const entry of entries) {
+    if (entry && !expected.delete(entry)) throw new Error(`Unexpected Computer adapter file: ${entry}`)
+  }
+  if (expected.size) throw new Error(`Missing Computer adapter files: ${[...expected].join(', ')}`)
+}
+
 export function assertPublicSdk(manifest) {
   const version = manifest.devDependencies['@xpert-ai/plugin-sdk']
   if (!/^\d+\.\d+\.\d+$/.test(version) || manifest.peerDependencies['@xpert-ai/plugin-sdk'] !== '^' + version)

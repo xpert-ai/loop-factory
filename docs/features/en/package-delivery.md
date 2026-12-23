@@ -63,3 +63,15 @@ Local runs with the single plugin covered successful delivery, defect-driven rew
 - [Files](../../../packages/coding-project/src/file-delivery/files.ts)
 - [File delivery contracts](../../../packages/coding-project/src/file-delivery/contracts.ts)
 - [Single-plugin acceptance](../../../docs/implementation/unified-first-use.md)
+
+## Run Codex on a Pro Computer
+
+Install Agent Runtimes, LoopFactory and the optional LoopFactory Computer plugin in the system tenant. Confirm that each plugin has loaded. Enable the Computer environment and capability for the implementation coordinator, publish it and verify access to the owner's Computer and project directory. Open the local package pipeline under Tasks → Pipeline → Configure pipeline, choose **Implementation runtime** and save.
+
+- **Codex · Computer account** uses a personal Computer. Sign in under Codex account settings on the Computer you own and check the connection.
+- **Codex · Computer platform model** uses the model authorized by the host. Verify workspace model access before dispatch.
+- **Automatic · sandbox** keeps the sandbox handoff. Computer choices appear only when the adapter is installed.
+
+Send the requirement in the local package workbench and inspect coding activity in the implementation task. Independent verification still runs in the isolated sandbox. If a source or an immutable version cannot be verified, inspect the selected binding, account and original task before retrying. Check that the delivery task and the original conversation provide the same ZIP.
+
+If Codex succeeded but the coordinator failed before registering the task, use the original node's action to verify the existing result and continue. The pipeline checks the dispatch record, execution identity and file versions before sealing the candidate. If evidence is incomplete, inspect the original run before authorizing any further work.

@@ -31,6 +31,7 @@ test('unseen external contribution discovers state/management and handoff withou
   assert.equal(items[0].status.management.viewKey,'manage')
   const pin=c.pin(actor,target),invocation={id:randomUUID(),scope:actor,request:{target}}
   assert.equal(c.readHandoff(actor,pin,invocation).directory,`delivered/${invocation.id}`)
+  assert.throws(()=>c.readHandoff(actor,pin,invocation,{operationId:randomUUID(),directory:'other',result:{},artifacts:[]}),/transport_mismatch/)
   c.register(ext.descriptor.id,contribution(),{...source,pluginVersion:'2.0.0'})
   assert.throws(()=>c.readHandoff(actor,pin,invocation),/extension_unavailable/)
   c.remove(source.scopeKey,source.pluginName)

@@ -10,7 +10,7 @@
 
 ![LoopFactory：从需求出发，通过编码、验证与审查，交付软件和文件证据](assets/branding/readme.zh-CN.svg)
 
-本仓库只发布一个完整插件 **`@xpert-ai/plugin-loopfactory`**，内含共享工作台、Coding Agent 执行器和账号，以及 **Coding Project、Code Review、Software Delivery** 三个 SOP 模块。Xpert Platform 提供身份认证、项目权限、文件、Agent Invocation 和流程编排引擎。
+主插件 **`@xpert-ai/plugin-loopfactory`** 内含共享工作台、Coding Agent 执行器和账号，以及 **Coding Project、Code Review、Software Delivery** 三个 SOP 模块。Xpert Pro 可另装 **`@xpert-ai/plugin-loopfactory-computer`**，让[本地软件包流水线](docs/features/zh-CN/package-delivery.md)通过已安装的 Codex 云电脑执行器交接文件。
 
 **当前为开发预览。** Codex + NsJail 的本地软件包流程已在配对开发宿主完成成功交付与返工验证；完整异常场景仍在验收，目录可见不等于实际执行条件已经验证。统一插件尚未发布，当前使用源码构建；内部模块均为 private，不单独安装或发布。详见[宿主要求与当前边界](#宿主要求与当前边界)。
 
@@ -37,7 +37,7 @@ LoopFactory 借鉴 LoopForge 的角色与 SOP 组织方式，应用层建立在 
 建议从**本地软件包交付**开始：它可以验证完整 Coding 流程，无需配置远端仓库或发布软件包。当前预览需要管理员先准备环境，再交给最终用户运行。
 
 1. **准备兼容的 Xpert 宿主。** 宿主需要支持 Project Pipeline、Agent Runtime Provider、按授权范围使用的沙箱进程、进程私有文件和后台账号操作。按[本地开发](#本地开发)准备配对 SDK，构建 [Codex 沙箱镜像](packages/coding-runtimes/images/nsjail-codex/README.md)，并从沙箱内部验证模型与登录服务的网络连接。
-2. **构建并安装一个插件**：`@xpert-ai/plugin-loopfactory`。统一安装会注册工作台、账号、Runtime、三个 SOP 的工具、Views、项目类型与角色模板；使用宿主的系统插件安装流程。
+2. **构建并安装主插件** `@xpert-ai/plugin-loopfactory`。通过宿主的系统插件安装流程注册工作台、账号、Runtime、三个 SOP 的工具、Views、项目类型与角色模板。以下沙箱配置无需安装云电脑适配器。
 3. **配置模型与 Coding 账号。** 使用可用模型初始化 LoopFactory 助手。在服务端受保护的环境中配置并持久保存 `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY`，值为 Base64 编码的 32 字节密钥。在 **Coding Agent 账号** View 新增账号，完成 Codex 设备登录或填写 API Key，再将就绪账号设为默认。详见[执行器指南](packages/coding-runtimes/README.md)。
 4. **初始化角色套件并创建 Coding Project。** 原生应用初始化流程使用所选模型发布总协调入口及 14 个独立场景助手。参见[首次使用与配置检查](docs/implementation/unified-first-use.md)。
 5. **配置项目流水线。** 将 `loopfactory.package-local@1.1.0` 绑定到六个不同的执行助手：开发、验证、正确性审查、安全审查、问题复核、交付。先在 SOP 工作台执行“检查配置”，核实真实绑定、已发布角色和账号来源。场景入口助手负责发起和查询 Case。[SOP 说明](docs/features/zh-CN/package-delivery.md)提供绑定与文件契约细节。
@@ -56,6 +56,7 @@ LoopFactory 借鉴 LoopForge 的角色与 SOP 组织方式，应用层建立在 
 | 包 | 职责 | 包名 |
 | --- | --- | --- |
 | [loopfactory](packages/loopfactory) | SOP 目录、统一入口助手、运行看板 | `@xpert-ai/plugin-loopfactory` |
+| [loopfactory-computer](packages/loopfactory-computer) | Pro 云电脑 Codex 文件交接适配器，可选安装 | `@xpert-ai/plugin-loopfactory-computer` |
 | [coding-runtimes](packages/coding-runtimes) | Codex 和 Claude Code Runtime Provider、账号存储与管理 View、扩展契约 | `@loopfactory/runtimes (private)` |
 | [coding-project](packages/coding-project) | Coding Project 类型、本地软件包 SOP、文件协调助手及受控交付场景 | `@loopfactory/coding-project (private)` |
 | [code-review](packages/code-review) | 本地/GitHub 审查、独立审查角色、问题与审查工作台 | `@loopfactory/code-review (private)` |

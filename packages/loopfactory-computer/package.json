@@ -1,0 +1,38 @@
+{
+  "name": "@xpert-ai/plugin-loopfactory-computer",
+  "description": "Optional LoopFactory project-file handoff adapter for the installed Codex Computer Runtime.",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xpert-ai/loop-factory.git",
+    "directory": "packages/loopfactory-computer"
+  },
+  "publishConfig": { "access": "public" },
+  "main": "./dist/index.js",
+  "files": ["dist", "README.md", "LICENSE"],
+  "xpert": { "plugin": { "level": "system", "artifactNamespace": "loopfactory_computer" } },
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@xpert-ai/contracts": "^3.44.2",
+    "@xpert-ai/plugin-sdk": "^3.44.2",
+    "@nestjs/common": "^11.1.13"
+  },
+  "dependencies": {
+    "reflect-metadata": "0.2.2"
+  },
+  "devDependencies": {
+    "@loopfactory/runtimes": "workspace:*",
+    "@nestjs/common": "11.1.13",
+    "@types/node": "20.19.9",
+    "@xpert-ai/contracts": "3.44.2",
+    "@xpert-ai/plugin-sdk": "3.44.2",
+    "esbuild": "0.28.1",
+    "typescript": "5.9.2"
+  }
+}

@@ -6,6 +6,15 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { hooks } from './pack-manifest.mjs'
 import { packSops } from './pack-sops.mjs'
+import { assertAdapterFiles } from './release.mjs'
+
+test('the optional adapter ships its own entry and metadata without the main product assets', () => {
+  const files = ['package/LICENSE', 'package/README.md', 'package/package.json', 'package/dist/index.js']
+  assertAdapterFiles(files)
+  assert.throws(() => assertAdapterFiles(files.slice(0, -1)), /Missing/)
+  for (const extra of ['sops/plugin.json', 'modules/coding-runtimes/dist/index.js', 'skills/unexpected/SKILL.md', 'dist/index.js'])
+    assert.throws(() => assertAdapterFiles([...files, 'package/' + extra]), /Unexpected/)
+})
 
 test('pnpm dependency conversion order does not affect packed metadata or reorder exports', () => {
   const first = { z: '1', a: '2' }

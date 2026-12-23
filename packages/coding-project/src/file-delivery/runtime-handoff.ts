@@ -1,12 +1,12 @@
 import { z } from 'zod/v3'
-import type { CodingIntegrationsApi } from '@loopfactory/runtimes/contracts'
+import type { CodingIntegrations } from '@loopfactory/runtimes/extensions'
 import { executionControlEvidenceSchema, executionRuntimeTargetsEqual } from '@xpert-ai/contracts'
 import type { AgentInvocation, RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
 import { dispatchSchema, pathSchema, type runtimeScopeSchema } from './contracts'
 
 // Type-only dependency on the shared runtime module.
 // The public capability ID is resolved by the host; no second executor or registry is installed here.
-export const codingIntegrations: RuntimeCapabilityKey<CodingIntegrationsApi> = { id: 'loopfactory_runtimes.integrations' }
+export const codingIntegrations: RuntimeCapabilityKey<Pick<CodingIntegrations, 'sources' | 'pin' | 'readHandoff' | 'projectSource'>> = { id: 'loopfactory_runtimes.integrations' }
 export const targetSchema = z.object({ bindingId: z.string().min(1), provider: z.string().min(1),
   reference: z.string().min(1), revision: z.string().min(1) }).strict()
 export const runtimeBindingSchema = z.object({ version: z.literal(1), target: targetSchema,

@@ -1,3 +1,5 @@
+import { projectDelivery, resolveSource, selectSource } from './project-exports'
+import type { AgentInvocationApi } from '@xpert-ai/plugin-sdk'
 import { Injectable } from '@nestjs/common'
 import { z } from 'zod/v3'
 import { zodToJsonSchema } from 'zod-to-json-schema'
@@ -19,8 +21,15 @@ export class FileDeliveryStages {
   async prepare(c: ProjectPipelineAssistantContext, phase: Phase) {
     const row = await this.store.begin(c, phase), root = operationRoot(row.caseId, row.id)
     const specification = (await this.store.current(c, c.subjects[0])).specification
+    const implementation = phase === 'dispatch' || phase === 'implementation'
+    const selected = implementation ? await selectSource(this.store, c.actor, row) : undefined
+    const project = selected?.source ? projectDelivery(row) : undefined
     const contract = { operationId: row.id, caseId: row.caseId, specification, workingDirectory: `${root}/work`,
-      ...((phase === 'dispatch' || phase === 'implementation') && { handoff: {
+      ...(implementation && { handoff: project ? {
+        pathBase: 'project-root', ...project,
+        resultPath: project.delivery.paths[1], requiredEvidence: project.delivery.paths,
+        resultFields: { operationId: row.id, decision: ['completed', 'blocked', 'needs_input'], summary: 'Non-empty text, up to 12000 characters' }
+      } : {
         pathBase: 'invocation-handoff', delivery: { mode: 'files', paths: ['candidate.json'], reportPath: 'report.md' },
         resultPath: 'result.json', requiredEvidence: ['candidate.json'] } }),
       // JSON Schema uses $ref/$schema keys; the Pipeline value envelope reserves
@@ -37,7 +46,7 @@ export class FileDeliveryStages {
         constraints: 'Only these fields; unique changed-file paths, at most 200 files, each patch/source text <=500000 chars, total JSON <=5 MB. Include every candidate source/test file in files and sources; head bytes must match. For a new project use a real empty initial Git commit as base, then commit the implementation. Exclude generated package archives from the review snapshot but list them as package in candidate.json.' } }
     await this.store.files.putJson(c, `${root}/contract.json`, contract)
     const instruction = phase === 'dispatch' || phase === 'implementation'
-      ? `Coordinate one implementation task through Project Tasks and an authorized file-handoff Runtime from the live catalog. Honor the requested provider and stop if unavailable. Read file_delivery_context for the exact specification and file contract. Delegate the authorized implementation, tests and packaging to the CLI; let it choose commands. The CLI must write ${root}/work/candidate.json and a Code Review local import bundle, with source head bytes matching the candidate files. Use real Git base/head commit references; the snapshot contains local evidence only. File and reviewBundle paths in candidate.json are relative to ${root}/work. The manifest operationId is ${row.id}. Use contract.handoff.delivery for Project Task delivery unless the specification explicitly selects another report path. Never prefix delivery paths with the Project workingDirectory. Copy candidate.json unchanged to the Invocation handoff root. Write report.md (or the explicitly selected report) there and list candidate.json and any custom report in the root result.json evidence. This binds the candidate manifest to the actual CLI receipt. Register the exact taskId and executionId using file_delivery_register_task, then finish this dispatch turn. Registration is not implementation success; the platform waits for the original Invocation. Do not duplicate tasks, substitute a runtime, push, publish or grant formal acceptance.`
+      ? `Coordinate one implementation task through Project Tasks and an authorized file-handoff Runtime from the live catalog. Honor the requested provider and stop if unavailable. Read file_delivery_context for the exact specification and file contract. Delegate the authorized implementation, tests and packaging to the CLI; let it choose commands. The CLI must write ${root}/work/candidate.json and a Code Review local import bundle, with source head bytes matching the candidate files. Use real Git base/head commit references; the snapshot contains local evidence only. File and reviewBundle paths in candidate.json are relative to ${root}/work. The manifest operationId is ${row.id}. Use the exact runtime.bindingId from file_delivery_context when provided. Without a selected binding use only an authorized sandbox runtime with an invocation handoff. Stop on a conflict or an unavailable selection. ${project ? 'Give the CLI the exact contract.handoff.delivery and project-root-relative output paths. Copy candidate.json unchanged to the specified handoff directory, write report.md and result.json there. result.json must contain exactly operationId, decision and summary from contract.handoff.resultFields. Do not guess the invocation ID. A blocked result still needs the three files, with {} as the candidate placeholder. Do not use sandbox paths or an invocation directory.' : "Use contract.handoff.delivery for Project Task delivery unless the specification explicitly selects another report path. Never prefix delivery paths with the Project workingDirectory. Copy candidate.json unchanged to the Invocation handoff root. Write report.md (or the explicitly selected report) there and list candidate.json and any custom report in the root result.json evidence. This binds the candidate manifest to the actual CLI receipt."} Register the exact taskId and executionId using file_delivery_register_task, then finish this dispatch turn. Registration is not implementation success; the platform waits for the original Invocation. Do not duplicate tasks, substitute a runtime, push, publish or grant formal acceptance.`
       : phase === 'verify'
         ? `Independently verify the fixed candidate. Read the requirement and contract from file_delivery_context. Copy inputs to ${contract.workingDirectory} before running commands in NsJail. Preserve the frozen bytes. Focus on installation, applicable build and required behavior. Leave general code audits to the reviewers.
 Capture actual results and exit codes during testing. Reuse those logs instead of rerunning checks for presentation. Reserve time for submission. Stop exploring as soon as you can report one of these decisions:
@@ -55,13 +64,14 @@ Write ${contract.verificationFiles.reportPath} using contract.verificationSchema
       throw new FileDeliveryError('file_producer_mismatch')
     return row
   }
-  async context(c: ProjectPipelineContext, caller: { conversationId?: string; xpertId?: string }, id: string) {
+  async context(c: ProjectPipelineContext, caller: { conversationId?: string; xpertId?: string }, id: string, api?: AgentInvocationApi) {
     const row = await this.owned(c, caller, id)
+    const runtime = ['implementation', 'dispatch'].includes(row.phase) ? await resolveSource(this.store, c.actor, row, api) : undefined
     const current = await this.store.current(c, row.context.subjects[0])
     const contract = await this.store.files.read(c, `${operationRoot(row.caseId, row.id)}/contract.json`, 128 * 1024)
     const operation = { ...row.context, actor: c.actor }
     const candidate = row.context.inputs.candidate ? await this.candidate(operation) : null
-    return { operationId: row.id, phase: row.phase, specification: current.specification,
+    return { operationId: row.id, phase: row.phase, ...(runtime && { runtime }), specification: current.specification,
       requirement: (await this.store.files.verified(c, current.specification)).toString('utf8'),
       contract: projectPipelineJsonSchema.parse(JSON.parse(contract.buffer.toString('utf8'))), candidate,
       verification: row.context.inputs.verification ? await this.store.input(operation, 'verification') : null,

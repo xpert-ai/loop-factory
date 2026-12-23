@@ -10,7 +10,7 @@ Bring implementation, testing, review and delivery into a shared Project. Coding
 
 ![LoopFactory: a file-based loop from requirements through coding, verification and review to delivery](assets/branding/readme.svg)
 
-This repository publishes **one complete Xpert plugin, `@xpert-ai/plugin-loopfactory`**: a shared workbench, Coding Agent runtime and accounts, with Coding Project, Code Review and Software Delivery as internal SOP modules.
+The main Xpert plugin **`@xpert-ai/plugin-loopfactory`** includes a shared workbench, Coding Agent runtime and accounts, and three internal SOP modules covering Coding Project, Code Review and Software Delivery. On Xpert Pro, the optional **`@xpert-ai/plugin-loopfactory-computer`** adapter connects the [local package pipeline](docs/features/en/package-delivery.md) to the installed Codex Computer runtime.
 
 **Development preview.** The Codex + NsJail local-package path has passed local successful-delivery and rework checks on a paired development host. Full failure-path acceptance is still in progress. Catalog availability does not establish live execution readiness. The unified plugin is not yet published. Internal modules are private; development currently uses source builds. See [compatibility and limits](#compatibility-and-limits).
 
@@ -37,7 +37,7 @@ Inspired by LoopForge's role-based SOPs, LoopFactory builds these applications o
 Start with **local package delivery** to exercise the complete Coding loop without configuring a remote repository or publishing a package. This preview requires administrator setup before an end user can run it.
 
 1. **Prepare a compatible Xpert host.** It must support Project Pipeline, Agent Runtime Providers, scoped sandbox processes, process-private files and background account operations. Use the paired SDK described in [development](#develop). Prepare the [Codex sandbox image](packages/coding-runtimes/images/nsjail-codex/README.md) and verify access to model and login services from inside the jail.
-2. **Build and install one plugin:** `@xpert-ai/plugin-loopfactory`. It registers the workbench, accounts, Runtime Provider, SOP tools, Views, Project types and role templates through the host system-plugin installation flow.
+2. **Install the main plugin** `@xpert-ai/plugin-loopfactory`. It registers the workbench, accounts, Runtime Provider, SOP tools, Views, Project types and role templates through the host system-plugin installation flow. The sandbox setup below works without the Computer adapter.
 3. **Configure models and a Coding account.** Initialize the LoopFactory Assistant with an available model. Configure `LOOPFACTORY_ACCOUNT_ENCRYPTION_KEY` as a protected, persistent Base64-encoded 32-byte server key. In **Coding Agent accounts**, add an account, complete Codex device login or enter an API key, and select a ready account as the default. See the [runtime guide](packages/coding-runtimes/README.md).
 4. **Initialize the role suite and create a Coding Project.** The native application initializer publishes the coordinating entry and 14 independent scenario Assistants with the selected model. See [first-use setup](docs/implementation/unified-first-use.md).
 5. **Configure the Project pipeline.** Bind `loopfactory.package-local@1.1.0` to six distinct execution Assistants: developer, verifier, correctness reviewer, security reviewer, findings verifier and delivery. Use **Check configuration** in the SOP workbench to inspect the actual binding, published roles and account sources. The scenario entry Assistant starts and observes the case. The [SOP reference](docs/features/en/package-delivery.md) explains the binding and file contract.
@@ -56,6 +56,7 @@ For a review-only start, use a **Code Review Project**, import an immutable Git 
 | Package | Responsibility | Package name |
 | --- | --- | --- |
 | [loopfactory](packages/loopfactory) | SOP directory, entry Assistant and operations dashboard | `@xpert-ai/plugin-loopfactory` |
+| [loopfactory-computer](packages/loopfactory-computer) | Optional file handoff adapter for Codex on a Pro Computer | `@xpert-ai/plugin-loopfactory-computer` |
 | [coding-runtimes](packages/coding-runtimes) | Codex and Claude Code Runtime Providers, account storage and management View, extension contracts | `@loopfactory/runtimes (private)` |
 | [coding-project](packages/coding-project) | Coding Project type, local-package SOP, file coordinator and governed delivery scenarios | `@loopfactory/coding-project (private)` |
 | [code-review](packages/code-review) | Local/GitHub review, independent review roles, findings and review workbench | `@loopfactory/code-review (private)` |

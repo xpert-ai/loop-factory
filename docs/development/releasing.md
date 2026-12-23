@@ -1,8 +1,15 @@
-# LoopFactory 单插件发布
+# LoopFactory 主插件与可选适配器发布
 
 工作区锁定 npm 正式版 `@xpert-ai/contracts` 和 `@xpert-ai/plugin-sdk` 3.44.2，插件的两个 peer 依赖均为 `^3.44.2`。文末保留早期平台集成记录。
 
-只发布 `@xpert-ai/plugin-loopfactory`。`@loopfactory/runtimes`、`@loopfactory/coding-project`、`@loopfactory/code-review`、`@loopfactory/software-delivery` 及 UI 是 private 工作区包，不单独版本发布。三个 SOP 共享插件身份、配置、账号、Provider 所有权和实体命名空间。此为全新功能，不做旧插件、旧数据或旧业务兼容。
+发布清单只允许以下两个包。Changesets 按改动范围独立更新版本。同时影响两者的改动需要在同一份 changeset 中列出两个包。
+
+| 目录 | npm 包 | 内容 |
+| --- | --- | --- |
+| `packages/loopfactory` | `@xpert-ai/plugin-loopfactory` | 主插件、三个内部 SOP 模块、工作台、账号和沙箱执行器 |
+| `packages/loopfactory-computer` | `@xpert-ai/plugin-loopfactory-computer` | 可选的 Pro 云电脑文件交接适配器，复用宿主的 Codex Computer Runtime |
+
+`@loopfactory/runtimes`、`@loopfactory/coding-project`、`@loopfactory/code-review`、`@loopfactory/software-delivery` 及 UI 保持私有。沙箱用户只需安装主插件。云电脑用户另按[本地软件包交付指南](../features/zh-CN/package-delivery.md)配置宿主执行器与适配器。
 
 ## 本地检查
 
@@ -19,7 +26,7 @@ corepack pnpm pack:plugins
 corepack pnpm test:archive packages/loopfactory
 ```
 
-`pack:plugins` 生成一个原生插件 `artifacts/xpert-ai-plugin-loopfactory-<version>.tgz` 和一个声明式资源包 `artifacts/loopfactory-standard-sops-<version>.zip`。`artifacts/manifest.json` 分别记录两者的 SHA-256。安装原生插件后，仍需单独导入并启用 SOP 包。内部模块以编译结果复制进包，保留模块边界、装饰器元数据、前端资源、Skills 和许可证。不得发布工作区链接或开发机依赖。
+`pack:plugins` 生成两份插件归档 `xpert-ai-plugin-loopfactory-<version>.tgz`、`xpert-ai-plugin-loopfactory-computer-<version>.tgz`，以及一份 `loopfactory-standard-sops-<version>.zip`。`artifacts/manifest.json` 分别记录三者的 SHA-256。只有主插件包含内部模块、Skills 和标准 SOP 资源。需要使用标准 SOP 时，需单独导入并启用 ZIP。适配器包只包含入口脚本、包清单、说明和许可证。`test:archive` 分别在工作区外安装两份归档，并验证插件加载与卸载。
 
 复核构建时，请固定 Node、pnpm、Info-ZIP 和配对 SDK 的版本，并比较两次构建的清单。打包命令只对 pnpm 解析后的依赖表排序，保留条件导出的匹配顺序。ZIP 使用临时副本统一文件权限和时间戳，不改动源文件。工作区依赖安装和插件运行均不加载这个打包钩子。
 
@@ -33,7 +40,7 @@ corepack pnpm test:archive packages/loopfactory
 ## 尚需配置的实际发布前提
 
 1. 保持 Plugin SDK 和 Contracts 的开发依赖版本与最低 peer 版本一致。升级后运行上述检查，确认宿主可以加载插件。
-2. 在 GitHub 仓库允许 Actions 创建 PR。在 npm 为 `@xpert-ai/plugin-loopfactory` 配置 `xpert-ai/loop-factory`、`release.yml` 的 trusted publisher。工作流使用 OIDC、provenance 和 npm CLI，不写入长期 npm token。新包若尚不能配置 trusted publisher，首次建立包名需要维护者单独执行已审核的发布操作。
+2. 在 GitHub 仓库允许 Actions 创建 PR。在 npm 分别为主插件和可选适配器配置 `xpert-ai/loop-factory`、`release.yml` 的 trusted publisher。工作流使用 OIDC、provenance 和 npm CLI，不写入长期 npm token。新包若尚不能配置 trusted publisher，首次建立包名需要维护者单独执行已审核的发布操作。
 3. 发布入口受 main 限制。修复分支只通过 CI 的手动触发验证，不合并 main、不发布 npm。OIDC、版本 PR 权限和实际首发仍需独立验收；旧远端失败日志不代表修复后的构建结论。
 
 上一批整合包已完成独立安装、真实 Codex 两轮交付和 API 重启验收，见[单插件首次使用](../implementation/unified-first-use.md)。当前 schema/发布批次仅在隔离库与制品目录验证，没有更新运行服务或修改业务数据；本次源码继续面向新安装，不提供旧版本迁移。

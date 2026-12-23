@@ -48,5 +48,6 @@ jobs:
           name: loopfactory-plugin
           path: |
             artifacts/xpert-ai-plugin-loopfactory-*.tgz
+            artifacts/loopfactory-standard-sops-*.zip
             artifacts/manifest.json
           if-no-files-found: error

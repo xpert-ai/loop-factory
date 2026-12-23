@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { plugins, root, run } from './packages.mjs'
-import { assertPackageNames, assertNewerVersion, registryMetadata, waitForPublishedArchive, needsPublicationConfirmation, assertPublicSdk } from './release.mjs'
+import { assertArchives, assertNewerVersion, registryMetadata, waitForPublishedArchive, needsPublicationConfirmation, assertPublicSdk } from './release.mjs'
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REPOSITORY !== 'xpert-ai/loop-factory' || process.env.GITHUB_REF !== 'refs/heads/main') {
   throw new Error('Publish from the xpert-ai/loop-factory main-branch release workflow.')
@@ -13,9 +13,9 @@ if ((await readdir(join(root, '.changeset'))).some(file => file.endsWith('.md') 
   throw new Error('Merge the Changesets version PR before publishing.')
 }
 const workspacePackages = await plugins()
-assertPackageNames(workspacePackages)
-assertPublicSdk(workspacePackages[0].manifest)
 const { packages: archives } = JSON.parse(await readFile(join(root, 'artifacts/manifest.json'), 'utf8'))
+assertArchives(workspacePackages, archives)
+for (const { manifest } of workspacePackages) assertPublicSdk(manifest)
 const plan = []
 function tagCommit(tag) {
   try { return execFileSync('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null }
@@ -23,7 +23,6 @@ function tagCommit(tag) {
 // Validate every archive and registry version before the first publish.
 for (const { manifest } of workspacePackages) {
   const archive = archives.find(item => item.name === manifest.name && item.version === manifest.version)
-  if (!archive) throw new Error(`Missing archive: ${manifest.name}@${manifest.version}`)
   const file = join(root, archive.file), bytes = await readFile(file)
   if (createHash('sha256').update(bytes).digest('hex') !== archive.sha256) throw new Error(`Archive changed: ${archive.file}`)
   const packed = JSON.parse(execFileSync('tar', ['-xOf', file, 'package/package.json'], { encoding: 'utf8' }))

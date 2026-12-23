@@ -63,5 +63,6 @@ jobs:
           name: loopfactory-release
           path: |
             artifacts/xpert-ai-plugin-loopfactory-*.tgz
+            artifacts/loopfactory-standard-sops-*.zip
             artifacts/manifest.json
             artifacts/published.json

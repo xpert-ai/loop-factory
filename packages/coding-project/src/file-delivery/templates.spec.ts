@@ -25,7 +25,7 @@ it('publishes independent role templates with a shared baseline and positive too
     else expect(tasks).toBeUndefined()
     if (entry) expect(middleware.find(node => 'provider' in node.entity && node.entity.provider === 'loopfactory-catalog')?.entity)
       .toMatchObject({ options: { fixedSopKey: 'loopfactory.package-local@1' } })
-    const version = entry ? '6' : template.key.endsWith('-verifier') ? '3' : '2'
+    const version = entry ? '6' : template.key.endsWith('-verifier') || template.key.endsWith('-developer') ? '3' : '2'
     expect(graph.team.version).toBe(version)
     expect(template.manifest?.version).toBe(`${version}.0.0`)
   }

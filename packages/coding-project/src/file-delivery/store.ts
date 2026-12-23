@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { Inject, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
@@ -10,6 +11,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineGraph, ProjectPipelineEvidenceRef, ProjectPipelineJsonValue, ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
 import { FileDeliveryCase, FileDeliveryOperation } from './entities'
+import type { recoverDispatch } from './recover-dispatch'
 import { bytesHash, FileDeliveryFiles } from './files'
 import { refs, TEMPLATE, PREVIOUS_TEMPLATE, contextSchema, outputsSchema, fileRefSchema, storedDelivery, FileDeliveryError } from './contracts'
 import { canonical, digest, identity, TYPE } from '../constants'
@@ -265,8 +267,11 @@ export class FileDeliveryStore {
       canonical(saved.inputs) !== canonical(c.inputs)) throw new FileDeliveryError('file_operation_identity_conflict')
   }
   async seal(c: ProjectPipelineOperationContext, values: Record<string, { schemaRef: string; value: ProjectPipelineJsonValue }>,
-    mode: 'collect' | 'reconcile' = 'collect') {
+    mode: 'collect' | 'reconcile' = 'collect',
+    registration?: NonNullable<Awaited<ReturnType<typeof recoverDispatch>>>['registration']) {
     const row = await this.operation(c, c.work.operationId)
+    if (registration && (mode !== 'reconcile' || row.phase !== 'implementation' ||
+      registration.runtimeBinding.dispatch?.operationId !== row.id)) throw new FileDeliveryError('file_operation_identity_conflict')
     this.checkOperation(c, row.context)
     const root = operationRoot(row.caseId, row.id)
     const outputs: z.output<typeof outputsSchema> = {}
@@ -276,14 +281,19 @@ export class FileDeliveryStore {
       outputs[port] = { schemaRef: output.schemaRef,
         file: await this.files.putJson(c, `${root}/sealed/${port}.json`, output.value) }
     }
-    if (row.outputs) {
+    if (row.outputs && !registration) {
       if (canonical(row.outputs) !== canonical(outputs)) throw new FileDeliveryError('file_evidence_immutable')
       return this.references(row.id, row.outputs)
     }
     const graph = await this.active(c, row, mode)
     if (row.phase === 'deliver') await this.checkReviewedInputs(c, graph)
-    await this.operations.update({ ...where(c), id: row.id, outputs: IsNull() }, { outputs })
+    // A recovered dispatch becomes visible only together with its fully verified candidate.
+    await this.operations.update({ ...where(c), id: row.id, outputs: IsNull(),
+      ...(registration ? { runtimeBinding: IsNull(), runtimeScope: IsNull() } : {}) }, { outputs, ...registration })
     const saved = await this.operation(c, row.id)
+    if (registration && (!isDeepStrictEqual(saved.runtimeScope, registration.runtimeScope) ||
+      !isDeepStrictEqual(saved.runtimeBinding, registration.runtimeBinding)))
+      throw new FileDeliveryError('file_dispatch_already_registered')
     if (!saved.outputs || canonical(saved.outputs) !== canonical(outputs)) throw new FileDeliveryError('file_evidence_immutable')
     return this.references(row.id, saved.outputs)
   }

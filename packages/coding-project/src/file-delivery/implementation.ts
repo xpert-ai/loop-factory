@@ -1,3 +1,5 @@
+import { assertDelivery, readProjectExports, resolveSource, selectionDenied, sourceActor } from './project-exports'
+import { recoverDispatch } from './recover-dispatch'
 import { Injectable } from '@nestjs/common'
 import { In, IsNull, Raw } from 'typeorm'
 import {
@@ -55,7 +57,7 @@ export class FileImplementation {
       if (!row.outputs) return null
       receipt = dispatchSchema.parse(await this.store.read(c, this.store.references(row.id, row.outputs).dispatch))
     } else {
-      if (!row.runtimeScope && !row.runtimeBinding && !row.outputs) return null
+      if ((!row.runtimeScope && !row.runtimeBinding && !row.outputs) || selectionDenied(row)) return null
       this.checkScope(c, row.context, runtimeScopeSchema.parse(row.runtimeScope))
       receipt = runtimeBindingSchema.parse(row.runtimeBinding).dispatch
     }
@@ -64,7 +66,7 @@ export class FileImplementation {
   }
 
   async register(c: ProjectPipelineContext, caller: RuntimeIdentityScope,
-    input: { operationId: string; taskId: string; executionId: string }, invocations: Pick<AgentInvocationApi, 'inspect'> | undefined) {
+    input: { operationId: string; taskId: string; executionId: string }, invocations: Pick<AgentInvocationApi, 'inspect' | 'listManaged' | 'resolveManaged'> | undefined) {
     const row = await this.store.operation(c, input.operationId), executor = row.context.executor
     if (!['dispatch', 'implementation'].includes(row.phase) || !executor ||
       executor.conversationId !== caller.conversationId || executor.xpertId !== caller.xpertId ||
@@ -86,13 +88,24 @@ export class FileImplementation {
     const invocation = await invocations.inspect(attempt.invocationId)
     if (!matchesInvocation(scope, attempt.invocationId, invocation)) throw new FileDeliveryError('file_runtime_scope_mismatch')
     const { bindingId, provider, reference, revision } = invocation.request.target
+    const registry = this.store.capabilities.require(codingIntegrations)
+    const actor = sourceActor(c.actor)
+    const contribution = registry.pin(actor, invocation.request.target)
+    const selected = await resolveSource(this.store, c.actor, row, invocations)
+    if (selected && (row.context.parameters.codingSource !== contribution.id ||
+        canonical(selected) !== canonical({ bindingId, provider, reference, revision })))
+      throw new FileDeliveryError('file_runtime_source_mismatch')
+    if (registry.projectSource(actor, contribution)) {
+      if (!selected) throw new FileDeliveryError('file_runtime_selection_required')
+      assertDelivery(row, invocation)
+    }
     const saved = dispatchSchema.parse({ schemaVersion: 1, operationId: row.id, taskId: input.taskId,
       executionId: input.executionId, invocationId: invocation.id, summary: 'Implementation delegated; candidate not yet accepted.' })
     // The new operation has just one final output (candidate). Pin the intermediate
     // registration with its trusted runtime in one write, outside model-writable files.
     const runtimeBinding = runtimeBindingSchema.parse({ version: 1, target: { bindingId, provider, reference, revision },
       ...(row.phase === 'implementation' ? { dispatch: saved } : {}),
-      contribution: this.store.capabilities.require(codingIntegrations).pin({ ...c.actor, organizationId: c.actor.organizationId ?? null }, invocation.request.target) })
+      contribution })
     if (!row.runtimeScope) {
       await this.store.operations.update({ ...where(c), id: row.id, runtimeScope: IsNull(), runtimeBinding: IsNull(), outputs: IsNull() },
         { runtimeScope: scope, runtimeBinding })
@@ -124,9 +137,44 @@ export class FileImplementation {
       canonical({ ...row.context, actor }) !== canonical(contextSchema.parse(c)))
       throw new FileDeliveryError('file_operation_identity_conflict')
     const dispatch = await this.registration(c, row)
-    // A lost registration reply cannot prove that no Project Task was launched.
-    if (!dispatch) throw new FileDeliveryError('file_dispatch_unconfirmed')
+    if (!dispatch) {
+      if (mode === 'reconcile') {
+        const recovered = await recoverDispatch(this.store, c, row)
+        if (recovered)
+          return this.observeTask(c, row, { ...row, ...recovered.registration }, recovered.dispatch, false, mode, recovered)
+      }
+      if (mode === 'collect' && await this.confirmedNoDispatch(c, row))
+        return { status: 'failed' as const, receiptKey: row.id,
+          code: selectionDenied(row) ? 'file_runtime_not_authorized' : 'file_implementation_not_dispatched' }
+      throw new FileDeliveryError('file_dispatch_unconfirmed')
+    }
     return this.observeTask(c, row, row, dispatch, false, mode)
+  }
+
+  // Project Tasks commits an execution with its caller conversation and dispatch
+  // intent before submitting to a runtime. Check the whole project, including
+  // pending intents, only after the exact coordinator attempt has settled.
+  private async confirmedNoDispatch(c: ProjectPipelineAssistantContext, row: Operation) {
+    const { executor, work } = c
+    if (executor.executionId !== row.id) return false
+    const graph = await this.store.capabilities.require(ProjectTasksRuntimeCapability).graph(c)
+    if (graph.projectId !== c.projectId || graph.diagnostics?.length !== 0) return false
+    const parents = graph.executions.filter(item => item.sourceKey === row.id)
+    if (parents.length !== 1) return false
+    const [parent] = parents
+    if (!parent.id || parent.agentExecutionId !== executor.executionId || parent.xpertId !== executor.xpertId ||
+      parent.createdById !== c.actor.userId || parent.conversationId !== executor.conversationId ||
+      parent.status !== 'succeeded' || !parent.completedAt || parent.delegations?.length ||
+      parent.invocationId || parent.dispatchRequestId || parent.dispatchState) return false
+    if (graph.executions.some(item => item.id !== parent.id &&
+      (item.conversationId === executor.conversationId || item.agentExecutionId === executor.executionId ||
+        (!item.conversationId && (item.invocationId || item.dispatchRequestId || item.dispatchState))))) return false
+    const active = await this.store.active(c, row)
+    const node = active.nodes.find(item => item.id === work.nodeInstanceId)
+    if (!node?.taskIds?.includes(parent.taskId) || !node.executionIds?.includes(parent.id)) return false
+    // A concurrent registration must win over a stale negative observation.
+    const latest = await this.store.operation(c, row.id)
+    return !latest.runtimeScope && !latest.outputs && (!latest.runtimeBinding || selectionDenied(latest))
   }
 
   async observe(c: ProjectPipelineOperationContext, cancel = false, receiptKey?: string): Promise<ProjectPipelineOperationReceipt> {
@@ -143,13 +191,17 @@ export class FileImplementation {
   }
 
   private async observeTask(c: ProjectPipelineOperationContext, row: Operation, producer: Operation,
-    dispatch: Dispatch, cancel: boolean, mode: 'collect' | 'reconcile'): Promise<ProjectPipelineOperationReceipt> {
+    dispatch: Dispatch, cancel: boolean, mode: 'collect' | 'reconcile',
+    recovered?: NonNullable<Awaited<ReturnType<typeof recoverDispatch>>>): Promise<ProjectPipelineOperationReceipt> {
     const id = row.id
     const scope = runtimeScopeSchema.parse(producer.runtimeScope)
     this.checkScope(c, producer.context, scope)
     const pinned = runtimeBindingSchema.parse(producer.runtimeBinding)
-    const api = this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope)
-    const invocation = await (cancel ? api.cancel(dispatch.invocationId) : api.inspect(dispatch.invocationId))
+    const observe = () => {
+      const api = this.store.capabilities.require(AgentRuntimeFactoryCapability).createScopedApi(scope)
+      return cancel ? api.cancel(dispatch.invocationId) : api.inspect(dispatch.invocationId)
+    }
+    const invocation = recovered?.invocation ?? await observe()
     if (!matchesInvocation(scope, dispatch.invocationId, invocation))
       return { status: 'unknown', receiptKey: id, code: 'file_invocation_mismatch' }
     if (!matchesControl(invocation))
@@ -169,11 +221,15 @@ export class FileImplementation {
     if (invocation.status !== 'succeeded') return { ...receipt, status: 'unknown', code: 'file_control_mismatch' }
     if (cancel) return { ...receipt, status: 'cancelled' }
     const existing = await this.store.collect(c)
-    if (existing) return { ...receipt, status: 'succeeded', outputs: existing }
+    if (existing && !recovered) return { ...receipt, status: 'succeeded', outputs: existing }
     if (!invocation.result) return { status: 'unknown', receiptKey: id, code: 'file_implementation_result_missing' }
     await this.store.active(c, row, mode)
-    const handoff = evidenceSchema.parse(this.store.capabilities.require(codingIntegrations)
-      .readHandoff({ ...c.actor, organizationId: c.actor.organizationId ?? null }, pinned.contribution, invocation))
+    const catalog = this.store.capabilities.require(codingIntegrations)
+    const actor = sourceActor(c.actor)
+    const source = catalog.projectSource(actor, pinned.contribution)
+    const verified = source ? await readProjectExports(this.store, c, producer, invocation, source) : undefined
+    const handoff = evidenceSchema.parse(catalog.readHandoff(actor, pinned.contribution, invocation, verified))
+    if (recovered && handoff.decision !== 'completed') throw new FileDeliveryError('file_implementation_unconfirmed')
     const { directory } = handoff
     if (handoff.invocationId !== invocation.id)
       throw new FileDeliveryError('file_handoff_identity_mismatch')
@@ -234,6 +290,6 @@ export class FileImplementation {
       candidateDigest: digest({ files, bundle }) })
     return { ...receipt, status: 'succeeded', outputs: await this.store.seal(c, {
       candidate: { schemaRef: refs.candidateSchema, value: candidate }
-    }, mode) }
+    }, mode, recovered?.registration) }
   }
 }

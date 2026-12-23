@@ -3,14 +3,33 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { plugins } from './packages.mjs'
 import { readFile } from 'node:fs/promises'
-import { packageNames, assertPackageNames, assertNewerVersion, registryMetadata, waitForPublishedArchive, needsPublicationConfirmation, assertPublicSdk } from './release.mjs'
+import { packageNames, assertPackageNames, assertArchives, assertNewerVersion, registryMetadata, waitForPublishedArchive, needsPublicationConfirmation, assertPublicSdk } from './release.mjs'
 
-test('only LoopFactory is publicly installable', async () => assertPackageNames(await plugins()))
-test('renamed or missing packages fail before publication', () => {
+test('only the main plugin and optional Computer adapter are public', async () => {
+  const packages = await plugins()
+  assertPackageNames(packages)
+  assert.deepEqual(packages.map(item => item.manifest.name).sort(),
+    ['@xpert-ai/plugin-loopfactory', '@xpert-ai/plugin-loopfactory-computer'])
+})
+test('missing, duplicate, renamed, swapped and extra packages fail before publication', () => {
   const packages = Object.entries(packageNames).map(([directory, name]) => ({ directory, manifest: { name } }))
+  const [main, adapter] = packages
+  assertPackageNames([adapter, main])
+  assert.throws(() => assertPackageNames([main, main]), /identities/)
+  assert.throws(() => assertPackageNames([...packages, { directory: 'other', manifest: { name: 'other' } }]), /identities/)
+  assert.throws(() => assertPackageNames([{ ...main, manifest: adapter.manifest }, { ...adapter, manifest: main.manifest }]), /identities/)
+  assert.throws(() => assertPackageNames([main, { ...adapter, manifest: { ...adapter.manifest, private: true } }]), /identities/)
   assert.throws(() => assertPackageNames(packages.slice(1)), /identities/)
   packages[0].manifest.name = '@xpert-ai/renamed'
   assert.throws(() => assertPackageNames(packages), /identities/)
+})
+test('every public package needs exactly one archive of the expected version', async () => {
+  const packages = await plugins()
+  const archives = packages.map(({ manifest: { name, version } }) => ({ name, version }))
+  const [main, adapter] = archives
+  assertArchives(packages, [adapter, main])
+  for (const invalid of [[main], [adapter, adapter], [main, { ...adapter, version: '0.0.0-stale' }], [...archives, main]])
+    assert.throws(() => assertArchives(packages, invalid), /Archive list/)
 })
 test('SOPs, runtime and shared UI remain private', async () => {
   for (const [directory, name] of [['shadcn-ui', '@xpert-ai/plugin-shadcn-ui'], ['coding-runtimes', '@loopfactory/runtimes'], ['coding-project', '@loopfactory/coding-project'], ['code-review', '@loopfactory/code-review'], ['software-delivery', '@loopfactory/software-delivery']]) {

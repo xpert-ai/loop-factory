@@ -94,7 +94,8 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
         description: 'After an explicit authorized rework request, submit the full revised requirement for a case awaiting_new_subject. Preserve original requirements and include concrete feedback. Preserve expectedRevision and the exact requirement on retries. A confirmed retry returns the original round. Cannot revise active work or approve delivery.',
         metadata: { toolName: label('Revise delivery requirement', '提交返工需求') }
       }),
-      defineAgentTool(input => call(() => this.stages.context(scope(), context, input.operationId)), {
+      defineAgentTool(input => call(() => this.stages.context(scope(), context, input.operationId,
+        context.runtime.capabilities?.get(AgentInvocationRuntimeCapability))), {
         name: 'file_delivery_context', schema: operation,
         description: 'Read the current assigned operation, specification, exact file schemas and input evidence. A file reference is project-relative; NsJail mounts Project files at /workspace. Read only evidence for your assigned role and keep all identifiers exact.',
         metadata: { toolName: label('Read assigned file contract', '读取当前文件契约') }

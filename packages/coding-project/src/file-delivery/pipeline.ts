@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common'
+import type { CodingIntegrations } from '@loopfactory/runtimes/extensions'
+import { CODING_CONTRIBUTIONS } from '@loopfactory/runtimes/contracts'
+import { Inject, Injectable, Optional } from '@nestjs/common'
 import { projectPipelineConfigurationDeclarationSchema, projectPipelineConfigurationFormSchema,
   type ProjectPipelineExtensionDescriptor } from '@xpert-ai/contracts'
 import { ProjectPipelineContributor } from '@xpert-ai/plugin-sdk'
@@ -69,7 +71,7 @@ export const fileConfiguration = projectPipelineConfigurationDeclarationSchema.p
   },
   binding: { templateRef: TEMPLATE, roleBindings: {}, executorBindings: { service: { kind: 'service', roleKey: 'system', selectionKey: 'loopfactory-files' }, ...Object.fromEntries(
     ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery'].map(key => [key, { kind: 'assistant', roleKey: key, selectionKey: null, appointmentId: null }])
-  ) }, parameters: { blockingPriorities: ['P0', 'P1'],
+  ) }, parameters: { codingSource: 'auto', blockingPriorities: ['P0', 'P1'],
       deliveryFormat: 'zip_and_files', archiveContents: ['source', 'test', 'report'] },
     limits: { maxConcurrentExecutions: 2, maxTechnicalAttemptsPerNode: 2, runTimeoutMinutes: 1440,
       nativeModelBudget: { maxCalls: 300, maxTokens: 100000000, reservationTokens: 10000 } } },
@@ -98,13 +100,25 @@ export class FileDeliveryContribution {
   readonly key = 'loopfactory-files'
   readonly configurations = [fileConfiguration]
   readonly descriptors = fileDescriptors
-  readonly forms = [projectPipelineConfigurationFormSchema.parse({ templateRef: TEMPLATE,
+  readonly #catalog?: Pick<CodingIntegrations, 'formSources'>
+  constructor(@Optional() @Inject(CODING_CONTRIBUTIONS) catalog?: Pick<CodingIntegrations, 'formSources'>) {
+    this.#catalog = catalog
+  }
+  get forms() {
+    const sources = this.#catalog?.formSources() ?? []
+    return [projectPipelineConfigurationFormSchema.parse({ templateRef: TEMPLATE,
     description: label('Coding Agent implementation, independent verification, Code Review and immutable local package export.',
       'Coding Agent 实现、独立执行验证、Code Review 与原始包本地导出。不会发布或代表平台正式接受。'),
     assistantSlots: [['developer', '开发协调'], ['verifier', '执行验证'], ['correctness', '正确性审查'],
       ['security', '安全审查'], ['review-verifier', '审查复核'], ['delivery', '本地交付']]
       .map(([slot, title]) => ({ slot, label: label(slot, title) })),
-    parameters: [{ key: 'blockingPriorities', type: 'multi_choice', minItems: 1,
+    parameters: [{ key: 'codingSource', type: 'choice',
+      label: formText('Implementation runtime', '开发执行来源', '開發執行來源'),
+      description: formText('Only implementation uses this selection. Verification stays isolated.',
+        '仅开发阶段使用此来源。独立验证仍在隔离沙箱中执行。', '僅開發階段使用此來源。獨立驗證仍在隔離沙箱中執行。'),
+      options: [{ value: 'auto', label: formText('Automatic · sandbox', '自动选择 · 沙箱', '自動選擇 · 沙箱') },
+        ...sources.map(({ id, label }) => ({ value: id, label }))] },
+      { key: 'blockingPriorities', type: 'multi_choice', minItems: 1,
       label: formText('Rework triggers', '返工条件', '返工條件'),
       description: formText('Require rework for confirmed issues at the selected priorities.',
         '复核确认存在所选级别的问题时，进入返工。', '複核確認存在所選級別的問題時，進入返工。'),
@@ -123,5 +137,6 @@ export class FileDeliveryContribution {
           { value: 'test', label: formText('Tests', '测试代码', '測試程式碼') },
           { value: 'report', label: formText('Verification and review reports', '验证与审查报告', '驗證與審查報告') }
         ] }]
-  })]
+    })]
+  }
 }

@@ -38,7 +38,7 @@ function fixture(ref = templateRef, source = { contributionKey: 'loopfactory-fil
   registry.register(CodingIntegrationsCapability, { async sources(actor) {
     assert.deepEqual(actor, context.actor); state.sourceReads++
     return [{ descriptor: { id: 'independent-adapter', label: { en_US: 'External source', zh_Hans: '外部来源' },
-      runtime: { provider: 'unknown-provider', reference: 'unknown-profile' } }, status: { state: state.source,
+      runtime: { provider: 'unknown-provider', reference: 'unknown-profile' } }, status: { state: state.source, reason: state.reason,
       management: { provider: 'external', viewKey: 'external__accounts' }, identity: 'must not expose' } }]
   } })
   return { state, binding, context, service: new LoopFactoryCatalog(registry) }
@@ -140,4 +140,32 @@ test('does not reuse a saved binding from another installation or release of a s
     assert.equal((await f.service.preflight(f.context, input)).bindingId, null)
     await assert.rejects(f.service.preflight(f.context, { ...input, bindingId: 'one' }), /sop_binding_mismatch/)
   }
+})
+
+test('a different ready account never satisfies a missing explicit selection', async () => {
+  const f = fixture()
+  f.state.bindings[0].configuration.binding.parameters = { codingSource: 'missing' }
+  const report = await f.service.preflight(f.context, { sopKey })
+  assert.deepEqual(report.sources, [])
+  assert.equal(report.checks.find(item => item.key === 'accounts').code, 'coding_source_missing')
+  assert.equal(report.state, 'blocked')
+})
+
+test('a Computer profile waits for scoped runtime checks and cannot satisfy automatic sandbox selection', async () => {
+  const f = fixture()
+  f.state.source = 'unavailable'
+  f.state.reason = 'runtime_check_required'
+  const params = f.state.bindings[0].configuration.binding.parameters
+  params.codingSource = 'independent-adapter'
+  const explicit = await f.service.preflight(f.context, { sopKey })
+  assert.equal(explicit.state, 'needs_verification')
+  const account = explicit.checks.find(check => check.key === 'accounts')
+  assert.equal(account.state, 'unverified')
+  assert.equal(account.code, 'coding_runtime_check_required')
+  assert.ok(!explicit.nextActions.includes('configure_coding_account'))
+  params.codingSource = 'auto'
+  const automatic = await f.service.preflight(f.context, { sopKey })
+  assert.equal(automatic.state, 'blocked')
+  assert.deepEqual(automatic.sources, [])
+  assert.equal(automatic.checks.find(check => check.key === 'accounts').code, 'coding_source_required')
 })
