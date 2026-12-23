@@ -2,6 +2,8 @@ import { ConflictException } from '@nestjs/common'
 import { t } from 'i18next'
 
 const messages: Record<string, string> = {
+  CODING_USE_XPERT_PLUGIN_DEVELOPMENT:
+    'This workflow has been retired. Open Xpert插件开发 and use file_delivery_start with workflow=plugin.',
   CODING_COORDINATION_ACTION_MISSING:
     'The stage ended without a submitted result, a delegated execution, or a recorded blocker. Inspect the project tasks and retry this stage.',
   CODING_DELEGATION_STATE_UNKNOWN:

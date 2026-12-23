@@ -13,6 +13,7 @@ import type { ProjectPipelineGraph, ProjectPipelineEvidenceRef, ProjectPipelineJ
 import { FileDeliveryCase, FileDeliveryOperation } from './entities'
 import type { recoverDispatch } from './recover-dispatch'
 import { bytesHash, FileDeliveryFiles } from './files'
+import { PLUGIN_TEMPLATE } from '../plugin-development/pipeline'
 import { refs, TEMPLATE, PREVIOUS_TEMPLATE, contextSchema, outputsSchema, fileRefSchema, storedDelivery, FileDeliveryError } from './contracts'
 import { canonical, digest, identity, TYPE } from '../constants'
 import { readForStart, RevisionUnconfirmed } from './start-errors'
@@ -95,7 +96,7 @@ export class FileDeliveryStore {
     }
     await this.files.verified(c, specification)
   }
-  async start(c: ProjectPipelineContext, requestKey: string, input: { title: string; requirement: string; bindingId?: string }, commands = this.capabilities.require(ProjectPipelineCommandsRuntimeCapability)) {
+  async start(c: ProjectPipelineContext, requestKey: string, input: { title: string; requirement: string; bindingId?: string; workflow?: 'plugin' | 'package' }, commands = this.capabilities.require(ProjectPipelineCommandsRuntimeCapability)) {
     await readForStart('project_access', async () => {
       const access = await this.access(c)
       if (access.applicationKey !== TYPE.applicationKey || access.projectTypeKey !== TYPE.projectTypeKey)
@@ -104,25 +105,26 @@ export class FileDeliveryStore {
     const id = identity(c.projectId, requestKey, 'package-local')
     const prior = await readForStart('case_lookup', () => this.cases.findOneBy({ ...where(c), id }))
     const existing = prior ? { id: prior.id, instanceId: prior.instanceId } : undefined
+    const requested = input.workflow === 'plugin' ? PLUGIN_TEMPLATE : TEMPLATE
     let bindingId = prior?.bindingId ?? input.bindingId
     const catalog = this.capabilities.require(ProjectPipelineCatalogRuntimeCapability)
     if (!bindingId) bindingId = await readForStart('binding_selection', async () => {
       const choices: string[] = []; let after: string | undefined
       do {
         const page = await catalog.bindings(c, { after, limit: 100, protocol: 3 })
-        choices.push(...page.items.filter(item => item.configuration.binding.templateRef === TEMPLATE).map(item => item.id))
+        choices.push(...page.items.filter(item => item.configuration.binding.templateRef === requested).map(item => item.id))
         after = page.next ?? undefined
       } while (after && choices.length < 2)
       if (choices.length !== 1) throw new FileDeliveryError('file_pipeline_binding_required',
-        `Configure one ${TEMPLATE} pipeline with independent development, verification, review and delivery Assistants, or select its exact bindingId.`)
+        `Configure one ${requested} pipeline with independent development, verification, review and delivery Assistants, or select its exact bindingId.`)
       return choices[0]
     }, existing)
     const selectedBindingId = bindingId
     const binding = await readForStart('binding_lookup', () => catalog.binding(c, selectedBindingId, { protocol: 3 }), existing)
     await readForStart('role_validation', async () => {
       const template = binding.configuration.binding.templateRef
-      if (template !== TEMPLATE && !(prior && template === PREVIOUS_TEMPLATE))
-        throw new FileDeliveryError('file_pipeline_binding_mismatch', `Select a binding for ${TEMPLATE}.`)
+      if ((input.workflow && requested !== template) || (template !== TEMPLATE && template !== PLUGIN_TEMPLATE && !(prior && template === PREVIOUS_TEMPLATE)))
+        throw new FileDeliveryError('file_pipeline_binding_mismatch', `Select a binding for ${requested}.`)
       const assistants = ['developer', 'verifier', 'correctness', 'security', 'review-verifier', 'delivery']
         .map(key => binding.configuration.binding.executorBindings?.[key]?.selectionKey)
       if (assistants.some(id => !id) || new Set(assistants).size !== 6)

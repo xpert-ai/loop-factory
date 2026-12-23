@@ -2,9 +2,8 @@
 export const projectType = { applicationKey: '@xpert-ai/plugin-loopfactory:loopfactory', projectTypeKey: 'coding' }
 export const packageTarget = { contributionKey: 'loopfactory-files', templateRef: 'loopfactory.package-local@1.1.0' }
 export const packageSop = 'loopfactory.package-local@1'
-export const codingSop = 'loopfactory.coding-project@1'
-export const codingTargets = ['coding_project.delivery@1.0.0', 'coding_project.delivery@1.1.0', 'coding_project.local@1.0.0']
-  .map(templateRef => ({ contributionKey: 'coding_project', templateRef }))
+export const pluginSop = 'loopfactory.xpert-plugin@1'
+export const pluginTarget = { contributionKey: 'loopfactory-files', templateRef: 'loopfactory.xpert-plugin@1.0.0' }
 export const reviewPr = {
   sopKey: 'loopfactory.review-pr@1', title: { en_US: 'Pull request review', zh_Hans: 'PR 代码审查' },
   launchAssistant: { memberKey: 'review-entry' },
@@ -24,7 +23,7 @@ export const software = {
 export const creationScenarios = [
   { sopKey: packageSop, title: { en_US: 'Local package delivery', zh_Hans: '本地软件包交付' },
     launchAssistant: { memberKey: 'package-entry' }, targets: [packageTarget] },
-  { sopKey: codingSop, title: { en_US: 'Coding project delivery', zh_Hans: '编码项目交付' },
-    launchAssistant: { memberKey: 'coding-delivery' }, targets: codingTargets },
+  { sopKey: pluginSop, title: { en_US: 'Xpert plugin development', zh_Hans: 'Xpert插件开发' },
+    launchAssistant: { memberKey: 'package-entry' }, targets: [pluginTarget] },
   reviewPr, reviewLocal, software
 ]

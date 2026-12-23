@@ -108,7 +108,7 @@ it('uses a valid native DAG ending after independent local acceptance, with no r
 })
 it('registers all workflows with declaration-owned defaults and ceilings, independently of their forms', () => {
   const contribution = projectPipelineContributionSchema.parse(new CodingPipelineContribution())
-  expect(contribution.configurations).toHaveLength(3)
+  expect(contribution.configurations.map(c => c.binding.templateRef)).toEqual(['coding_project.delivery@1.0.0'])
   for (const declaration of contribution.configurations) {
     expect(declaration.nativeModelBudgetPolicy).toEqual({
       maxTokensDefaultSource: 'host',
@@ -120,39 +120,18 @@ it('registers all workflows with declaration-owned defaults and ceilings, indepe
     expect(form).not.toHaveProperty('useHostNativeModelBudgetDefaults')
   }
 })
-it('starts with empty external configuration, pins local mode and reuses the same instance', async () => {
+it('redirects local starts to plugin development without creating a legacy instance', async () => {
   f.revoke()
   const allowed = jest.spyOn(f.store, 'allowed').mockRejectedValue(new Error('must not consult external destinations'))
-  const { service, configure, start, saved } = startup(),
-    conversationId = randomUUID()
+  const { service, configure, start } = startup()
   expect(await service.preflight(f.context, f.context.executor.xpertId)).toMatchObject({
-    mode: 'local',
-    ready: true,
-    nextAction: 'start_delivery',
-    entryTool: 'coding_delivery_start',
-    blockers: [],
-    targets: [],
-    repositories: []
+    mode: 'local', ready: false, entryTool: 'file_delivery_start', workflow: 'plugin',
+    blockers: ['CODING_USE_XPERT_PLUGIN_DEVELOPMENT']
   })
-  const input = { title: 'Local JSON plugin', requirement: 'No push; real platform tests inside Computer' }
-  const result = await service.start(f.context, conversationId, f.context.executor.xpertId, input)
-  expect(result).toMatchObject({ nextAction: 'finish_coordination_turn' })
-  const stored = await f.store.get(f.context, result.deliveryId)
-  expect(stored.requirement).toMatchObject({ mode: 'local' })
-  expect(stored.requirement).not.toHaveProperty('target')
-  expect(stored.requirement).not.toHaveProperty('repository')
+  await expect(service.start(f.context, randomUUID(), f.context.executor.xpertId,
+    { title: 'Local JSON plugin', requirement: 'Local acceptance' })).rejects.toMatchObject({ response: { code: 'CODING_USE_XPERT_PLUGIN_DEVELOPMENT' } })
+  expect(start).not.toHaveBeenCalled()
   expect(configure).not.toHaveBeenCalled()
-  const selected = saved.find(item=>item.id===start.mock.calls[0][1].bindingId)!
-  expect(selected.configuration.binding.templateRef).toBe('coding_project.local@1.0.0')
-  expect(selected.configuration.binding.limits?.nativeModelBudget?.maxTokens).toBe(25000000)
-  expect(selected.configuration).not.toHaveProperty('nativeModelBudgetPolicy')
-  f.setDefaultMode('release')
-  expect(await service.start(f.context, conversationId, f.context.executor.xpertId, input)).toMatchObject({
-    reused: true,
-    instanceId: result.instanceId,
-    nextAction: 'finish_coordination_turn'
-  })
-  expect(start).toHaveBeenCalledTimes(1)
   expect(allowed).not.toHaveBeenCalled()
 })
 it('does not silently turn an unauthorized release into local acceptance', async () => {

@@ -13,7 +13,7 @@ const scenarios: Record<string, [LucideIcon, MessageKey]> = {
   'loopfactory.review-pr@1': [ShieldCheck, 'reviewPrSummary'],
   'loopfactory.review-local@1': [ClipboardCheck, 'reviewLocalSummary'],
   'loopfactory.delivery@1': [Box, 'deliverySummary'],
-  'loopfactory.coding-project@1': [CodeXml, 'codingSummary'],
+  'loopfactory.xpert-plugin@1': [CodeXml, 'codingSummary'],
   'loopfactory.feature-pr@1': [GitPullRequest, 'featureSummary'],
   'loopfactory.bugfix@1': [Bug, 'bugfixSummary'],
   'loopfactory.design@1': [FileCheck2, 'designSummary'],

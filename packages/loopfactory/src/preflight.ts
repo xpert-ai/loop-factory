@@ -1,3 +1,4 @@
+import { pluginSop } from './project-creation.js'
 import { boundTemplate, scenarioTemplates, packageSop, type Scenario } from './project-sops.js'
 import {
   ProjectPipelineCatalogRuntimeCapability, ProjectPipelineConfigurationRuntimeCapability,
@@ -80,7 +81,7 @@ export async function inspectSetup(registry: RuntimeCapabilityReader, context: P
     if (!published) result.nextActions.push('publish_and_bind_roles')
   }
 
-  if (sop.key === packageSop) {
+  if (sop.key === packageSop || sop.key === pluginSop) {
     const integrations = registry.get(CodingIntegrationsCapability)
     if (!integrations) add('accounts', 'blocked', 'coding_integrations_unavailable')
     else {

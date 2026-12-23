@@ -14,7 +14,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { CodingDeliveryStore, audit, scopeWhere, conflict } from './store'
 import { CodingEvidenceService } from './evidence'
-import { configuration as cliConfiguration, currentInstanceConfiguration, localConfiguration } from './pipeline'
+import { configuration as cliConfiguration } from './pipeline'
 import { digest, identity, TYPE, deliveryBranch } from './constants'
 import { requirementSchema, type DeliveryMode } from './schemas'
 
@@ -74,7 +74,8 @@ export class CodingDeliveryService {
       targetKey: input.targetKey ?? pinned?.target.key,
       repositoryKey: input.repositoryKey ?? pinned?.repository.key
     })
-    if (!preflight.ready) throw conflict(preflight.blockers[0])
+    const blocker = preflight.blockers.find(code => !row?.instanceId || code !== 'CODING_USE_XPERT_PLUGIN_DEVELOPMENT')
+    if (blocker) throw conflict(blocker)
     const destination =
       mode === 'local'
         ? { mode: 'local' as const }
@@ -136,12 +137,7 @@ export class CodingDeliveryService {
     if (row.instanceId) return { deliveryId: id, instanceId: row.instanceId, reused: true, ...pipelineHandoff }
     const api = this.store.capabilities.require(ProjectPipelineCommandsRuntimeCapability)
     const catalog = this.store.capabilities.require(ProjectPipelineCatalogRuntimeCapability)
-    const configuration =
-      row.requirement.mode === 'local'
-        ? localConfiguration
-        : row.requirement.target.deployment === 'current-instance'
-          ? currentInstanceConfiguration
-          : cliConfiguration
+    const configuration = cliConfiguration
     const bindings = await catalog.bindings(c, { protocol: 3, limit: 100 })
     const existing = bindings.items.find((item) => {
       const slot = item.configuration.binding.executorBindings?.coordinator
@@ -197,11 +193,14 @@ export class CodingDeliveryService {
         blockers.push('CODING_DESTINATION_NOT_AUTHORIZED')
       else if (!target || !repository) blockers.push('CODING_DESTINATION_SELECTION_REQUIRED')
     }
+    const retired = mode === 'local' || target?.deployment === 'current-instance'
+    if (retired && !blockers.length) blockers.push('CODING_USE_XPERT_PLUGIN_DEVELOPMENT')
     return {
       mode,
       ready: blockers.length === 0,
       nextAction: blockers.length === 0 ? 'start_delivery' : 'resolve_configuration',
-      entryTool: 'coding_delivery_start',
+      entryTool: retired ? 'file_delivery_start' : 'coding_delivery_start',
+      ...(retired && { workflow: 'plugin', sop: 'Xpert插件开发' }),
       execution: {
         coordinator: 'project_tasks',
         implementation: 'cloud_coding_cli',

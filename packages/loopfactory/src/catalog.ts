@@ -1,4 +1,4 @@
-import { codingSop, codingTargets, reviewPr, reviewLocal, software } from './project-creation.js'
+import { pluginSop, pluginTarget, reviewPr, reviewLocal, software } from './project-creation.js'
 import { scenarioTemplates, packageSop, packageTarget } from './project-sops.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { inspectSetup } from './preflight.js'
@@ -18,9 +18,9 @@ export const sops = [
   { key: software.sopKey, contributionKey: software.targets[0].contributionKey, title: '软件交付', plugin: '@xpert-ai/plugin-loopfactory',
     refs: software.targets.map(target => target.templateRef),
     requirements: ['交付角色与集成', 'CI、合并和发布策略'], status: 'scenario-adapter' },
-  { key: codingSop, contributionKey: codingTargets[0].contributionKey, title: '编码项目交付', plugin: '@xpert-ai/plugin-loopfactory',
-    refs: codingTargets.map(target => target.templateRef),
-    requirements: ['获准的编程与独立执行评审 Runtime', '独立执行评审及正式接受', '发布模式保留人工批准'], status: 'scenario-adapter' },
+  { key: pluginSop, contributionKey: pluginTarget.contributionKey, title: 'Xpert插件开发', plugin: '@xpert-ai/plugin-loopfactory',
+    refs: [pluginTarget.templateRef],
+    requirements: ['开发、验证与独立审查助手', '宿主安装需人工授权并实测', 'Git 和 npm 发布可选'], status: 'scenario-adapter' },
   { key: 'loopfactory.feature-pr@1', component: 'feature-pr', title: '文件交接：需求到 PR', plugin: '@xpert-ai/plugin-loopfactory',
     refs: ['agent-plugin:loopfactory-standard-sops:feature-pr@1.1.1'],
     requirements: ['已导入标准 SOP 文件包', '独立实现、验证与审查', '项目负责人明确批准本次 PR', 'GitHub/CI 能力与凭据；远端闭环尚未验收'], status: 'declarative-template' },

@@ -591,7 +591,7 @@ it('declares one retryable implementation operation with reusable review ports',
   ]
   expect(checkProjectPipelineConfiguration(fileConfiguration, [...fileDescriptors, ...reviewDescriptors,
     { kind: 'completion', ref: 'platform.output-validated@1' }])).toMatchObject({ valid: true, issues: [] })
-  expect(projectPipelineContributionSchema.parse(new FileDeliveryContribution()).configurations).toHaveLength(1)
+  expect(projectPipelineContributionSchema.parse(new FileDeliveryContribution()).configurations).toHaveLength(2)
   if (fileConfiguration.template.executionAuthority !== 'platform') throw Error('Expected platform template')
   expect(fileConfiguration.template.roundPolicy.maxRounds).toBeUndefined()
   expect(fileConfiguration.binding.templateRef).toBe('loopfactory.package-local@1.1.0')

@@ -52,7 +52,7 @@ describe('Coding delivery business boundaries', () => {
         configuration: expect.any(Object)
       }
     ])
-    expect(projectPipelineContributionSchema.parse(new CodingPipelineContribution()).configurations).toHaveLength(3)
+    expect(projectPipelineContributionSchema.parse(new CodingPipelineContribution()).configurations).toHaveLength(1)
     expect(configuration.template.stages).toHaveLength(4)
     expect(JSON.stringify(configuration)).toContain('await_new_subject')
     expect(

@@ -290,7 +290,7 @@ export const localConfiguration = projectPipelineConfigurationSchema.parse({
 @ProjectPipelineContributor('coding_project')
 export class CodingPipelineContribution implements ProjectPipelineContribution {
   readonly key = 'coding_project'
-  readonly configurations = [configuration, currentInstanceConfiguration, localConfiguration].map((configuration) =>
+  readonly configurations = [configuration].map((configuration) =>
     projectPipelineConfigurationDeclarationSchema.parse({
       ...configuration,
       nativeModelBudgetPolicy: {
@@ -301,9 +301,7 @@ export class CodingPipelineContribution implements ProjectPipelineContribution {
   )
   readonly descriptors = descriptors
   readonly forms: NonNullable<ProjectPipelineContribution['forms']> = [
-    configuration,
-    currentInstanceConfiguration,
-    localConfiguration
+    configuration
   ].map((configuration) => ({
     templateRef: configuration.binding.templateRef,
     description:

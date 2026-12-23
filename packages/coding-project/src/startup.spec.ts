@@ -76,6 +76,12 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
         }
       })
     })
+    if (deployment === 'current-instance') {
+      await expect(service.start(f.context, conversationId, f.context.executor.xpertId, input))
+        .rejects.toMatchObject({ response: { code: 'CODING_USE_XPERT_PLUGIN_DEVELOPMENT' } })
+      expect(start).not.toHaveBeenCalled()
+      return
+    }
     const result = await service.start(f.context, conversationId, f.context.executor.xpertId, input)
 
     expect(result).toMatchObject({ instanceId, reused: false })
@@ -88,15 +94,7 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
       selectionKey: f.context.executor.xpertId,
       appointmentId
     })
-    if (deployment === 'current-instance') {
-      expect(executors?.installer).toEqual({
-        kind: 'service',
-        roleKey: 'installer',
-        selectionKey: 'platform.plugin-deployment'
-      })
-    } else {
-      expect(executors).not.toHaveProperty('installer')
-    }
+    expect(executors).not.toHaveProperty('installer')
     expect(start).toHaveBeenCalledWith(f.context, {
       bindingId,
       context: result.deliveryId,

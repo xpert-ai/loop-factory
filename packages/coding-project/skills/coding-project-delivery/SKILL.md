@@ -20,25 +20,20 @@ The entry preflight/start workflow is for a new software delivery request. When
 the user explicitly requests an ordinary diagnostic or maintenance task, use
 ordinary Project task creation and dispatch without starting a delivery Pipeline.
 
-Preflight a new request with `coding_delivery_targets` before planning or reading implementation manuals.
-Use its machine-readable `mode`, `ready` and `blockers`. The Project configuration
-`deliveryMode` defaults to `local`. The user can explicitly request `release`.
-Choose release for explicit delivery outside the execution environment, and local for development
-and testing confined to it. A no-push constraint alone does not change deployment scope.
-If the user requests external deployment but prohibits Git delivery, clarify that scope
-before starting the full release workflow. Do not guess scope from target names or invent a destination.
+For new Xpert plugins, current-host installation or local plugin delivery, select
+**Xpert插件开发** in the local package workbench. The entry Assistant calls
+`file_delivery_start` with `workflow=plugin` on the configured binding. Keep one
+request key. Let the assigned Assistants handle development and verification.
+Host installation requires approval and platform authorization. Test the installed
+plugin through a published Assistant and inspect its tool receipts before confirming
+acceptance. Git and npm each require an explicit route and separate approval.
+Use the local-only option with both publishing channels off for local artifacts.
+A generic local software package still uses `workflow=package`.
 
-- `local`: start `coding_delivery_start` with mode `local`. The native
-  `coding_project.local@1.0.0` pipeline owns development, deployment inside the existing
-  authorized execution environment, real functional tests, separate execution review and accepted artifact
-  delivery. Empty target/repository lists are normal. No external credential, Git remote,
-  human release gate, host-platform installation, remote push or npm publication is needed.
-  A local source commit and recoverable source archive or bundle are permitted.
-- `release`: start with mode `release` only after the preflight passes. Administrators
-  authorize target/repository scope and credentials. The complete pipeline adds human
-  release approval, exact-package target verification and remote Git delivery. Missing
-  configuration blocks release, not the independent local workflow. Report it briefly;
-  do not spend another planning turn or attempt start with known-empty destinations.
+For a new release to an external CLI target, preflight with `coding_delivery_targets`
+and `mode=release`. Require the authorized target and Git repository before calling
+`coding_delivery_start`. Report missing permissions or configuration. Keep historical
+deliveries on their saved workflow. Never start a second pipeline to recover a stage.
 
 When preflight reports `CODING_DESTINATION_SELECTION_REQUIRED`, choose `targetKey`
 and `repositoryKey` from the authorized lists using the request, then preflight again.
@@ -171,8 +166,8 @@ cross-instance deployment, at human release approval. Do not invent a configured
 branch for local work; export a complete local archive or Git bundle.
 
 After approval, `coding_delivery_materialize` restores the frozen artifacts into the
-Project workspace. For `deployment: current-instance`, the destination is the host Xpert running this
-pipeline, not the inner authorized execution environment instance. Use the 1.1.0 pipeline. Its host
+Project workspace. Only a historical `deployment: current-instance` operation uses
+the retired 1.1.0 pipeline. Its host
 installation node runs after human approval and before your acceptance stage. Do not
 install, rebuild or repack the candidate. Read the saved host receipt using
 `coding_delivery_test_access` with `inspect`. For an MCP plugin, development declares

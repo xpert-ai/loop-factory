@@ -5,6 +5,7 @@ import { projectPipelineConfigurationDeclarationSchema, projectPipelineConfigura
   type ProjectPipelineExtensionDescriptor } from '@xpert-ai/contracts'
 import { ProjectPipelineContributor } from '@xpert-ai/plugin-sdk'
 import { TYPE, label } from '../constants'
+import { pluginConfiguration, pluginDescriptors, pluginForm } from '../plugin-development/pipeline'
 import { refs, TEMPLATE } from './contracts'
 
 const formText = (en_US: string, zh_Hans: string, zh_Hant: string) => ({ en_US, zh_Hans, zh_Hant })
@@ -98,15 +99,15 @@ export const fileDescriptors: ProjectPipelineExtensionDescriptor[] = [
 @Injectable() @ProjectPipelineContributor('loopfactory-files')
 export class FileDeliveryContribution {
   readonly key = 'loopfactory-files'
-  readonly configurations = [fileConfiguration]
-  readonly descriptors = fileDescriptors
+  readonly configurations = [fileConfiguration, pluginConfiguration(fileConfiguration)]
+  readonly descriptors = [...fileDescriptors, ...pluginDescriptors]
   readonly #catalog?: Pick<CodingIntegrations, 'formSources'>
   constructor(@Optional() @Inject(CODING_CONTRIBUTIONS) catalog?: Pick<CodingIntegrations, 'formSources'>) {
     this.#catalog = catalog
   }
   get forms() {
     const sources = this.#catalog?.formSources() ?? []
-    return [projectPipelineConfigurationFormSchema.parse({ templateRef: TEMPLATE,
+    const local = projectPipelineConfigurationFormSchema.parse({ templateRef: TEMPLATE,
     description: label('Coding Agent implementation, independent verification, Code Review and immutable local package export.',
       'Coding Agent 实现、独立执行验证、Code Review 与原始包本地导出。不会发布或代表平台正式接受。'),
     assistantSlots: [['developer', '开发协调'], ['verifier', '执行验证'], ['correctness', '正确性审查'],
@@ -137,6 +138,7 @@ export class FileDeliveryContribution {
           { value: 'test', label: formText('Tests', '测试代码', '測試程式碼') },
           { value: 'report', label: formText('Verification and review reports', '验证与审查报告', '驗證與審查報告') }
         ] }]
-    })]
+    })
+    return [local, pluginForm(local)]
   }
 }

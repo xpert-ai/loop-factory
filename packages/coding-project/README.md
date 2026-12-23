@@ -66,19 +66,25 @@ to the host Assistant, not the cloud CLI. Relay diagnostics to the CLI for repai
 For material-only changes, review new materials and verified unchanged hashes;
 reuse business-test evidence only within its demonstrated coverage.
 
-The Project setting `deliveryMode` defaults to `local` for new deliveries:
+## Xpert plugin development
 
-- **local**: develop, install and test inside the existing cloud Computer, perform an
-  independent execution review, formally accept and export local artifacts. No external
-  deployment target, repository, credentials or human release gate is required. The
-  native `coding_project.local@1.0.0` Pipeline ends at `locally_accepted`.
-- **release**: explicit full delivery. Existing persisted release instances keep their
-  original scope and approvals. A Project default change never changes an active delivery.
+Select **Xpert插件开发** (`loopfactory.xpert-plugin@1.0.0`) in the local package
+workbench. The entry Assistant selects `workflow=plugin`. Development, independent
+verification, code review and delivery reuse the file handoff. Provide exactly
+one installable TGZ with the reviewed sources and tests. The package identity and
+digest come from that TGZ. Managers approve installation, authorize the platform
+operation and confirm a real Assistant test of the installed version. Select
+`hostMode=local` for local delivery only. Git and npm default to off. See
+[publication configuration](../../docs/features/en/existing-delivery.md) for grants.
 
-`coding_delivery_targets` is a configuration preflight for the selected mode; `ready`
-does not assert CLI login or environment readiness. `coding_delivery_start` accepts an
-optional explicit `mode`. In local mode, external target/repository keys are rejected;
-host installation, external deployment and Git delivery APIs remain unavailable.
+The local development and current-host templates are retired for new requests.
+Existing instances retain their definitions and evidence.
+
+## External CLI delivery
+
+For an external CLI target, preflight `coding_delivery_targets` with `mode=release`
+and select `coding_project.delivery@1.0.0`. A ready preflight covers configuration.
+CLI authentication and environment readiness are checked at execution time.
 
 Release stages: development and independent acceptance → human release confirmation →
 installation and independent acceptance on an authorized target → exact-commit Git
@@ -105,17 +111,9 @@ specific blocker if they are unavailable.
 Provision/select the Project and authorize its ID before its first delivery request.
 An automatically created Project does not inherit access to another Project's targets.
 Both destination URLs use credential-free HTTP(S). For `deployment: cli`, configure
-the CLI credential helper or target login separately. For `deployment: current-instance` (the host platform, not the inner Computer),
-the `coding_project.delivery@1.1.0` pipeline includes a native host installation node.
-The human gate freezes the package Artifact, hash and replace/restart permissions. The
-host reads that decision itself, installs the package and records immutable evidence;
-unknown outcomes are inspected without replaying installation. The coordinator then
-uses `coding_delivery_test_access` to read the receipt or request a bounded MCP test
-credential file, and assigns real business tests plus an independent review to the CLI.
-The plugin no longer exposes an installation tool or an authorization callback.
-Use `computerBaseUrl` as the reachable origin while preserving the MCP endpoint path.
-Select the 1.1.0 configuration for current-instance delivery and the 1.0.0
-configuration for CLI-target delivery.
+the CLI credential helper or target login separately. The previous
+`coding_project.delivery@1.1.0` and `coding_project.local@1.0.0` entries are available
+only through historical runs. Use Xpert插件开发 for new host deployments.
 A repository URL alone does not provide Git write credentials.
 
 For fixed GitHub delivery, configure the repository with `delivery: "github"` and a

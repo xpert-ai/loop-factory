@@ -115,7 +115,8 @@ test('single root declares all entities and providers for host ownership/preflig
   assert.deepEqual([...new Set(apps[0].projectPipelines.entrypoints.map(entry => entry.projectTypeKey))], ['coding'])
   const coding = apps[0].projectTypes.find(type => type.key === 'coding')
   assert.equal(coding.configuration.providerKey, 'software_delivery.configuration')
-  for (const name of ['serviceLifecycle', 'deliveryMode', 'deliveryRepository', 'deliveryBranch', 'deliveryEnvironment'])
+  assert.equal(coding.configuration.schema.properties.deliveryMode, undefined)
+  for (const name of ['serviceLifecycle', 'deliveryRepository', 'deliveryBranch', 'deliveryEnvironment'])
     assert.ok(coding.configuration.schema.properties[name], name)
   assert.equal(entities.length, 25)
   const names = entities.map(entity => getMetadataArgsStorage().tables.find(table => table.target === entity)?.name)
@@ -153,8 +154,8 @@ test('one template catalog resolves every SOP in both locales without old plugin
       assert.notEqual(graph.team.features?.sandbox?.provider, 'docker-sandbox')
       const middleware = graph.nodes.filter(node => node.type === 'workflow' && node.entity.type === 'middleware')
       if (item.key === 'loopfactory-package-entry') {
-        assert.equal(graph.team.version, '6')
-        assert.equal(resolved.manifest.version, '6.0.0')
+        assert.equal(graph.team.version, '7')
+        assert.equal(resolved.manifest.version, '7.0.0')
         const tasks = middleware.find(node => node.entity.provider === 'project-tasks')
         assert.deepEqual(tasks.entity.options.tools, [
           'project_get_pipeline', 'project_present_pipeline_results', 'project_list_tasks',
@@ -162,7 +163,7 @@ test('one template catalog resolves every SOP in both locales without old plugin
         ])
         const catalog = middleware.find(node => node.entity.provider === 'loopfactory-catalog')
         assert(catalog)
-        assert.equal(catalog.entity.options.fixedSopKey, 'loopfactory.package-local@1')
+        assert.deepEqual(catalog.entity.options, {})
         assert(graph.connections.some(edge => edge.from === graph.team.agent.key && edge.to === catalog.key && edge.required))
       }
       assert(!middleware.some(node => node.entity.provider === 'ProComputer'))
@@ -200,7 +201,7 @@ test('package scenarios resolve an exact native target and suggest seven restric
   for (const scenario of scenarios) {
     assert.ok(entrypoints.some(e => e.assistant.memberKey === scenario.launchAssistant.memberKey && e.sopKeys.includes(scenario.sopKey)))
   }
-  assert.equal(scenarios.find(item => item.sopKey === 'loopfactory.coding-project@1').targets.length, 3)
+  assert.equal(scenarios.find(item => item.sopKey === 'loopfactory.xpert-plugin@1').targets.length, 1)
   const coordinator = app.appRoles.find(item => item.key === 'coordinator')
   assert.deepEqual(coordinator.requiredFeatures, ['coding_project.delivery'])
   assert.deepEqual(coordinator.access, { tools: [], views: [] })
@@ -236,7 +237,7 @@ test('every offered SOP has a launch assistant, an editable native template and 
     'ReviewPipelineContribution', 'Contribution'].includes(item.name)).map(Type => new Type())
   const { scenarios, entrypoints } = app.projectPipelines
   assert.equal(scenarios.length, 5)
-  assert.equal(scenarios.flatMap(item => item.targets).length, 8)
+  assert.equal(scenarios.flatMap(item => item.targets).length, 6)
   assert.equal(new Set(entrypoints.map(item => item.assistant.memberKey)).size, entrypoints.length)
   for (const scenario of scenarios) {
     const entry = scenario.launchAssistant.memberKey
