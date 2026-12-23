@@ -1,3 +1,4 @@
+import { PROJECT_EXPORT_SOURCE, type ProjectFileContribution, type VerifiedProjectExport } from './provider.js'
 import { localAccountAdapter } from './local-contributions.js'
 import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common'
 import { RuntimeCapabilityProvider, resolveStrategyMetadataTarget, StrategyBus,
@@ -58,6 +59,13 @@ export class CodingIntegrations implements CodingIntegrationsApi, OnModuleDestro
     for (const [key, row] of this.entries) if (row.source.scopeKey === scopeKey && row.source.kind === 'plugin' &&
       row.source.pluginName === pluginName) this.entries.delete(key)
   }
+  // Pipeline form declarations are shared. Never expose user, organization or tenant-local providers there.
+  formSources() {
+    return [...this.entries.values()].filter(({ source }) =>
+      source.scopeKey === SYSTEM_GLOBAL_SCOPE || source.scopeKey === BUILTIN_GLOBAL_SCOPE)
+      .map(({ strategy }) => descriptorSchema.parse(strategy.descriptor))
+      .sort((a, b) => a.id.localeCompare(b.id))
+  }
   listAllRegistrations() { return [...this.entries.values()] }
   private visible(actor: CodingActor) {
     const scopes = [actor.organizationId, resolveTenantGlobalScopeKey(actor.tenantId), SYSTEM_GLOBAL_SCOPE, BUILTIN_GLOBAL_SCOPE].filter(Boolean)
@@ -84,7 +92,7 @@ export class CodingIntegrations implements CodingIntegrationsApi, OnModuleDestro
     try { return statusSchema.parse(await strategy.status(actor)) }
     catch { return { state: 'unavailable' as const, reason: 'coding_source_unavailable' } }
   }
-  pin(actor: CodingActor, target: AgentInvocation['request']['target']): CodingContributionPin {
+  pin(actor: CodingActor, target: Pick<AgentInvocation['request']['target'], 'provider' | 'reference'>): CodingContributionPin {
     actorSchema.parse(actor)
     const matches = this.visible(actor).filter(({ strategy }) =>
       strategy.descriptor.runtime.provider === target.provider && strategy.descriptor.runtime.reference === target.reference)
@@ -92,16 +100,26 @@ export class CodingIntegrations implements CodingIntegrationsApi, OnModuleDestro
     const match = matches[0]!
     return pinSchema.parse({ id: match.type, contractVersion: 1, source: match.source })
   }
-  readHandoff(actor: CodingActor, saved: CodingContributionPin, invocation: Readonly<AgentInvocation>) {
+  private pinned(actor: CodingActor, saved: CodingContributionPin) {
     actorSchema.parse(actor)
     const pin = pinSchema.parse(saved)
     const row = this.visible(actor).find(item => item.type === pin.id && sameSource(item.source, pin.source))
     if (!row) throw new Error('coding_extension_unavailable')
-    const { runtime } = descriptorSchema.parse(row.strategy.descriptor)
+    return row.strategy
+  }
+  projectSource(actor: CodingActor, pin: CodingContributionPin): string | undefined {
+    const target = resolveStrategyMetadataTarget(this.pinned(actor, pin))
+    const source: unknown = target && Reflect.getMetadata(PROJECT_EXPORT_SOURCE, target)
+    return typeof source === 'string' && source ? source : undefined
+  }
+  readHandoff(actor: CodingActor, saved: CodingContributionPin, invocation: Readonly<AgentInvocation>, verified?: VerifiedProjectExport) {
+    const strategy: ProjectFileContribution = this.pinned(actor, saved)
+    const { runtime } = descriptorSchema.parse(strategy.descriptor)
     if (runtime.provider !== invocation.request.target.provider || runtime.reference !== invocation.request.target.reference ||
       invocation.scope.tenantId !== actor.tenantId || (invocation.scope.organizationId ?? null) !== actor.organizationId ||
       invocation.scope.userId !== actor.userId) throw new Error('coding_handoff_scope_mismatch')
-    const handoff = handoffSchema.parse(row.strategy.handoff(invocation))
+    if (Boolean(this.projectSource(actor, saved)) !== Boolean(verified)) throw new Error('coding_handoff_transport_mismatch')
+    const handoff = handoffSchema.parse(strategy.handoff(invocation, verified))
     if (handoff.invocationId !== invocation.id) throw new Error('coding_handoff_identity_mismatch')
     return handoff
   }
