@@ -1,5 +1,7 @@
+import { labels } from './report-i18n'
 import { createRemoteI18n } from '@xpert-ai/plugin-shadcn-ui/i18n'
 const en = {
+  ...labels(0),
   useSop: 'Use this SOP', createUnavailable: 'Open New project in Desktop and select the SOP there.',
   builtInSops: 'Built-in SOPs', searchBuiltIn: 'Search built-in SOPs',
   catalogLoading: 'Checking project templates and role assignments…', checkingSetup: 'Checking saved setup and role access…',
@@ -75,6 +77,7 @@ const en = {
   needsYouFilter: 'Human input needed', showValues: 'Read chart values', closeValues: 'Hide chart values'
 }
 const zh: Record<keyof typeof en, string> = {
+  ...labels(1),
   useSop: '使用此 SOP', createUnavailable: '请在桌面端打开「新建项目」，选择对应的 SOP。',
   builtInSops: '内置 SOP', searchBuiltIn: '搜索内置 SOP',
   catalogLoading: '正在核对项目模板和角色分配…', checkingSetup: '正在检查已保存的配置与角色权限…',
@@ -116,7 +119,7 @@ const zh: Record<keyof typeof en, string> = {
   title: '项目运行看板', project: '项目', chooseProject: '选择可访问的项目',
   searchProject: '搜索项目名称', noMatchingProject: '没有匹配的项目',
   window: '执行时间范围', days: '最近 {{count}} 天', refresh: '刷新',
-  overview: '运行概览', sops: '编程 SOP', loading: '正在读取项目数据…',
+  overview: '项目运行', sops: '编程 SOP', loading: '正在读取项目数据…',
   noProject: '选择项目，查看原生流水线和可用的编程 SOP。', noProjects: '当前工作区范围内没有可读项目。',
   readFailed: '无法读取项目数据，请检查权限后刷新。', navigationFailed: '暂时无法打开目标，已保留当前选择，可再次尝试。',
   analyticsUnavailable: '暂时无法读取流水线统计，请刷新重试。', catalogUnavailable: '暂时无法读取项目 SOP 目录，请刷新重试。',

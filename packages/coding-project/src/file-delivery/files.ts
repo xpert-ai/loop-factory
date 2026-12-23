@@ -16,6 +16,15 @@ export const bytesHash = (buffer: Uint8Array) => createHash('sha256').update(buf
 export class FileDeliveryFiles {
   constructor(@Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry) {}
   private get api() { return this.capabilities.require(ProjectFilesRuntimeCapability) }
+  async archivePresent(c: ProjectPipelineContext, root: string, archive: FileRef) {
+    const files = await this.api.list({ ...c, path: root + '/delivery', depth: 1 })
+    return files.some(entry => entry.kind === 'file' && entry.path === archive.path && entry.size === archive.bytes)
+  }
+  async receiptModifiedAt(c: ProjectPipelineContext, root: string) {
+    const path = root + '/sealed'
+    const files = await this.api.list({ ...c, path, depth: 1 })
+    return files.find(entry => entry.kind === 'file' && entry.path === path + '/delivery.json')?.updatedAt ?? null
+  }
   async read(c: ProjectPipelineContext, path: string, limit = MAX_FILE) {
     pathSchema.parse(path)
     const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''

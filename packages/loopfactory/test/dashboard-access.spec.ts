@@ -42,7 +42,8 @@ afterEach(() => panel.unmount())
 
 function expectHidden() {
   expect(panel.state()).toMatchObject({
-    error: true, loading: false, checking: false, projects: [], result: undefined, report: undefined
+    error: true, loading: false, checking: false, projects: [], result: undefined, report: undefined,
+    portfolio: undefined, overview: undefined, catalog: undefined
   })
 }
 
@@ -50,7 +51,7 @@ test('a denied overview hides the retained SOP catalog until an explicit refresh
   await panel.visit()
   expect((await panel.visit({ tab: 'sops' })).result?.catalog?.status).toBe('ready')
   read.mockRejectedValueOnce(new Error('403'))
-  await panel.visit({ tab: 'overview' })
+  await panel.visit({ tab: 'overview', days: 7 })
   expectHidden()
   await panel.visit({ tab: 'sops' })
   expectHidden()
@@ -120,9 +121,59 @@ test('authorized tab and date changes preserve lazy loading and do not repeat di
   await panel.visit({ days: 7 })
   await panel.visit({ tab: 'sops' })
   expect(read.mock.calls.map(([query]) => query.parameters)).toEqual(
-    ['overview', 'catalog', 'overview', 'overview'].map(section => expect.objectContaining({ section }))
+    ['overview', 'catalog', 'overview'].map(section => expect.objectContaining({ section }))
   )
   expect(panel.state().result?.catalog?.status).toBe('ready')
+})
+
+test('visiting all tabs again reuses the same snapshots and the expanded preflight', async () => {
+  const overview = await panel.visit()
+  const checks = await panel.visit({ tab: 'sops', preflightSop: 'first' })
+  const summary = { meta: { selectedProjectId: null, projects: overview.projects, portfolio: { instances: 3 } } }
+  read.mockResolvedValueOnce(summary)
+  await panel.visit({ tab: 'portfolio', selection: 'project' })
+  for (let i = 0; i < 2; i++) {
+    const runs = await panel.visit({ tab: 'overview' })
+    expect(runs.loading).toBe(false)
+    expect(runs.result).toBe(overview.result)
+    const sops = await panel.visit({ tab: 'sops' })
+    expect(sops.checking).toBe(false)
+    expect(sops.report).toBe(checks.report)
+    expect((await panel.visit({ tab: 'portfolio' })).result).toBe(summary.meta)
+  }
+  expect(read.mock.calls.map(([query]) => query.parameters)).toEqual(
+    ['overview', 'catalog', 'preflight', 'portfolio'].map(section => expect.objectContaining({ section }))
+  )
+  const refreshed = await panel.visit({ tab: 'overview' }, 1)
+  expect(refreshed.portfolio).toBeUndefined()
+  expect(refreshed.catalog).toBeUndefined()
+  expect(refreshed.report).toBeUndefined()
+  expect(read).toHaveBeenCalledTimes(5)
+})
+
+test('switching away and back shares the pending request and accepts its result while hidden', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  read.mockReturnValueOnce(pending.promise)
+  await panel.visit()
+  await panel.visit({ tab: 'sops' })
+  expect((await panel.visit({ tab: 'overview' })).loading).toBe(true)
+  await panel.visit({ tab: 'sops' })
+  const reply = response('project')
+  await act(async () => pending.resolve(reply))
+  expect((await panel.visit({ tab: 'overview' })).result).toBe(reply.meta)
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+test('a denial from a pending portfolio also clears the visible single-project tab', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  read.mockReturnValueOnce(pending.promise)
+  await panel.visit({ tab: 'portfolio', selection: 'project' })
+  await panel.visit({ tab: 'overview' })
+  await act(async () => pending.reject(new Error('403')))
+  expectHidden()
+  await panel.visit({ tab: 'portfolio' })
+  expectHidden()
+  expect(read).toHaveBeenCalledTimes(2)
 })
 
 test('returning to a project does not revive the previous request context', async () => {
@@ -170,4 +221,16 @@ test('stale errors cannot undo a denial in the next access context', async () =>
   await panel.visit({ tab: 'overview' })
   expectHidden()
   expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('clears every prior portfolio response when a project is revoked or the selection changes', async () => {
+  const selection = { tab: 'portfolio' as const, projectId: undefined, selection: 'one' }
+  read.mockResolvedValueOnce({ meta: { selectedProjectId: null, portfolio: { instances: 4 }, projects: [{ projectId: 'one' }] } })
+  const first = await panel.visit(selection)
+  expect(first.result?.portfolio?.instances).toEqual(4)
+  read.mockRejectedValueOnce(new Error('revoked'))
+  const denied = await panel.visit({ ...selection, selection: 'one,two' })
+  expect(denied.error).toBe(true)
+  expect(denied.projects).toEqual([])
+  expect(denied.result).toBeUndefined()
 })

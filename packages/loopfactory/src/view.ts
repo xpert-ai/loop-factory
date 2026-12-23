@@ -30,6 +30,13 @@ export class LoopFactoryView implements IXpertViewExtensionProvider {
         { key: 'days', type: 'number', label: { en_US: 'Execution window', zh_Hans: '执行时间范围' } },
         { key: 'page', type: 'number', label: { en_US: 'Page', zh_Hans: '页码' } },
         { key: 'filter', type: 'string', label: { en_US: 'Run filter', zh_Hans: '运行筛选' } },
+        { key: 'selection', type: 'string', label: { en_US: 'Report projects', zh_Hans: '统计项目' } },
+        { key: 'group', type: 'string', label: { en_US: 'Group', zh_Hans: '分组' } },
+        { key: 'metric', type: 'string', label: { en_US: 'Metric', zh_Hans: '指标' } },
+        { key: 'verifyZip', type: 'boolean', label: { en_US: 'Verify archives', zh_Hans: '校验 ZIP' } },
+        { key: 'previous', type: 'boolean', label: { en_US: 'Previous period', zh_Hans: '上期' } },
+        { key: 'instanceId', type: 'string', label: { en_US: 'Pipeline', zh_Hans: '流水线' } },
+        { key: 'version', type: 'string', label: { en_US: 'Template version', zh_Hans: '模板版本' } },
         { key: 'section', type: 'string', label: { en_US: 'Data section', zh_Hans: '数据分区' } },
         { key: 'tab', type: 'string', label: { en_US: 'Section', zh_Hans: '页签' } },
         { key: 'preflightSop', type: 'string', label: { en_US: 'SOP setup', zh_Hans: '流程配置检查' } },
@@ -47,7 +54,7 @@ export class LoopFactoryView implements IXpertViewExtensionProvider {
     if (!parsed.success) throw new BadRequestException('invalid_dashboard_query')
     if (!runtime) throw new Error('loopfactory_scoped_runtime_required')
     const parameters = parsed.data
-    const meta = await this.dashboard.read(actor, { ...parameters, projectId: parameters.projectId ?? context.runtimeScope?.projectId ?? undefined }, runtime.capabilities)
+    const meta = await this.dashboard.read(actor, { ...parameters, projectId: parameters.projectId ?? (['portfolio', 'delivery', 'runs'].includes(parameters.section ?? '') ? undefined : context.runtimeScope?.projectId ?? undefined) }, runtime.capabilities)
     return { items: [], meta }
   }
 }

@@ -103,3 +103,5 @@ export const plugin: XpertPlugin<z.input<typeof configSchema>> = {
 export default plugin
 export { entities } from './coding-project.module'
 export { configSchema } from './schemas'
+
+export { LocalPackageReport, type PackageSample } from './file-delivery/dashboard'

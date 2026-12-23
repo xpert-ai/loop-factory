@@ -1,3 +1,4 @@
+import { LocalPackageReport } from './dashboard'
 import { unzipSync } from 'fflate'
 import { deliveryArtifacts } from './delivery-archive'
 import { FileDeliveryView, deliveryCards, DELIVERY_VIEW, DELIVERY_VIEW_KEY } from './delivery-view'
@@ -256,6 +257,37 @@ describe('file delivery isolation and evidence', () => {
       await expect(deliveryArtifacts(f.files, c, root, input, {})).rejects.toMatchObject({ code: 'file_archive_path_conflict' })
       expect([...f.memory.keys()].some(path => path.endsWith('.zip'))).toBe(false)
     })
+  it('counts a verified, review-bound package once and separately checks archive integrity and scope', async () => {
+    const { c } = await reviewed()
+    Object.assign(c.parameters, { deliveryFormat: 'zip_and_files' })
+    await f.stages.prepare(c, 'deliver')
+    const report = new LocalPackageReport(f.store)
+    const row = { id: c.work.instanceId, templateKey: 'loopfactory.package-local', templateVersion: '1.1.0' }
+    const projects = [{ projectId: c.projectId, byInstance: [row, row] }]
+    const window = { from: '2000-01-01T00:00:00Z', to: '2100-01-01T00:00:00Z' }
+    const read = () => report.read(c.actor, projects, window, row.templateVersion, true)
+    expect((await read()).samples).toMatchObject([{ stage: 3, zipVerified: null }])
+    const { receipt } = await f.stages.export(c, c.executor, c.work.operationId, 'Ready')
+    expect((await report.read(c.actor, projects, window, row.templateVersion)).samples)
+      .toMatchObject([{ stage: 4, zipReady: true, zipVerified: null }])
+    expect((await read()).samples).toMatchObject([{ stage: 4, zipVerified: true, zipRequested: true, extraRounds: 0 }])
+    await f.stages.export(c, c.executor, c.work.operationId, 'Retry')
+    expect((await read()).samples).toHaveLength(1)
+    expect((await report.read({ ...c.actor, organizationId: randomUUID() }, projects, window, row.templateVersion)).samples).toHaveLength(0)
+    expect((await report.read(c.actor, projects, window, '1.0.0')).samples).toHaveLength(0)
+    f.memory.delete(receipt!.files.find(r => r.kind === 'archive')!.path)
+    expect((await read()).samples).toMatchObject([{ stage: 4, zipVerified: false, incomplete: true }])
+    f.memory.delete(operationRoot(f.row.id, c.work.operationId) + '/sealed/delivery.json')
+    expect((await read()).samples).toMatchObject([{ stage: 3, incomplete: true }])
+  })
+  it('does not advance a sealed rework decision to verified', async () => {
+    const { c } = await reviewed('rework')
+    const report = new LocalPackageReport(f.store)
+    const run = { id: c.work.instanceId, templateKey: 'loopfactory.package-local', templateVersion: '1.1.0' }
+    const result = await report.read(c.actor, [{ projectId: c.projectId, byInstance: [run] }],
+      { from: '2000-01-01T00:00:00Z', to: '2100-01-01T00:00:00Z' }, '1.1.0')
+    expect(result.samples).toMatchObject([{ stage: 1, incomplete: false }])
+  })
   it.each(['zip', 'files'] as const)('respects %s selection and keeps the original installable archive', async deliveryFormat => {
     const { c } = await reviewed()
     Object.assign(c.parameters, { deliveryFormat, archiveContents: ['report'] })

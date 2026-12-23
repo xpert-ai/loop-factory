@@ -176,3 +176,53 @@ test('View refuses a missing host runtime and never reuses a previous caller', a
   await assert.rejects(view.getViewData(host, DASHBOARD_VIEW, {}, { capabilities: second.registry }), /project_not_readable/)
   await view.getViewData(host, DASHBOARD_VIEW, {}, { capabilities: first.registry })
 })
+
+test('portfolio requires an explicit bounded selection and counts an overlapping active block once', async () => {
+  const h = harness()
+  const { ProjectPipelinePortfolioRuntimeCapability } = await import('@xpert-ai/plugin-sdk')
+  const calls = []
+  h.registry.register(ProjectPipelinePortfolioRuntimeCapability, { async read(who, input) {
+    calls.push(input)
+    assert.deepEqual(who, actor)
+    const runs = [byInstance[0], { ...byInstance[1], current: { ...current, work: { ...counts, blocked: 0 } } },
+      { ...byInstance[2], runState: 'cancelled' }]
+    return { snapshotAt: input.window.to, window: input.window, sharedAcrossProjects: 0,
+      totals: { current, executions, coverage: { instances: runs.length }, byExecutor: ['secret-actor'] },
+      byProject: [{ projectId, byInstance: runs, current, executions, byExecutor: ['secret-actor'] }] }
+  } })
+  const now = new Date('2026-12-07T08:00:00Z')
+  const read = selection => h.service.read(actor, { section: 'portfolio', selection, metric: 'blocked', previous: true, days: 7 }, h.registry, now)
+  assert.equal((await read()).portfolio, undefined)
+  await assert.rejects(read(projectId + ',' + projectId))
+  await assert.rejects(read(projectId + ',' + otherProjectId), /project_not_readable/)
+  await assert.rejects(read(Array.from({ length: 51 }, () => randomUUID()).join(',')))
+  assert.equal(calls.length, 0)
+  const report = await read(projectId)
+  assert.deepEqual(calls[0], { projectIds: [projectId], window: { from: '2026-11-23T08:00:00.000Z', to: '2026-11-30T08:00:00.000Z' } })
+  assert.equal(report.portfolio.instances, 3)
+  assert.equal(report.portfolio.blocked, 2)
+  assert.equal(report.portfolio.work, 1)
+  assert.equal(report.portfolio.other, 1)
+  assert.equal(report.page.total, 2)
+  assert.equal(JSON.stringify(report).includes('secret-actor'), false)
+  h.revoke()
+  await assert.rejects(read(projectId), /project_not_readable/)
+  assert.equal(calls.length, 1)
+})
+
+test('the local funnel uses unique case milestones, separates unconfirmed gaps and excludes unknown ZIP preferences', async () => {
+  const { packageFunnel } = await import('../dist/portfolio.js')
+  const rows = byInstance.slice(0, 5)
+  const samples = rows.map(({ id }, i) => ({ id, stage: [4, 4, 2, 0, 1][i], started: '2026-01-02T00:00:00Z',
+    incomplete: i === 2, extraRounds: i === 0 ? 2 : 0, zipRequested: i === 0 ? true : null, zipVerified: i === 0 }))
+  const report = packageFunnel({ byProject: [{ byInstance: rows }] }, { samples, missing: 1, tooLarge: false })
+  assert.deepEqual(report.stages.map(s => s.reached), [5, 4, 3, 2, 2])
+  assert.equal(report.stages[3].counts.unknown, 1)
+  assert.equal(report.median, null)
+  assert.equal(report.extraRounds, 2)
+  assert.equal(report.revised, 1)
+  assert.equal(report.zipVerified, 1)
+  assert.equal(report.zipExpected, 1)
+  assert.equal(report.formatUnknown, 1)
+  assert.deepEqual(report.days, [{ day: '2026-01-02', started: 5, sealed: 2 }])
+})

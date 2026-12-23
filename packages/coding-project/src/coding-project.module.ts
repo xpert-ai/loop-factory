@@ -1,3 +1,4 @@
+import { LocalPackageReport } from './file-delivery/dashboard'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { XpertServerPlugin } from '@xpert-ai/plugin-sdk'
 import { CodingDelivery, CodingDeliveryWork } from './entities'
@@ -25,6 +26,6 @@ export const entities = [CodingDelivery, CodingDeliveryWork, FileDeliveryCase, F
   imports: [TypeOrmModule.forFeature(entities)], entities,
   providers: [CodingDeliveryStore, CodingEvidenceService, CodingDeliveryService,
     CodingDeliveryMiddleware, CodingPipelineContribution, CodingDeploymentRequestResolver, CodingDeploymentService, CodingGitService, ...adapters,
-    FileDeliveryView, FileDeliveryFiles, FileDeliveryStore, FileDeliveryStages, FileImplementation, FileDeliveryMiddleware, PackageFileMiddleware, FileDeliveryContribution, ...fileAdapters]
+    LocalPackageReport, FileDeliveryView, FileDeliveryFiles, FileDeliveryStore, FileDeliveryStages, FileImplementation, FileDeliveryMiddleware, PackageFileMiddleware, FileDeliveryContribution, ...fileAdapters]
 })
 export class CodingProjectModule {}
