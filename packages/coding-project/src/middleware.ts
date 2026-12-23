@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common'
-import { tool } from '@langchain/core/tools'
 import { z } from 'zod/v3'
 import {
   AgentMiddlewareStrategy,
+  defineAgentTool,
   ConnectorRuntimeCapability,
   type IAgentMiddlewareStrategy,
   type IAgentMiddlewareContext,
@@ -90,7 +90,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             : undefined
       },
       tools: [
-        tool(async (input) => JSON.stringify(await this.service.preflight(scope(), context.xpertId!, input)), {
+        defineAgentTool(async (input) => JSON.stringify(await this.service.preflight(scope(), context.xpertId!, input)), {
           name: 'coding_delivery_targets',
           schema: z
             .object({
@@ -104,7 +104,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             'Preflight the selected workflow before planning. Omit mode to read the Project default. local needs no external target or repository; empty lists are normal. release lists only authorized destinations and reports configuration blockers. For CODING_DESTINATION_SELECTION_REQUIRED, select targetKey/repositoryKey from the returned choices using the authorized request and preflight again; this is not missing administrator setup. ready covers workflow configuration, not CLI authentication or environment readiness. The entry tool is coding_delivery_start; the separate stage delegates runtime readiness, implementation and browser checks through Project Tasks. Preflight itself creates no delivery or task. Credential references are handles, never secret values.',
           metadata: { toolName: label('Read delivery scope', '读取交付范围') }
         }),
-        tool(
+        defineAgentTool(
           async (input) =>
             JSON.stringify(await this.service.start(scope(), context.conversationId!, context.xpertId!, input)),
           {
@@ -125,7 +125,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             metadata: { toolName: label('Start software delivery', '启动软件交付') }
           }
         ),
-        tool(async (input) => JSON.stringify(await this.service.context(scope(), input.operationId)), {
+        defineAgentTool(async (input) => JSON.stringify(await this.service.context(scope(), input.operationId)), {
           name: 'coding_delivery_context',
           schema: operation,
           verboseParsingErrors: true,
@@ -133,7 +133,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             'Read the exact operation supplied in the stage prompt: requirement, pinned candidate, manifest JSON Schema and compact current Pipeline state. Prepares or verifies the host identity file at manifestContextPath for the CLI to read; conflicting files are preserved. Reuse this result within a turn; refresh after a state-changing action or stale-state error. Task reports are read with project_get_task. Infer business acceptance through independent review; node execution statistics are not whole-delivery timing.',
           metadata: { toolName: label('Inspect delivery stage', '查看交付阶段') }
         }),
-        tool(
+        defineAgentTool(
           async (input) =>
             JSON.stringify(
               await this.evidence.submitTask(
@@ -153,7 +153,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             metadata: { toolName: label('Submit delivery', '提交交付成果') }
           }
         ),
-        tool(async (input) => JSON.stringify(await this.service.materialize(scope(), input.operationId)), {
+        defineAgentTool(async (input) => JSON.stringify(await this.service.materialize(scope(), input.operationId)), {
           name: 'coding_delivery_materialize',
           schema: operation,
           verboseParsingErrors: true,
@@ -161,7 +161,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             'Copy the immutable approved candidate into a deterministic Project folder for the cloud CLI. Existing identical bytes are reused; conflicting files are preserved and reported. No package rebuild or deployment occurs.',
           metadata: { toolName: label('Restore approved artifacts', '还原已批准交付物') }
         }),
-        tool(
+        defineAgentTool(
           async (input) =>
             JSON.stringify(
               await this.deployment.execute(scope(), context.conversationId!, input.operationId, input.action)
@@ -175,7 +175,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             metadata: { toolName: label('Deploy approved package', '部署已批准插件包') }
           }
         ),
-        tool(
+        defineAgentTool(
           async (input) =>
             JSON.stringify(
               await this.git.execute(
@@ -195,7 +195,7 @@ export class CodingDeliveryMiddleware implements IAgentMiddlewareStrategy<Record
             metadata: { toolName: label('Deliver approved Git commit', '交付已批准 Git 提交') }
           }
         ),
-        tool(async (input) => JSON.stringify(await this.service.rework(scope(), input.operationId, input.feedback)), {
+        defineAgentTool(async (input) => JSON.stringify(await this.service.rework(scope(), input.operationId, input.feedback)), {
           name: 'coding_delivery_rework',
           schema: operation.extend({ feedback: z.string().min(1).max(8000) }).strict(),
           verboseParsingErrors: true,

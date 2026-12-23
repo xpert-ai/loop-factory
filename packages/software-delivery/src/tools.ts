@@ -3,6 +3,7 @@ import { cliExecutionInstructions } from './submitter.js'
 import { AIMessage, ToolMessage, isToolMessage } from '@langchain/core/messages'
 import { projectPipelineEvidenceRefSchema } from '@xpert-ai/contracts'
 import {
+  agentToolSchema,
   ProjectPipelineCommandsRuntimeCapability,
   type IAgentMiddlewareContext,
   XpertTool,
@@ -95,7 +96,7 @@ export class Tools {
     ...toolTitle('tools.readReviewCode'),
     description: 'Read necessary existing implementation, tests and runner configuration at the current review SHA. Paths must come from its repository inventory; no branches or arbitrary URLs.',
     middleware: agent('reviewer'),
-    inputSchema: z.object({ paths: z.array(z.string().min(1).max(500)).min(1).max(20) }).strict(),
+    inputSchema: agentToolSchema({ paths: z.array(z.string().min(1).max(500)).min(1).max(20) }),
   })
   readReviewFiles(i: { paths: string[] }, c: Tool) {
     return this.runtime.readReviewFiles(c, i.paths)
@@ -106,18 +107,16 @@ export class Tools {
     description:
       'Start or continue a manually requested delivery in the current project using one stable business requestId (UUID). Choose it once for a new user requirement and retain it across calls and chat executions. Never choose a new ID to retry or recover the same requirement. For an existing request, reuse the requestId from its receipt and omit requirement to load the saved text. An existing pipeline is returned unchanged. A failed receipt preserves its cause, phase and identity; resolve the cause before calling again. If the prior result is unknown, inspect the existing pipeline before continuing. Starting again does not retry failed pipeline nodes.',
     middleware: agent('coordinator'),
-    inputSchema: z
-      .object({
-        requestId: uuid.describe('Stable business request UUID. Reuse the same ID for all calls concerning this requirement, independently of Agent executions.'),
-        requirement: z.string().trim().min(3).max(12000).optional()
-          .describe('Required for a new request. Omit when continuing an existing request; its saved content remains authoritative.'),
-        hints: hintsSchema
-          .optional()
-          .describe(
-            'Only repository, base branch, or release environment explicitly named in the requirement.',
-          ),
-      })
-      .strict(),
+    inputSchema: agentToolSchema({
+      requestId: uuid.describe('Stable business request UUID. Reuse the same ID for all calls concerning this requirement, independently of Agent executions.'),
+      requirement: z.string().trim().min(3).max(12000).optional()
+        .describe('Required for a new request. Omit when continuing an existing request; its saved content remains authoritative.'),
+      hints: hintsSchema
+        .optional()
+        .describe(
+          'Only repository, base branch, or release environment explicitly named in the requirement.',
+        ),
+    }),
   })
   async start(i: { requestId: string; requirement?: string; hints?: Hints }, c: Tool) {
     const ctx = toolContext(c),
@@ -180,7 +179,7 @@ export class Tools {
     description:
       'Identify scope, concrete choice and consequences of the proposed requirement.',
     middleware: agent('reviewer'),
-    inputSchema: assessment.omit({ kind: true }),
+    inputSchema: agentToolSchema(assessment.omit({ kind: true }).shape),
   })
   assess(i: Omit<z.infer<typeof assessment>, 'kind'>, c: Tool) {
     return this.runtime.assessment(c, { kind: 'assessment', ...i })
@@ -190,7 +189,7 @@ export class Tools {
     ...toolTitle('tools.linkDevelopmentTask'),
     description: 'Bind the ordinary Project Task to this development operation before dispatch. Repeated calls return the same task. Use the returned taskId for dispatch and recovery.',
     middleware: agent('developer'),
-    inputSchema: z.object({ taskId: uuid }).strict(),
+    inputSchema: agentToolSchema({ taskId: uuid }),
   })
   bindDevelopment(i: { taskId: string }, c: Tool) {
     return this.runtime.bindTask(c, i.taskId)
@@ -201,7 +200,7 @@ export class Tools {
     description:
       'Seal the PR and immutable test receipt of the completed implementation task.',
     middleware: agent('developer'),
-    inputSchema: z.object({ taskId: uuid }).strict(),
+    inputSchema: agentToolSchema({ taskId: uuid }),
   })
   pr(i: { taskId: string }, c: Tool) {
     return this.runtime.submitTask(c, i.taskId)
@@ -223,13 +222,11 @@ export class Tools {
     description:
       'Submit a PR tested in the authorized project execution environment. Requires the developer self-test status on the current commit.',
     middleware: agent('developer'),
-    inputSchema: z
-      .object({
-        number: z.number().int().positive(),
-        head: sha,
-        testSummary: z.string().min(1).max(1000),
-      })
-      .strict(),
+    inputSchema: agentToolSchema({
+      number: z.number().int().positive(),
+      head: sha,
+      testSummary: z.string().min(1).max(1000),
+    }),
   })
   computerPr(
     i: { number: number; head: string; testSummary: string },
@@ -242,13 +239,11 @@ export class Tools {
     ...toolTitle('tools.submitReview'),
     description: 'Seal a requirement-by-requirement review grounded in pinned existing code and test evidence. Select verification according to the original requirement. HTTP E2E evidence is mandatory only when explicitly required. Platform execution obligations remain subject to their own task receipts.',
     middleware: agent('reviewer'),
-    inputSchema: z
-      .object({
-        verdict: z.enum(['pass', 'revise']),
-        summary: z.string().trim().min(1).max(3200),
-        checklist: reviewSubmission,
-      })
-      .strict(),
+    inputSchema: agentToolSchema({
+      verdict: z.enum(['pass', 'revise']),
+      summary: z.string().trim().min(1).max(3200),
+      checklist: reviewSubmission,
+    }),
   })
   async review(i: { verdict: 'pass' | 'revise'; summary: string; checklist: ReviewSubmission }, c: Tool) {
     try {

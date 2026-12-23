@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { tool } from '@langchain/core/tools'
 import { SystemMessage } from '@langchain/core/messages'
 import { z } from 'zod/v3'
-import { AgentMiddlewareStrategy, type IAgentMiddlewareStrategy, type IAgentMiddlewareContext, type AgentMiddleware } from '@xpert-ai/plugin-sdk'
+import { defineAgentTool, AgentMiddlewareStrategy, type IAgentMiddlewareStrategy, type IAgentMiddlewareContext, type AgentMiddleware } from '@xpert-ai/plugin-sdk'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { LoopFactoryCatalog, sops } from './catalog.js'
 import { brandIcons } from './brand.js'
@@ -42,12 +42,12 @@ export class LoopFactoryMiddleware implements IAgentMiddlewareStrategy<Options> 
       .describe('Omit to discover saved bindings. Supply only an exact ID returned by inspection for an explicit selection.') }).strict()
     const inspectionDescription = 'Read current SOP configuration checks, actual saved binding choices, published role availability and file-handoff account sources. Omit bindingId to discover choices; never invent an ID. This read-only check cannot prove model quota, role runtime authorization or live environment readiness and does not configure, start, accept or publish work.'
     const preflight = fixedSopKey
-      ? tool(async ({ projectId, bindingId }) => JSON.stringify(await this.catalog.preflight(project(projectId), { sopKey: fixedSopKey, bindingId })), {
+      ? defineAgentTool(async ({ projectId, bindingId }) => JSON.stringify(await this.catalog.preflight(project(projectId), { sopKey: fixedSopKey, bindingId })), {
         name: 'loopfactory_preflight', schema: inspectionSchema,
         metadata: { toolName: localizedText('tools.preflight') },
         description: `Inspect this Assistant's configured SOP: ${sops.find(sop => sop.key === fixedSopKey)!.title} (${fixedSopKey}). With the current Project and no explicit binding selection, call with {}. ${inspectionDescription}`
       })
-      : tool(async ({ projectId, sopKey, bindingId }) => JSON.stringify(await this.catalog.preflight(project(projectId), { sopKey, bindingId })), {
+      : defineAgentTool(async ({ projectId, sopKey, bindingId }) => JSON.stringify(await this.catalog.preflight(project(projectId), { sopKey, bindingId })), {
         metadata: { toolName: localizedText('tools.preflight') },
         name: 'loopfactory_preflight', schema: inspectionSchema.extend({ sopKey: sopKeySchema
           .describe(`Select the SOP to inspect: ${sops.map(sop => `${sop.key}: ${sop.title}`).join('; ')}. A catalog entry does not establish availability in this Project.`) }),
@@ -66,13 +66,13 @@ export class LoopFactoryMiddleware implements IAgentMiddlewareStrategy<Options> 
         metadata: { toolName: localizedText('tools.projects') },
         name: 'loopfactory_projects', schema: z.object({}).strict(), description: 'List Projects readable by the current actor. Membership is checked by the platform; results do not establish scenario or runtime readiness.'
       }),
-      tool(async ({ projectId }) => JSON.stringify(await this.catalog.catalog(project(projectId))), {
+      defineAgentTool(async ({ projectId }) => JSON.stringify(await this.catalog.catalog(project(projectId))), {
         metadata: { toolName: localizedText('tools.sops') },
         name: 'loopfactory_sops', schema: z.object({ projectId }).strict(),
         description: 'Read the current Project pipeline catalog and exact Coding SOP template references. This is read-only and never configures or starts a run. not-in-project-catalog can mean a different project type or a missing declaration import; it does not prove an uninstalled native plugin. declarative-template entries are portable SOP file packages: use the platform pipeline catalog to read the complete source and author a custom copy with its own package identity. Availability is not runtime or remote-delivery acceptance. Preserve formal acceptance, approvals and external delivery requirements.'
       }),
       preflight,
-      tool(async ({ projectId, after }) => JSON.stringify(await this.catalog.runs(project(projectId), after)), {
+      defineAgentTool(async ({ projectId, after }) => JSON.stringify(await this.catalog.runs(project(projectId), after)), {
         metadata: { toolName: localizedText('tools.runs') },
         name: 'loopfactory_runs', schema: z.object({ projectId, after: z.string().optional() }).strict(),
         description: 'Read a bounded page of native Pipeline run summaries for one authorized Project. Follow the returned pagination cursor. These are host-owned observations; do not infer completion from a template or create a second scheduler.'

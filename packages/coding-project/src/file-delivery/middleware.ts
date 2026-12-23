@@ -1,9 +1,8 @@
 import { brandIcons } from '../brand'
 import { Injectable, HttpException } from '@nestjs/common'
-import { tool } from '@langchain/core/tools'
 import { AIMessage } from '@langchain/core/messages'
 import { z } from 'zod/v3'
-import { AgentInvocationRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, AgentMiddlewareStrategy, type AgentMiddleware, type IAgentMiddlewareStrategy,
+import { defineAgentTool, AgentInvocationRuntimeCapability, ProjectPipelineCommandsRuntimeCapability, AgentMiddlewareStrategy, type AgentMiddleware, type IAgentMiddlewareStrategy,
   type IAgentMiddlewareContext, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { FileDeliveryStore } from './store'
@@ -58,7 +57,7 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
     }
     const allowed: readonly string[] = fileToolAllowlist[role]
     const tools = [
-      tool(async (input, config) => {
+      defineAgentTool(async (input, config) => {
         let expectedCaseId: string | undefined
         try {
           const c = scope()
@@ -78,12 +77,12 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
         description: 'Start a local package pipeline in the current Project for the authorized requirement. Omit bindingId when no explicit selection is needed: the service selects the unique configured package-local binding. Use loopfactory_preflight to discover actual bindings and prerequisites when needed. Keep requestKey stable on retries. Six independent roles are required. Read failure phase/outcome before correcting inputs; unknown outcomes require inspection. On success a resource card opens this pipeline; briefly confirm the start and finish, as assigned roles own execution. entryCardSent=false means only the display event failed, not the start; never replay work to resend a card. Never duplicate Project tasks.',
         metadata: { toolName: label('Start package delivery', '发起本地包交付') }
       }),
-      tool(input => call(() => this.store.progress(scope(), input.caseId)), {
+      defineAgentTool(input => call(() => this.store.progress(scope(), input.caseId)), {
         name: 'file_delivery_get', schema: z.object({ caseId: z.string().uuid() }).strict(),
         description: 'Read progress and blockers for this Project case. requirementState=current means this round uses the saved requirement. An unconfirmed revision does not prove a new round started. nativeModelBudget covers platform model calls only. Report a current model budget blocker to the user without retrying, revising the requirement or raising limits. This read never starts or resumes work.',
         metadata: { toolName: label('Read delivery progress', '读取交付进度') }
       }),
-      tool(input => call(async () => {
+      defineAgentTool(input => call(async () => {
         try { return await this.store.revise(scope(), input) }
         catch (error) {
           if (error instanceof RevisionUnconfirmed) return revisionFailure(error, input.caseId, input.expectedRevision)
@@ -95,12 +94,12 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
         description: 'After an explicit authorized rework request, submit the full revised requirement for a case awaiting_new_subject. Preserve original requirements and include concrete feedback. Preserve expectedRevision and the exact requirement on retries. A confirmed retry returns the original round. Cannot revise active work or approve delivery.',
         metadata: { toolName: label('Revise delivery requirement', '提交返工需求') }
       }),
-      tool(input => call(() => this.stages.context(scope(), context, input.operationId)), {
+      defineAgentTool(input => call(() => this.stages.context(scope(), context, input.operationId)), {
         name: 'file_delivery_context', schema: operation,
         description: 'Read the current assigned operation, specification, exact file schemas and input evidence. A file reference is project-relative; NsJail mounts Project files at /workspace. Read only evidence for your assigned role and keep all identifiers exact.',
         metadata: { toolName: label('Read assigned file contract', '读取当前文件契约') }
       }),
-      tool(input => call(() => this.implementation.register(scope(), runtimeScopeSchema.parse({ tenantId: context.tenantId,
+      defineAgentTool(input => call(() => this.implementation.register(scope(), runtimeScopeSchema.parse({ tenantId: context.tenantId,
         organizationId: context.organizationId, userId: context.userId, projectId: context.projectId, workspaceId: context.workspaceId,
         xpertId: context.xpertId, conversationId: context.conversationId, executionId: context.executionId, agentKey: context.agentKey }), input,
         context.runtime.capabilities?.get(AgentInvocationRuntimeCapability))), {
@@ -108,12 +107,12 @@ export class FileDeliveryMiddleware implements IAgentMiddlewareStrategy<Options>
         description: 'Register the exact Project task execution already dispatched by this developer conversation to an authorized Runtime with the LoopFactory file-handoff contribution. Use returned execution IDs, never a runtime binding ID. Registration completes dispatch only; the platform waits for this original Invocation. Then finish this turn.',
         metadata: { toolName: label('Register implementation task', '登记真实实现任务') }
       }),
-      tool(input => call(() => this.stages.submitVerification(scope(), context, input.operationId)), {
+      defineAgentTool(input => call(() => this.stages.submitVerification(scope(), context, input.operationId)), {
         name: 'file_delivery_submit_verification', schema: operation,
         description: 'Submit verification.json already written in this operation workingDirectory. Evidence paths are relative to the Project root: include the complete workingDirectory prefix from file_delivery_context, not bare filenames or absolute /workspace paths. Each evidence file is at most 256 KiB. Its operationId, candidateDigest and evidence SHA-256/byte counts must match. A pass requires actual check evidence. Existing immutable submission is returned on retry.',
         metadata: { toolName: label('Submit independent verification', '提交独立验证报告') }
       }),
-      tool(input => call(() => this.stages.export(scope(), context, input.operationId, input.summary)), {
+      defineAgentTool(input => call(() => this.stages.export(scope(), context, input.operationId, input.summary)), {
         name: 'file_delivery_export', schema: operation.extend({ summary: z.string().min(1).max(12000) }),
         description: 'Export the already verified original package bytes into Project files and seal the delivery receipt. Requires current passing verification and reviewed findings within the configured severity policy. Does not rebuild, install into host, publish or grant formal acceptance.',
         metadata: { toolName: label('Export verified package', '导出已验证软件包') }

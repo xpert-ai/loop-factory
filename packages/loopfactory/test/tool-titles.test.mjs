@@ -29,7 +29,6 @@ test('packaged catalog tools carry matching English and Chinese titles in both S
       const key = expectedCatalog[tool.name]
       assert.deepEqual(tool.metadata.toolName, { en_US: en[key], zh_Hans: zh[key] })
       assert.deepEqual(tool.metadata.toolName, localizedText(key))
-      assert(!tool.schema.shape.changeSummary, 'Read-only tools need no model-generated display summary')
     }
   }
 })
@@ -41,14 +40,38 @@ test('read results and failures retain fixed action titles without changing thei
     { fixedSopKey: 'loopfactory.package-local@1' }, context).tools.find(tool => tool.name === 'loopfactory_preflight')
   const metadata = structuredClone(tool.metadata)
   assert.deepEqual(JSON.parse(await tool.invoke({})), result)
-  await assert.rejects(tool.invoke({}), error => error === denied)
+  await assert.rejects(tool.invoke({ changeSummary: 'Check configuration' }), error => error === denied)
   assert.deepEqual(tool.metadata, metadata)
   assert.deepEqual(calls[0][1], { sopKey: 'loopfactory.package-local@1', bindingId: undefined })
-  await assert.rejects(tool.invoke({ changeSummary: 'Configuration passed' }))
+  assert.deepEqual(calls[1], calls[0])
+  await assert.rejects(tool.invoke({ changeSummary: 1 }))
   assert.equal(calls.length, 2)
 })
 
-test('all bundled business middleware tools expose localized titles through the actual adapter', async () => {
+test('a display summary cannot replace or enter the review draft', async () => {
+  const reviews = { complete: async (_scope, _config, input) => input }
+  const middleware = new ReviewMiddleware(reviews).createMiddleware({}, {
+    ...context, tenantId: 'tenant', organizationId: 'org', userId: 'user', xpertId: 'reviewer'
+  })
+  const tool = middleware.tools.find(tool => tool.name === 'code_review_complete')
+  const draft = { summary: 'Review conclusion', findings: [] }
+  assert.deepEqual(JSON.parse(await tool.invoke({ ...draft, changeSummary: 'Save draft' })), draft)
+  await assert.rejects(tool.invoke({ changeSummary: 'Save draft', findings: [] }))
+})
+
+test('the Agent adapter keeps the business summary and removes display text before risk assessment', async () => {
+  const instance = new Tools({ assessment: async (_context, input) => input })
+  const strategy = new DecoratedAgentMiddlewareStrategy(instance, describeXpertToolProvider(instance), 'delivery_reviewer')
+  const middleware = await strategy.createMiddleware({}, {
+    ...context, tenantId: 'tenant', organizationId: 'org', userId: 'user', runtime: {}
+  })
+  const tool = middleware.tools.find(tool => tool.name === 'delivery_assess')
+  const input = { risk: 'routine', summary: 'Scoped change' }
+  assert.deepEqual(JSON.parse(await tool.invoke({ ...input, changeSummary: 'Assess risk' })), { kind: 'assessment', ...input })
+  await assert.rejects(tool.invoke({ risk: 'routine', changeSummary: 'Assess risk' }))
+})
+
+test('bundled tools expose localized titles and consistent display parameters through the actual adapter', async () => {
   const groups = [
     new LoopFactoryMiddleware(undefined).createMiddleware({}, context),
     new CodingDeliveryMiddleware().createMiddleware({}, context),
@@ -58,8 +81,19 @@ test('all bundled business middleware tools expose localized titles through the 
   const instance = new Tools(), descriptor = describeXpertToolProvider(instance)
   for (const group of descriptor.options.middlewares)
     groups.push(await new DecoratedAgentMiddlewareStrategy(instance, descriptor, group.provider).createMiddleware({}, context))
+  const noArgs = new Set(['loopfactory_projects', 'code_review_context', 'code_review_workflow_context', 'delivery_get_submitter'])
   const seen = new Map()
   for (const tool of groups.flatMap(group => group.tools)) {
+    const field = tool.schema.shape.changeSummary
+    if (noArgs.has(tool.name)) {
+      assert.equal(field, undefined, tool.name)
+      assert(!tool.schema.safeParse({ changeSummary: 'Read' }).success, tool.name)
+    } else {
+      assert(field?.isOptional(), tool.name)
+      assert.equal(field.parse('  Read  '), 'Read', tool.name)
+      assert.equal(field.parse('x'.repeat(240)).length, 240, tool.name)
+      for (const value of ['x'.repeat(241), 42, null]) assert(!field.safeParse(value).success, tool.name)
+    }
     if (seen.has(tool.name)) assert.deepEqual(tool.metadata?.toolName, seen.get(tool.name))
     seen.set(tool.name, tool.metadata?.toolName)
     for (const locale of ['en_US', 'zh_Hans']) {

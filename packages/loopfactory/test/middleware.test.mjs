@@ -36,12 +36,30 @@ test('dedicated preflight hides the SOP parameter and uses the configured SOP fo
   await tool.invoke({ bindingId: other })
   assert.deepEqual(f.calls[1].args[1], { sopKey: 'loopfactory.package-local@1', bindingId: other })
 })
+test('dedicated preflight and run history accept display-only summaries without relaxing other parameters', async () => {
+  const f = fixture(current, { fixedSopKey: 'loopfactory.package-local@1' })
+  for (const [name, changeSummary] of [
+    ['loopfactory_preflight', '检查本地软件包交接SOP的绑定与角色配置'],
+    ['loopfactory_runs', '查看本项目历史流水线运行记录']
+  ]) {
+    const tool = f.tool(name), schema = zodToJsonSchema(tool.schema)
+    assert.equal(schema.properties.changeSummary.type, 'string')
+    assert.equal(schema.properties.changeSummary.maxLength, 240)
+    assert(!schema.required?.includes('changeSummary'))
+    assert.equal(schema.additionalProperties, false)
+    assert.equal(await tool.invoke({ changeSummary }), await tool.invoke({}))
+    assert.deepEqual(f.calls.at(-2), f.calls.at(-1))
+    for (const extra of [{ unknown: true }, { projectId: 'invalid' }, { sopKey: 'loopfactory.package-local@1' }])
+      await assert.rejects(tool.invoke({ ...extra, changeSummary }))
+  }
+  assert.equal(f.calls.length, 4)
+})
 test('general preflight exposes exact catalog choices and rejects missing or invented selections before access', async () => {
   const f = fixture(), tool = f.tool('loopfactory_preflight'), schema = zodToJsonSchema(tool.schema)
   assert.deepEqual(schema.properties.sopKey.enum, sops.map(sop => sop.key))
   assert(schema.required.includes('sopKey'))
   for (const sop of sops) assert(schema.properties.sopKey.description.includes(sop.title))
-  for (const args of [{}, { sopKey: 'file_delivery' }]) await assert.rejects(tool.invoke(args))
+  for (const args of [{}, { changeSummary: 'Inspect' }, { sopKey: 'file_delivery' }]) await assert.rejects(tool.invoke(args))
   assert.equal(f.calls.length, 0)
   for (const sopKey of ['loopfactory.package-local@1', 'loopfactory.review-local@1']) await tool.invoke({ sopKey })
   assert.deepEqual(f.calls.map(call => call.args[1].sopKey), ['loopfactory.package-local@1', 'loopfactory.review-local@1'])
