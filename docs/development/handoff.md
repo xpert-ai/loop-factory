@@ -23,35 +23,12 @@ git clone --branch main https://github.com/xpert-ai/loop-factory.git
 cd loop-factory
 corepack enable
 corepack pnpm --version
-node tools/prepare-host-sdk.mjs --source
-```
-
-### 准备两份预览依赖
-
-工作区安装前需要 `artifacts/host-sdk/` 下的 Contracts 和 Plugin SDK。两者来自[固定源码](../../tools/host-sdk-source.json)和[多语言补丁](../../tools/host-sdk-i18n.patch)，均保留上游版本 3.42.0。选择一种方式准备。
-
-**有经核对的换机包**　若换机包位于仓库上一级，在全新检出目录解压。这里只包含构建制品和清单。先用系统提供的 SHA-256 工具核对归档摘要，应为 `490552cd341f64d926e3e4cba0ed81549aff33f780ad3f0b4a6d66dacfbaba61`。已有 `artifacts/` 时先核对本地文件，避免覆盖其他版本。
-
-```sh
-tar -xzf ../loopfactory-477185f-artifacts.tar.gz
 node tools/ci-sdk.mjs
 ```
 
-**从源码重建**　另取一份干净的 Xpert 源码用于构建。脚本在临时副本中应用补丁。开发中的 Xpert 工作树和 SDK 固定版本各自独立。
-
-```sh
-pin=$(node -p "require('./tools/host-sdk-source.json').commit")
-git clone --no-checkout https://github.com/xpert-ai/xpert.git .host-sdk-source
-git -C .host-sdk-source checkout --detach "$pin"
-node tools/prepare-host-sdk.mjs .host-sdk-source
-node tools/ci-sdk.mjs
-```
-
-**已知阻塞**　基线 `477185f` 的 [CI](https://github.com/xpert-ai/loop-factory/actions/runs/49441463697) 和 [Release](https://github.com/xpert-ai/loop-factory/actions/runs/49441463765) 在 Linux 准备预览依赖时报告 `xpert-ai-contracts-3.42.0.tgz` 的 SHA-512 与锁文件不符。本地配对归档通过校验。若重建遇到同一问题，先使用校验通过的归档恢复开发。后续应比对两边的打包文件清单、内容与元数据，保留锁文件校验。原因尚未定位。
+工作区使用 npm 发布的 `@xpert-ai/contracts` 和 `@xpert-ai/plugin-sdk` 3.44.2。检查输出应为 `Using public SDK dependencies.`。
 
 ### 构建和校验
-
-确认 `node tools/ci-sdk.mjs` 验过两份归档，再继续。
 
 ```sh
 corepack pnpm install --frozen-lockfile
@@ -62,7 +39,7 @@ corepack pnpm pack:plugins
 corepack pnpm test:archive packages/loopfactory
 ```
 
-完整回归另跑 `corepack pnpm test` 和 `corepack pnpm typecheck`。需要 PostgreSQL 的测试使用独立测试库，变量及检查步骤见 [CI 配置](../../.github/workflows/ci.yml)。依赖缓存、数据库、组织、模型、凭据、沙箱和运行会话都要在目标环境单独准备。构建制品和本地回执留在 Git 之外。预览 SDK 期间 npm 发布关闭，详见[发布指南](releasing.md)。
+完整回归另跑 `corepack pnpm test` 和 `corepack pnpm typecheck`。需要 PostgreSQL 的测试使用独立测试库，变量及检查步骤见 [CI 配置](../../.github/workflows/ci.yml)。依赖缓存、数据库、组织、模型、凭据、沙箱和运行会话都要在目标环境单独准备。构建制品和本地回执留在 Git 之外。npm 发布前提见[发布指南](releasing.md)。
 
 ### 只需验收标准模板时
 

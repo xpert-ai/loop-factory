@@ -94,10 +94,9 @@ flowchart LR
 
 本仓库使用 pnpm workspace 和原生递归脚本，按工作区依赖顺序逐包构建。根目录的 `test` 和 `typecheck` 会先构建工作区，不依赖已有的 `dist` 产物。
 
-当前预览基于 [`tools/host-sdk-source.json`](tools/host-sdk-source.json) 固定的 Xpert 提交和[声明及表单多语言补丁](tools/host-sdk-i18n.patch)，配对构建 Contracts 与 Plugin SDK。请准备该提交的干净检出目录。脚本校验补丁的 SHA-256，仅在临时副本应用补丁，两份归档都通过锁文件摘要校验后才更新本地预览。原检出目录保持不变。先构建归档，再安装工作区依赖。
+工作区通过锁文件从 npm 安装 `@xpert-ai/plugin-sdk` 和 `@xpert-ai/contracts` **3.44.2**，无需检出 Xpert 源码或准备本地 SDK 归档。
 
 ```sh
-node tools/prepare-host-sdk.mjs /absolute/path/to/pinned-xpert
 node tools/ci-sdk.mjs
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
@@ -108,11 +107,11 @@ corepack pnpm pack:plugins
 corepack pnpm test:archive packages/loopfactory
 ```
 
-`prepare-host-sdk` 记录两个归档的源码提交和摘要，`ci-sdk` 对照锁文件校验 SHA-512。CI 也会校验缓存中的归档。`verify` 检查使用指南的本地链接、品牌生成结果、插件元数据、生命周期和 View 构建产物。
+`ci-sdk` 应输出 `Using public SDK dependencies.`。冻结安装会按锁文件校验包的完整性。`verify` 检查使用指南的本地链接、品牌生成结果、插件元数据、生命周期和 View 构建产物。
 
 `pack:plugins` 将原生插件 tarball、[标准 SOP 包](packages/loopfactory/sops/plugin.json)的 ZIP 和两者的 SHA-256 清单写入 `artifacts/`。要使用标准 SOP，请在“插件 → Agent 插件”中另行[导入 ZIP](docs/features/zh-CN/sop-authoring.md#导入与改编)。`test:archive` 使用本工作区的宿主依赖或指定的兼容宿主目录验证隔离导入。
 
-两个归档必须与工作区文件依赖和锁文件一致。工作区通过 overrides 为所有包统一指定 Contracts 和 Plugin SDK 的来源，自动安装的对等依赖也使用这两个归档。上游版本号为 **3.42.0**，但配对源码构建不等同于该版本的公开 npm 包。截至 2026-12-11，公开 SDK **3.43.0** 仍缺少所需的 Provider 交付恢复契约，不能仅按版本号判断宿主兼容性。
+插件要求宿主提供的两个包都满足 `^3.44.2`。Agent 工具使用 SDK 的 `agentToolSchema` 和 `defineAgentTool`，安装前请单独核对目标宿主的版本。
 
 修改品牌时，编辑 [`tools/brand.mjs`](tools/brand.mjs)，运行 `corepack pnpm brand:generate`，再打开 [`assets/branding/preview.html`](assets/branding/preview.html) 检查。生成的 SVG 与各包的模块作为源码资产入库，不需要 CDN 或共享运行时包。
 
@@ -137,4 +136,4 @@ corepack pnpm test:archive packages/loopfactory
 
 ## 发布流程
 
-[CI](.github/workflows/ci.yml) 验证并打包一个插件；[Release](.github/workflows/release.yml) 校验配对 SDK，在锁定预览归档期间明确跳过版本 PR 和 npm 发布。切换到经过测试的公共 SDK 后，才启用 Changesets 与 npm OIDC 发布。详见[发布指南](docs/development/releasing.md)。
+[CI](.github/workflows/ci.yml) 验证并打包插件。使用公开 SDK 后，[Release](.github/workflows/release.yml) 可以进入 Changesets 流程。npm 发布前提见[发布指南](docs/development/releasing.md)。

@@ -37,16 +37,16 @@
   },
   "peerDependencies": {
     "@nestjs/typeorm": "^11.0.0",
-    "@xpert-ai/contracts": "^3.42.0",
-    "@xpert-ai/plugin-sdk": "^3.42.0",
+    "@xpert-ai/contracts": "^3.44.2",
+    "@xpert-ai/plugin-sdk": "^3.44.2",
     "typeorm": "^0.3.28"
   },
   "devDependencies": {
     "@nestjs/common": "11.1.13",
     "@nestjs/core": "11.1.13",
     "@nestjs/typeorm": "11.0.0",
-    "@xpert-ai/contracts": "file:../../artifacts/host-sdk/xpert-ai-contracts-3.42.0.tgz",
-    "@xpert-ai/plugin-sdk": "file:../../artifacts/host-sdk/xpert-ai-plugin-sdk-3.42.0.tgz",
+    "@xpert-ai/contracts": "3.44.2",
+    "@xpert-ai/plugin-sdk": "3.44.2",
     "typeorm": "^0.3.28",
     "zod": "3.25.67",
     "@langchain/core": "0.3.72",

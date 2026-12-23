@@ -2,7 +2,7 @@
 
 # LoopFactory Runtimes
 
-Private development preview. Requires the approved platform changes and paired Contracts/SDK archives built from the immutable upstream commit in [`tools/host-sdk-source.json`](../../tools/host-sdk-source.json). CI builds and verifies the same archives; a published npm version alone does not establish compatibility. Business execution uses the existing Runtime Provider/Invocation lifecycle; it never falls back to the API host shell.
+This module uses the public Contracts and Plugin SDK packages at `^3.44.2`. The host must support the Runtime Provider and Invocation lifecycle. Business execution never falls back to the API host shell.
 
 ## Account setup and reuse
 

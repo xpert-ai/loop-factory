@@ -94,10 +94,9 @@ Use **Node.js 22.14+** and the exact pnpm version declared in [`package.json`](p
 
 This repository uses pnpm workspaces and native recursive scripts. Builds follow workspace dependency order with one package at a time. Root `test` and `typecheck` build the workspace first so they also work without pre-existing `dist` output.
 
-This preview builds Contracts and the Plugin SDK together from the Xpert commit in [`tools/host-sdk-source.json`](tools/host-sdk-source.json) and the [localized declaration and form patch](tools/host-sdk-i18n.patch). Use a clean checkout at that commit. The script checks the patch SHA-256, applies it to a temporary copy and verifies both archive digests against the lockfile before replacing the local preview. The source checkout stays clean. Prepare the pair before installing this workspace.
+Install the published `@xpert-ai/plugin-sdk` and `@xpert-ai/contracts` **3.44.2** from npm with the workspace lockfile. No Xpert source checkout or local SDK archives are required.
 
 ```sh
-node tools/prepare-host-sdk.mjs /absolute/path/to/pinned-xpert
 node tools/ci-sdk.mjs
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
@@ -108,11 +107,11 @@ corepack pnpm pack:plugins
 corepack pnpm test:archive packages/loopfactory
 ```
 
-`prepare-host-sdk` records the source commit and digests of both archives. `ci-sdk` verifies their SHA-512 values against the lockfile. CI checks cached archives too. `verify` checks local links in the guides, brand generation, metadata, plugin lifecycles and built View assets.
+`ci-sdk` should print `Using public SDK dependencies.` The frozen install verifies the package digests in the lockfile. `verify` checks local links in the guides, brand generation, metadata, plugin lifecycles and built View assets.
 
 `pack:plugins` writes the native plugin tarball, the [standard SOP bundle](packages/loopfactory/sops/plugin.json) as a ZIP and their SHA-256 digests to `artifacts/`. To make the SOPs available, [import the ZIP](docs/features/en/sop-authoring.md#import-and-customization) separately under **Plugins → Agent Plugins**. `test:archive` checks isolated imports with this workspace's host dependencies or a compatible host checkout.
 
-Both local archives must match the workspace file dependencies and lockfile. Workspace overrides pin Contracts and the Plugin SDK for all consumers, including automatically installed peers. Their upstream version is **3.42.0**, but these source builds are not the public npm release of that version. Public SDK **3.43.0** still lacks the required Provider delivery-recovery contract as of 2026-12-11. Version ranges alone do not establish host compatibility.
+The plugin requires both host packages at `^3.44.2`. Its Agent tools use `agentToolSchema` and `defineAgentTool` from the SDK. Check the deployed host separately before installing the plugin.
 
 To edit the identity, update [`tools/brand.mjs`](tools/brand.mjs), run `corepack pnpm brand:generate`, and inspect [`assets/branding/preview.html`](assets/branding/preview.html). Generated SVGs and per-package modules are committed source assets; they need no CDN or shared runtime package.
 
@@ -137,4 +136,4 @@ The aggregate package includes MIT and AGPL-3.0 components. Existing component l
 
 ## Release automation
 
-[CI](.github/workflows/ci.yml) validates and packs one plugin. [Release](.github/workflows/release.yml) verifies the paired SDK but explicitly skips version PRs and npm publication while preview archives are pinned. Changesets and npm OIDC remain available after migration to a tested public SDK. See the [release guide](docs/development/releasing.md).
+[CI](.github/workflows/ci.yml) validates and packs the plugin. With public SDK dependencies, [Release](.github/workflows/release.yml) can proceed to Changesets. See the [release guide](docs/development/releasing.md) for the npm publishing prerequisites.

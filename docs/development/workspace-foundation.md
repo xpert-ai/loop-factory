@@ -27,4 +27,4 @@ The CLI executes trusted plugin code in the current Node process; it is not a sa
 
 See `NOTICE.md`, `docs/migration/sources.json`, the imported history files and each package's LICENSE. The root license does not relicense imported packages. Source imports preserve package identity; this work does not publish npm packages or transfer publication ownership.
 
-Dependencies, generated `dist`, test coverage, environment files and local artifacts are ignored. The foundation contains no generated SDK archive. The full workspace uses paired Contracts/SDK archives built from the immutable upstream commit in `tools/host-sdk-source.json`; run `tools/prepare-host-sdk.mjs` against a separate clean checkout before installation. CI follows the same build and lockfile integrity checks. A successful foundation build alone does not establish host compatibility.
+Dependencies, generated `dist`, test coverage, environment files and local artifacts are ignored. Development and CI install the published Contracts and Plugin SDK packages from the workspace lockfile. Validate compatibility with the target host separately.
