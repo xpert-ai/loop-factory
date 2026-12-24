@@ -18,9 +18,20 @@ export function assertPackageNames(packages) {
 
 export function assertArchives(packages, archives) {
   assertPackageNames(packages)
+  assertReleaseMinorAlignment(packages)
   if (archives.length !== packages.length || !packages.every(({ manifest }) =>
     archives.some(item => item.name === manifest.name && item.version === manifest.version)))
     throw new Error('Archive list must match the public packages and their versions.')
+}
+
+export function assertReleaseMinorAlignment(packages) {
+  const minors = new Set(packages.map(({ manifest }) => {
+    const match = /^(\d+)\.(\d+)\.\d+$/.exec(manifest.version)
+    if (!match) throw new Error('Expected stable public package version: ' + manifest.name + '@' + manifest.version)
+    return match[1] + '.' + match[2]
+  }))
+  if (minors.size > 1)
+    throw new Error('Public LoopFactory package minor versions must match: ' + [...minors].join(', '))
 }
 export function assertAdapterFiles(entries) {
   const expected = new Set(['package/package.json', 'package/dist/index.js', 'package/LICENSE', 'package/README.md'])

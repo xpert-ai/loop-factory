@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { plugins } from './packages.mjs'
 import { readFile } from 'node:fs/promises'
-import { packageNames, assertPackageNames, assertArchives, assertNewerVersion, registryMetadata, waitForPublishedArchive, needsPublicationConfirmation, assertPublicSdk } from './release.mjs'
+import { packageNames, assertPackageNames, assertArchives, assertReleaseMinorAlignment, assertNewerVersion, registryMetadata, waitForPublishedArchive, needsPublicationConfirmation, assertPublicSdk } from './release.mjs'
 
 test('only the main plugin and optional Computer adapter are public', async () => {
   const packages = await plugins()
@@ -30,6 +30,16 @@ test('every public package needs exactly one archive of the expected version', a
   assertArchives(packages, [adapter, main])
   for (const invalid of [[main], [adapter, adapter], [main, { ...adapter, version: '0.0.0-stale' }], [...archives, main]])
     assert.throws(() => assertArchives(packages, invalid), /Archive list/)
+})
+test('public LoopFactory packages share a minor release line', () => {
+  assertReleaseMinorAlignment([
+    { manifest: { name: '@xpert-ai/plugin-loopfactory', version: '0.2.0' } },
+    { manifest: { name: '@xpert-ai/plugin-loopfactory-computer', version: '0.2.1' } }
+  ])
+  assert.throws(() => assertReleaseMinorAlignment([
+    { manifest: { name: '@xpert-ai/plugin-loopfactory', version: '0.2.0' } },
+    { manifest: { name: '@xpert-ai/plugin-loopfactory-computer', version: '0.1.1' } }
+  ]), /minor versions must match/)
 })
 test('SOPs, runtime and shared UI remain private', async () => {
   for (const [directory, name] of [['shadcn-ui', '@xpert-ai/plugin-shadcn-ui'], ['coding-runtimes', '@loopfactory/runtimes'], ['coding-project', '@loopfactory/coding-project'], ['code-review', '@loopfactory/code-review'], ['software-delivery', '@loopfactory/software-delivery']]) {

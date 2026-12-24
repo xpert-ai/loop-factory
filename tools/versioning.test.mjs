@@ -24,10 +24,10 @@ test('Changesets versions the product and optional adapter independently and kee
   }
   await mkdir(join(cwd, 'packages/harness'))
   await writeFile(join(cwd, 'packages/harness/package.json'), JSON.stringify({ name: 'plugin-dev-harness', private: true, version: '0.1.0' }))
-  await writeFile(join(cwd, '.changeset/update.md'), '---\n"@xpert-ai/plugin-loopfactory": minor\n"@xpert-ai/plugin-loopfactory-computer": patch\n---\n\nUpdate both plugins.\n')
+  await writeFile(join(cwd, '.changeset/update.md'), '---\n"@xpert-ai/plugin-loopfactory": minor\n"@xpert-ai/plugin-loopfactory-computer": minor\n---\n\nUpdate both plugins on the same minor release line.\n')
   execFileSync(process.execPath, [join(dirname(require.resolve('@changesets/cli/package.json')), 'bin.js'), 'version'], { cwd, stdio: 'pipe' })
   for (const name of directories) {
     const manifest = JSON.parse(await readFile(join(cwd, 'packages', name, 'package.json')))
-    assert.equal(manifest.version, name === 'loopfactory' ? '0.2.0' : name === 'loopfactory-computer' ? '0.1.1' : '0.1.0')
+    assert.equal(manifest.version, name === 'loopfactory' || name === 'loopfactory-computer' ? '0.2.0' : '0.1.0')
   }
 })
