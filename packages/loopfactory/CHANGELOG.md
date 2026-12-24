@@ -1,5 +1,11 @@
 # @xpert-ai/plugin-loopfactory
 
+## 0.2.1
+
+### Patch Changes
+
+- 3adfe88: Publish the paired packages through npm Trusted Publishing so the release receives provenance attestations.
+
 ## 0.2.0
 
 ### Minor Changes
