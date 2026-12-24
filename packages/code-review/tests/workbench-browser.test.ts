@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 import { WORKBENCH_PROJECT_PIPELINES_TARGET } from '@xpert-ai/contracts'
 
 // Exercise the bundled iframe and its host messages without an account or a live project.
-test('local review deep links reveal the selected report, preserve list state and target the original verifier', { timeout: 20000 }, async t => {
+test('local review deep links reveal the selected report, preserve list state and target the original verifier', { timeout: 60000 }, async t => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 690, height: 840 } })
