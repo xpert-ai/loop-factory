@@ -44,6 +44,13 @@ jobs:
         uses: ./.github/actions/prepare-sdk
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm test:release
+      - name: Configure npm publish authentication
+        if: steps.sdk.outputs.preview != 'true'
+        run: |
+          cat > "$RUNNER_TEMP/loopfactory-npmrc" <<'EOF'
+          registry=https://registry.npmjs.org/
+          //registry.npmjs.org/:_authToken=${NPM_TOKEN}
+          EOF
       - uses: changesets/action@v1
         if: steps.sdk.outputs.preview != 'true'
         with:
@@ -53,7 +60,9 @@ jobs:
           commit: 'chore(release): version LoopFactory'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/loopfactory-npmrc
           NPM_CONFIG_PROVENANCE: 'true'
       - name: Explain preview publication gate
         if: steps.sdk.outputs.preview == 'true'
