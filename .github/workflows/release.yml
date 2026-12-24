@@ -37,6 +37,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.1
+          registry-url: https://registry.npmjs.org
       - run: corepack enable
       - name: Prepare pinned host SDK
         id: sdk
@@ -52,7 +53,7 @@ jobs:
           commit: 'chore(release): version LoopFactory'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
       - name: Explain preview publication gate
         if: steps.sdk.outputs.preview == 'true'
