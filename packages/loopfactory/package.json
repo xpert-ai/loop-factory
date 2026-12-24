@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/plugin-loopfactory",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": false,
   "type": "module",
   "license": "(MIT AND AGPL-3.0-only)",
